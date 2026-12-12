@@ -1,0 +1,299 @@
+import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import type VaultFleetSyncPlugin from "./main";
+import {
+  AddVaultModal,
+  SyncPreviewModal,
+  VaultExclusionsModal,
+} from "./previewModal";
+import { DataJsonSyncMode } from "./types";
+
+export class VaultFleetSyncSettingTab extends PluginSettingTab {
+  private plugin: VaultFleetSyncPlugin;
+
+  constructor(app: App, plugin: VaultFleetSyncPlugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+
+  public display(): void {
+    const { containerEl } = this;
+    containerEl.empty();
+
+    const state = this.plugin.getFleetState();
+    const snapshot = this.plugin.getSyncEngine().buildFleetSnapshot(state);
+
+    new Setting(containerEl)
+      .setName("Fleet dashboard & quick sync")
+      .setDesc(
+        state.lastSyncSummary
+          ? `Last sync: ${new Date(state.lastSyncSummary.timestamp).toLocaleString()} (${state.lastSyncSummary.actionsCount} item(s) from ${state.lastSyncSummary.sourceVaultName} → ${state.lastSyncSummary.targetVaultNames.join(", ")})`
+          : "Open the interactive Vault × Plugin matrix or run a bulk fleet sync from this vault."
+      )
+      .addButton((btn) =>
+        btn.setButtonText("Open fleet matrix").onClick(async () => {
+          await this.plugin.activateMatrixView();
+        })
+      )
+      .addButton((btn) =>
+        btn
+          .setButtonText("Preview & sync fleet")
+          .setCta()
+          .onClick(() => {
+            const plan = this.plugin
+              .getSyncEngine()
+              .buildBulkSyncPlan(state, this.plugin.getCurrentVaultPath());
+            new SyncPreviewModal(
+              this.app,
+              plan,
+              async (actions) => this.plugin.executeSyncActions(actions),
+              () => this.display()
+            ).open();
+          })
+      );
+
+    const hiddenCount = Object.values(state.vaults).filter((v) => v.hidden).length;
+    const rosterHeading = new Setting(containerEl)
+      .setName("Vault names")
+      .setDesc(
+        "Auto-discovered from Obsidian's registry plus any folders you add. Toggle vaults on/off, manage per-vault exclusions, or add/remove future vaults."
+      )
+      .setHeading()
+      .addButton((btn) =>
+        btn.setButtonText("Scan parent folder").onClick(async () => {
+          const added = this.plugin.getRegistry().scanParentFolderForVaults(state);
+          await this.plugin.saveFleetState();
+          new Notice(
+            added.length > 0
+              ? `Discovered vault(s): ${added.join(", ")}`
+              : "No new sibling vaults found in parent directory."
+          );
+          this.display();
+        })
+      )
+      .addButton((btn) =>
+        btn.setButtonText("+ Add vault").onClick(() => {
+          new AddVaultModal(this.app, async (rawPath, customName) => {
+            const res = this.plugin
+              .getRegistry()
+              .addManualVault(state, rawPath, customName);
+            if (res.ok) {
+              await this.plugin.saveFleetState();
+              this.display();
+            }
+            return res;
+          }).open();
+        })
+      );
+
+    if (hiddenCount > 0) {
+      rosterHeading.addButton((btn) =>
+        btn
+          .setButtonText(`Restore hidden (${hiddenCount})`)
+          .onClick(async () => {
+            this.plugin.getRegistry().restoreHiddenVaults(state);
+            await this.plugin.saveFleetState();
+            this.display();
+          })
+      );
+    }
+
+    for (const v of snapshot.vaults) {
+      const exclCount =
+        v.config.excludedPlugins.length +
+        v.config.excludedSnippets.length +
+        v.config.excludedThemes.length +
+        v.config.excludedCorePlugins.length;
+
+      const badgeTag = v.isCurrentVault
+        ? " [Current vault]"
+        : v.isOpenInObsidian
+        ? " [Open]"
+        : "";
+
+      const vaultSetting = new Setting(containerEl)
+        .setName(`${v.config.name}${badgeTag}`)
+        .setDesc(
+          `${v.config.path} — ${v.enabledPluginCount}/${v.installedPluginCount} plugins enabled · ${v.snippetCount} snippet(s)`
+        )
+        .addButton((btn) =>
+          btn.setButtonText(`Exclusions (${exclCount})`).onClick(() => {
+            new VaultExclusionsModal(this.app, v.config, snapshot, async () => {
+              await this.plugin.saveFleetState();
+              this.display();
+            }).open();
+          })
+        );
+
+      if (!v.isCurrentVault) {
+        vaultSetting.addButton((btn) => {
+          btn.buttonEl.addClass("vfs-btn-danger");
+          btn.setButtonText("Remove").onClick(async () => {
+            this.plugin.getRegistry().removeOrHideVault(state, v.config.path);
+            await this.plugin.saveFleetState();
+            this.display();
+          });
+        });
+      }
+
+      vaultSetting.addToggle((toggle) => {
+        toggle
+          .setTooltip("Include this vault in fleet syncs")
+          .setValue(v.config.enabledInFleet)
+          .setDisabled(v.isCurrentVault)
+          .onChange(async (val) => {
+            v.config.enabledInFleet = val;
+            await this.plugin.saveFleetState();
+            this.display();
+          });
+      });
+    }
+
+    new Setting(containerEl)
+      .setName("Bootstrap sync plugin across all active vaults")
+      .setDesc(
+        "Copies and enables this extension in every active vault above so you can push or pull from whichever vault you have open."
+      )
+      .addButton((btn) =>
+        btn.setButtonText("Bootstrap to all vaults").onClick(async () => {
+          await this.plugin.bootstrapSelfAcrossFleet();
+          this.display();
+        })
+      );
+
+    new Setting(containerEl).setName("Bulk sync scope").setHeading();
+
+    new Setting(containerEl)
+      .setName("Sync community plugins")
+      .setDesc("Copy plugin code (manifest.json, main.js, styles.css, assets) across vaults.")
+      .addToggle((t) =>
+        t.setValue(state.syncCategories.communityPlugins).onChange(async (val) => {
+          state.syncCategories.communityPlugins = val;
+          await this.plugin.saveFleetState();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Auto-enable synced community plugins")
+      .setDesc(
+        "Additively merge plugins enabled in the source vault into target community-plugins.json without disabling target-only plugins."
+      )
+      .addToggle((t) =>
+        t
+          .setValue(state.syncCategories.enableSyncedPlugins)
+          .onChange(async (val) => {
+            state.syncCategories.enableSyncedPlugins = val;
+            await this.plugin.saveFleetState();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Sync CSS snippets")
+      .setDesc("Keep shared snippets/*.css files synchronized across vaults.")
+      .addToggle((t) =>
+        t.setValue(state.syncCategories.cssSnippets).onChange(async (val) => {
+          state.syncCategories.cssSnippets = val;
+          await this.plugin.saveFleetState();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Auto-enable synced CSS snippets")
+      .setDesc(
+        "Additively merge active snippets into target appearance.json while preserving vault-specific snippets."
+      )
+      .addToggle((t) =>
+        t
+          .setValue(state.syncCategories.enableSyncedSnippets)
+          .onChange(async (val) => {
+            state.syncCategories.enableSyncedSnippets = val;
+            await this.plugin.saveFleetState();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Sync installed themes")
+      .setDesc("Copy installed theme folders (themes/*) without forcing active theme changes.")
+      .addToggle((t) =>
+        t.setValue(state.syncCategories.themes).onChange(async (val) => {
+          state.syncCategories.themes = val;
+          await this.plugin.saveFleetState();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Include core plugin toggles in bulk sync")
+      .setDesc(
+        "Match core-plugins.json toggles (such as Bases, Canvas, Bookmarks) during bulk syncs. You can always push individual core toggles from the Fleet Matrix."
+      )
+      .addToggle((t) =>
+        t.setValue(state.syncCategories.corePlugins).onChange(async (val) => {
+          state.syncCategories.corePlugins = val;
+          await this.plugin.saveFleetState();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Include additive hotkeys merge in bulk sync")
+      .setDesc(
+        "Copy missing hotkey bindings from hotkeys.json without overwriting existing bindings in target vaults."
+      )
+      .addToggle((t) =>
+        t.setValue(state.syncCategories.hotkeysAdditive).onChange(async (val) => {
+          state.syncCategories.hotkeysAdditive = val;
+          await this.plugin.saveFleetState();
+        })
+      );
+
+    new Setting(containerEl).setName("Safety, credentials & backups").setHeading();
+
+    new Setting(containerEl)
+      .setName("Plugin settings (data.json) policy")
+      .setDesc(
+        "Controls whether per-plugin data.json files are included during bulk syncs. Sensitive keys (API keys, tokens, secrets, passwords) are automatically scrubbed or preserved."
+      )
+      .addDropdown((dd) =>
+        dd
+          .addOption("never", "Never (isolate per-vault data.json)")
+          .addOption(
+            "seed-missing-scrubbed",
+            "Seed only when missing (secret-scrubbed)"
+          )
+          .addOption(
+            "overwrite-scrubbed",
+            "Sync & overwrite (secret-scrubbed)"
+          )
+          .setValue(state.syncCategories.dataJsonMode)
+          .onChange(async (val) => {
+            state.syncCategories.dataJsonMode = val as DataJsonSyncMode;
+            await this.plugin.saveFleetState();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Startup fleet drift check")
+      .setDesc(
+        "Show a subtle notice on startup if plugins in this vault are older than newer versions installed in your other vaults."
+      )
+      .addToggle((t) =>
+        t.setValue(state.startupDriftCheck).onChange(async (val) => {
+          state.startupDriftCheck = val;
+          await this.plugin.saveFleetState();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Rollback snapshots retained per vault")
+      .setDesc(
+        "Maximum number of automatic pre-sync backups kept in each vault configuration directory."
+      )
+      .addSlider((slider) =>
+        slider
+          .setLimits(1, 25, 1)
+          .setValue(state.maxBackupsPerVault)
+          .onChange(async (val) => {
+            state.maxBackupsPerVault = val;
+            await this.plugin.saveFleetState();
+          })
+      );
+  }
+}

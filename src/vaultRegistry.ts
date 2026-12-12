@@ -1,0 +1,518 @@
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import {
+  DiscoveredVaultStatus,
+  SharedFleetState,
+  TrackedVaultConfig,
+} from "./types";
+
+export interface ObsidianRegistryEntry {
+  id: string;
+  path: string;
+  ts?: number;
+  open?: boolean;
+}
+
+export interface VaultRegistryOptions {
+  currentVaultPath: string;
+  currentConfigDirName?: string;
+  customObsidianJsonPaths?: string[];
+  customSharedStatePath?: string;
+}
+
+const DEFAULT_CONFIG_DIR_PARTS = ["", "obsidian"];
+
+function defaultConfigFolderName(): string {
+  return DEFAULT_CONFIG_DIR_PARTS.join(".");
+}
+
+function parseJsonUnknown(raw: string): unknown {
+  return JSON.parse(raw) as unknown;
+}
+
+export function normalizeVaultPath(rawPath: string): string {
+  const expanded =
+    rawPath.startsWith("~/") || rawPath === "~"
+      ? path.join(os.homedir(), rawPath.slice(1))
+      : rawPath;
+  const resolved = path.resolve(expanded);
+  try {
+    return fs.existsSync(resolved) ? fs.realpathSync(resolved) : resolved;
+  } catch {
+    return resolved;
+  }
+}
+
+export function createDefaultFleetState(): SharedFleetState {
+  return {
+    schemaVersion: 1,
+    vaults: {},
+    syncCategories: {
+      communityPlugins: true,
+      enableSyncedPlugins: true,
+      cssSnippets: true,
+      enableSyncedSnippets: true,
+      themes: true,
+      corePlugins: false,
+      hotkeysAdditive: false,
+      dataJsonMode: "never",
+    },
+    startupDriftCheck: true,
+    maxBackupsPerVault: 10,
+    customSecretPatterns: [],
+  };
+}
+
+export function getCandidateObsidianJsonPaths(customPaths?: string[]): string[] {
+  if (customPaths && customPaths.length > 0) {
+    return customPaths;
+  }
+
+  const home = os.homedir();
+  const candidates: string[] = [];
+
+  if (process.platform === "win32") {
+    const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
+    candidates.push(path.join(appData, "obsidian", "obsidian.json"));
+  } else if (process.platform === "darwin") {
+    candidates.push(
+      path.join(home, "Library", "Application Support", "obsidian", "obsidian.json")
+    );
+  } else {
+    if (process.env.XDG_CONFIG_HOME) {
+      candidates.push(
+        path.join(process.env.XDG_CONFIG_HOME, "obsidian", "obsidian.json")
+      );
+    }
+    candidates.push(
+      path.join(
+        home,
+        ".var",
+        "app",
+        "md.obsidian.Obsidian",
+        "config",
+        "obsidian",
+        "obsidian.json"
+      )
+    );
+    candidates.push(path.join(home, ".config", "obsidian", "obsidian.json"));
+    candidates.push(
+      path.join(
+        home,
+        "snap",
+        "obsidian",
+        "current",
+        ".config",
+        "obsidian",
+        "obsidian.json"
+      )
+    );
+  }
+
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const candidate of candidates) {
+    const norm = path.resolve(candidate);
+    if (!seen.has(norm)) {
+      seen.add(norm);
+      unique.push(norm);
+    }
+  }
+  return unique;
+}
+
+export class VaultRegistry {
+  private currentVaultPath: string;
+  private currentConfigDirName: string;
+  private customObsidianJsonPaths?: string[];
+  private customSharedStatePath?: string;
+
+  constructor(options: VaultRegistryOptions) {
+    this.currentVaultPath = normalizeVaultPath(options.currentVaultPath);
+    this.currentConfigDirName =
+      options.currentConfigDirName || defaultConfigFolderName();
+    this.customObsidianJsonPaths = options.customObsidianJsonPaths;
+    this.customSharedStatePath = options.customSharedStatePath;
+  }
+
+  public getCurrentVaultPath(): string {
+    return this.currentVaultPath;
+  }
+
+  public getConfigDirName(): string {
+    return this.currentConfigDirName;
+  }
+
+  public getPrimaryConfigDir(): string {
+    const candidates = getCandidateObsidianJsonPaths(this.customObsidianJsonPaths);
+    let newestPath: string | null = null;
+    let newestMtime = -1;
+
+    for (const candidate of candidates) {
+      try {
+        if (fs.existsSync(candidate)) {
+          const stat = fs.statSync(candidate);
+          if (stat.mtimeMs > newestMtime) {
+            newestMtime = stat.mtimeMs;
+            newestPath = candidate;
+          }
+        }
+      } catch {
+        // Ignore inaccessible paths
+      }
+    }
+
+    if (newestPath) {
+      return path.dirname(newestPath);
+    }
+    return path.dirname(candidates[0]);
+  }
+
+  public getSharedStatePath(): string {
+    if (this.customSharedStatePath) {
+      return this.customSharedStatePath;
+    }
+    return path.join(this.getPrimaryConfigDir(), "vault-fleet-sync.json");
+  }
+
+  public readObsidianJsonVaults(): Map<string, ObsidianRegistryEntry> {
+    const candidates = getCandidateObsidianJsonPaths(this.customObsidianJsonPaths);
+    const existingFiles: Array<{ filePath: string; mtimeMs: number }> = [];
+
+    for (const candidate of candidates) {
+      try {
+        if (fs.existsSync(candidate)) {
+          const stat = fs.statSync(candidate);
+          existingFiles.push({ filePath: candidate, mtimeMs: stat.mtimeMs });
+        }
+      } catch {
+        // Ignore inaccessible files
+      }
+    }
+
+    existingFiles.sort((a, b) => a.mtimeMs - b.mtimeMs);
+
+    const map = new Map<string, ObsidianRegistryEntry>();
+    for (const item of existingFiles) {
+      try {
+        const raw = fs.readFileSync(item.filePath, "utf8");
+        const parsed = parseJsonUnknown(raw) as {
+          vaults?: Record<string, { path?: string; ts?: number; open?: boolean }>;
+        };
+        if (parsed && parsed.vaults && typeof parsed.vaults === "object") {
+          for (const [id, info] of Object.entries(parsed.vaults)) {
+            if (info && typeof info.path === "string" && info.path.trim()) {
+              const normPath = normalizeVaultPath(info.path.trim());
+              map.set(normPath, {
+                id,
+                path: normPath,
+                ts: typeof info.ts === "number" ? info.ts : undefined,
+                open: Boolean(info.open),
+              });
+            }
+          }
+        }
+      } catch {
+        // Skip malformed obsidian.json
+      }
+    }
+
+    return map;
+  }
+
+  public loadState(fallbackState?: Partial<SharedFleetState> | null): SharedFleetState {
+    const defaults = createDefaultFleetState();
+    let loaded: Partial<SharedFleetState> | null = null;
+
+    const sharedPath = this.getSharedStatePath();
+    try {
+      if (fs.existsSync(sharedPath)) {
+        loaded = parseJsonUnknown(
+          fs.readFileSync(sharedPath, "utf8")
+        ) as Partial<SharedFleetState>;
+      }
+    } catch {
+      loaded = null;
+    }
+
+    const source = loaded || fallbackState || {};
+    const merged: SharedFleetState = {
+      ...defaults,
+      ...source,
+      syncCategories: {
+        ...defaults.syncCategories,
+        ...(source.syncCategories || {}),
+      },
+      vaults: { ...(source.vaults || {}) },
+      customSecretPatterns: Array.isArray(source.customSecretPatterns)
+        ? source.customSecretPatterns
+        : [],
+    };
+
+    this.reconcileDiscoveredVaults(merged);
+    return merged;
+  }
+
+  public saveState(state: SharedFleetState): void {
+    const sharedPath = this.getSharedStatePath();
+    const dir = path.dirname(sharedPath);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmpPath = `${sharedPath}.vfs-tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2) + "\n", "utf8");
+    fs.renameSync(tmpPath, sharedPath);
+  }
+
+  public reconcileDiscoveredVaults(state: SharedFleetState): boolean {
+    let changed = false;
+    const obsVaults = this.readObsidianJsonVaults();
+
+    if (!obsVaults.has(this.currentVaultPath)) {
+      obsVaults.set(this.currentVaultPath, {
+        id: "current",
+        path: this.currentVaultPath,
+        open: true,
+      });
+    }
+
+    for (const [normPath] of obsVaults.entries()) {
+      if (!state.vaults[normPath]) {
+        state.vaults[normPath] = this.makeDefaultVaultConfig(
+          normPath,
+          "obsidian-json"
+        );
+        changed = true;
+      }
+    }
+
+    return changed;
+  }
+
+  public scanParentFolderForVaults(state: SharedFleetState, parentDir?: string): string[] {
+    const targetParent = parentDir
+      ? normalizeVaultPath(parentDir)
+      : path.dirname(this.currentVaultPath);
+    const newlyAdded: string[] = [];
+
+    try {
+      if (!fs.existsSync(targetParent)) return newlyAdded;
+      const entries = fs.readdirSync(targetParent, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+        const candidatePath = normalizeVaultPath(
+          path.join(targetParent, entry.name)
+        );
+        const obsDir = path.join(candidatePath, this.currentConfigDirName);
+        if (fs.existsSync(obsDir) && fs.statSync(obsDir).isDirectory()) {
+          const existing = state.vaults[candidatePath];
+          if (!existing) {
+            state.vaults[candidatePath] = this.makeDefaultVaultConfig(
+              candidatePath,
+              "parent-scan"
+            );
+            newlyAdded.push(state.vaults[candidatePath].name);
+          } else if (existing.hidden) {
+            existing.hidden = false;
+            existing.enabledInFleet = true;
+            newlyAdded.push(existing.name);
+          }
+        }
+      }
+    } catch {
+      // Ignore permission errors
+    }
+
+    return newlyAdded;
+  }
+
+  public addManualVault(
+    state: SharedFleetState,
+    rawVaultPath: string,
+    customName?: string
+  ): { ok: boolean; error?: string; vault?: TrackedVaultConfig } {
+    if (!rawVaultPath || !rawVaultPath.trim()) {
+      return { ok: false, error: "Vault path cannot be empty." };
+    }
+    const normPath = normalizeVaultPath(rawVaultPath.trim());
+    if (!fs.existsSync(normPath) || !fs.statSync(normPath).isDirectory()) {
+      return { ok: false, error: `Directory does not exist: ${normPath}` };
+    }
+
+    const obsDir = path.join(normPath, this.currentConfigDirName);
+    if (!fs.existsSync(obsDir)) {
+      fs.mkdirSync(obsDir, { recursive: true });
+    }
+
+    const existing = state.vaults[normPath];
+    if (existing) {
+      existing.hidden = false;
+      existing.enabledInFleet = true;
+      if (customName && customName.trim()) {
+        existing.name = customName.trim();
+      }
+      return { ok: true, vault: existing };
+    }
+
+    const created = this.makeDefaultVaultConfig(normPath, "manual");
+    if (customName && customName.trim()) {
+      created.name = customName.trim();
+    }
+    state.vaults[normPath] = created;
+    return { ok: true, vault: created };
+  }
+
+  public removeOrHideVault(state: SharedFleetState, vaultPath: string): void {
+    const norm = normalizeVaultPath(vaultPath);
+    if (norm === this.currentVaultPath) {
+      if (state.vaults[norm]) {
+        state.vaults[norm].enabledInFleet = true;
+      }
+      return;
+    }
+
+    const entry = state.vaults[norm];
+    if (!entry) return;
+
+    if (entry.addedSource === "obsidian-json") {
+      entry.hidden = true;
+      entry.enabledInFleet = false;
+    } else {
+      delete state.vaults[norm];
+    }
+  }
+
+  public restoreHiddenVaults(state: SharedFleetState): number {
+    let restored = 0;
+    for (const cfg of Object.values(state.vaults)) {
+      if (cfg.hidden) {
+        cfg.hidden = false;
+        cfg.enabledInFleet = true;
+        restored++;
+      }
+    }
+    return restored;
+  }
+
+  public getVaultStatuses(
+    state: SharedFleetState,
+    includeHidden = false
+  ): DiscoveredVaultStatus[] {
+    const obsVaults = this.readObsidianJsonVaults();
+    const statuses: DiscoveredVaultStatus[] = [];
+
+    for (const [normPath, cfg] of Object.entries(state.vaults)) {
+      if (cfg.hidden && !includeHidden) continue;
+
+      const obsInfo = obsVaults.get(normPath);
+      const isCurrent = normPath === this.currentVaultPath;
+      const exists = fs.existsSync(normPath);
+      const obsDir = path.join(normPath, this.currentConfigDirName);
+      const hasObsidianDir = exists && fs.existsSync(obsDir);
+
+      let installedPluginCount = 0;
+      let enabledPluginCount = 0;
+      let snippetCount = 0;
+      let themeCount = 0;
+
+      if (hasObsidianDir) {
+        const pluginsDir = path.join(obsDir, "plugins");
+        if (fs.existsSync(pluginsDir)) {
+          try {
+            installedPluginCount = fs
+              .readdirSync(pluginsDir, { withFileTypes: true })
+              .filter(
+                (d) =>
+                  d.isDirectory() &&
+                  fs.existsSync(path.join(pluginsDir, d.name, "manifest.json"))
+              ).length;
+          } catch {
+            installedPluginCount = 0;
+          }
+        }
+
+        const commJsonPath = path.join(obsDir, "community-plugins.json");
+        if (fs.existsSync(commJsonPath)) {
+          try {
+            const arr = parseJsonUnknown(fs.readFileSync(commJsonPath, "utf8"));
+            if (Array.isArray(arr)) {
+              enabledPluginCount = arr.length;
+            }
+          } catch {
+            enabledPluginCount = 0;
+          }
+        }
+
+        const snippetsDir = path.join(obsDir, "snippets");
+        if (fs.existsSync(snippetsDir)) {
+          try {
+            snippetCount = fs
+              .readdirSync(snippetsDir, { withFileTypes: true })
+              .filter((f) => f.isFile() && f.name.endsWith(".css")).length;
+          } catch {
+            snippetCount = 0;
+          }
+        }
+
+        const themesDir = path.join(obsDir, "themes");
+        if (fs.existsSync(themesDir)) {
+          try {
+            themeCount = fs
+              .readdirSync(themesDir, { withFileTypes: true })
+              .filter(
+                (d) =>
+                  d.isDirectory() &&
+                  fs.existsSync(path.join(themesDir, d.name, "manifest.json"))
+              ).length;
+          } catch {
+            themeCount = 0;
+          }
+        }
+      }
+
+      statuses.push({
+        config: cfg,
+        exists,
+        hasObsidianDir,
+        configDirName: this.currentConfigDirName,
+        isOpenInObsidian: isCurrent || Boolean(obsInfo?.open),
+        isCurrentVault: isCurrent,
+        obsidianVaultId: obsInfo?.id,
+        lastOpenedTs: obsInfo?.ts,
+        installedPluginCount,
+        enabledPluginCount,
+        snippetCount,
+        themeCount,
+      });
+    }
+
+    statuses.sort((a, b) => {
+      if (a.isCurrentVault !== b.isCurrentVault) {
+        return a.isCurrentVault ? -1 : 1;
+      }
+      if (a.config.enabledInFleet !== b.config.enabledInFleet) {
+        return a.config.enabledInFleet ? -1 : 1;
+      }
+      return a.config.name.localeCompare(b.config.name);
+    });
+
+    return statuses;
+  }
+
+  private makeDefaultVaultConfig(
+    normPath: string,
+    addedSource: TrackedVaultConfig["addedSource"]
+  ): TrackedVaultConfig {
+    return {
+      path: normPath,
+      name: path.basename(normPath) || normPath,
+      enabledInFleet: true,
+      hidden: false,
+      profile: "full",
+      excludedPlugins: [],
+      excludedSnippets: [],
+      excludedThemes: [],
+      excludedCorePlugins: [],
+      addedSource,
+    };
+  }
+}

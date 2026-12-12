@@ -1,0 +1,37 @@
+{
+  "name": "vault-fleet-sync",
+  "version": "1.0.0",
+  "description": "Synchronize community plugins, CSS snippets, themes, core plugin toggles, and hotkeys across multiple local vaults via an interactive fleet matrix.",
+  "main": "main.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Asstrole/obsidian-vault-fleet-sync.git"
+  },
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "lint": "eslint .",
+    "deploy": "npm run build && node scripts/deploy-local.mjs",
+    "test": "node --test test/syncEngine.test.mjs"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "multi-vault",
+    "plugin-sync",
+    "snippets",
+    "themes"
+  ],
+  "author": "Asstrole",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "esbuild": "^0.21.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "obsidian": "^1.7.2",
+    "tslib": "^2.6.3",
+    "typescript": "^5.5.4",
+    "typescript-eslint": "^8.46.0"
+  }
+}

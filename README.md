@@ -1,0 +1,57 @@
+# Vault Fleet Sync
+
+**Vault Fleet Sync** is a desktop Obsidian plugin for managing and synchronizing community plugins, CSS snippets, installed themes, core plugin toggles, and hotkeys across multiple local vaults from a single interactive **Vault × Extension Fleet Matrix**.
+
+## Why Vault Fleet Sync?
+
+Obsidian isolates `.obsidian/` configurations per vault. Maintaining three or four specialized vaults (for example, an academic research vault, a knowledge base, a work vault, and a lightweight personal vault) normally forces repeated plugin installations, version updates, and manual snippet copying.
+
+Vault Fleet Sync treats your local vaults as a managed fleet while respecting each vault's distinct identity:
+
+- **Auto-Discovered "Vault Names" Roster**: Automatically reads Obsidian's `obsidian.json` registry across Linux (native XDG, Flatpak `md.obsidian.Obsidian`, Snap), macOS, and Windows. Easily toggle vaults active/paused, scan sibling vault folders in one click, add custom vault paths, or remove retired vaults.
+- **Shared Fleet Registry**: Vault roster customizations and per-vault exclusion rules persist in a shared `vault-fleet-sync.json` inside Obsidian's global config directory so every vault in your fleet sees the same configuration immediately.
+- **Interactive Fleet Matrix View**:
+  - **1-Click Cell Push / Pull / Toggle**: Click `+ Install` on any missing cell, `↻` on any outdated or code-drifted cell (verified via SHA-256 content hashes, not just `manifest.json` version strings), or `✓` to toggle enabled state.
+  - **1-Click Row Broadcast**: Push a single newly installed plugin (such as `bases-utilities`) or an updated CSS snippet across all active vaults without running a full bulk sync.
+  - **Live Hot-Reload on Pull**: Pulling or updating a plugin into your currently open vault reloads plugin manifests immediately without restarting Obsidian.
+- **Beyond Community Plugins**:
+  - **CSS Snippets** (`.obsidian/snippets/*.css` + additive `appearance.json` merge that preserves target-only snippets).
+  - **Installed Themes** (`.obsidian/themes/*`).
+  - **Core Plugin Toggles** (`core-plugins.json`, including `bases`, `canvas`, `bookmarks`, `workspaces`).
+  - **Additive Hotkeys Merge** (`hotkeys.json`, copying missing bindings without overwriting target vault shortcuts).
+- **Per-Vault Exclusions**: Pin plugins or snippets that should never be pushed to a lightweight vault (including a one-click *"Exclude plugins not currently in this vault"* preset).
+- **Secret-Safe `data.json` Policy**: Per-vault `data.json` files remain isolated by default. When opted in (globally or per plugin), an AST scrubber strips or preserves existing target values for sensitive keys (`apiKey`, `token`, `secret`, `password`, `oauth`, `pat`, plus custom patterns).
+- **Atomic Writes & Automatic Rollback Snapshots**: Every write uses temporary staging files + atomic rename, and records a timestamped pre-sync backup in `.obsidian/.vault-fleet-backups/` with one-click snapshot restore.
+- **1-Click Self-Bootstrap**: Propagate Vault Fleet Sync itself to all active vaults from Settings or the Fleet Matrix toolbar.
+
+## Usage
+
+1. Click the **Layers** ribbon icon (or run **Vault Fleet Sync: Open fleet matrix** from the Command Palette).
+2. Review your auto-discovered vaults under **Settings → Vault Fleet Sync → Vault names** (or the **Vault names & backups** tab in the matrix).
+3. Use **Broadcast →** on any individual plugin row, click individual matrix cells, or click **Preview & sync fleet...** to review a dry-run diff before executing a bulk sync.
+
+## Building from Source
+
+```bash
+npm install
+npm run build
+npm test
+```
+
+## Installation
+
+### Via BRAT
+
+1. Install the **BRAT** plugin from Obsidian Community Plugins.
+2. Open **BRAT → Add Beta plugin** and enter `Asstrole/obsidian-vault-fleet-sync`.
+3. Enable **Vault Fleet Sync** under **Settings → Community plugins**.
+
+### Manual Installation
+
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest GitHub Release](https://github.com/Asstrole/obsidian-vault-fleet-sync/releases).
+2. Place them inside `<your-vault>/.obsidian/plugins/vault-fleet-sync/`.
+3. Reload Obsidian and enable **Vault Fleet Sync** (then click **Bootstrap to all vaults** to install it across the rest of your local vaults in one click).
+
+## License
+
+MIT
