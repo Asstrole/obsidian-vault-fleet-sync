@@ -1,8 +1,8 @@
 {
   "id": "vault-fleet-sync",
   "name": "Vault Fleet Sync",
-  "version": "1.0.0",
-  "minAppVersion": "1.5.0",
+  "version": "1.0.1",
+  "minAppVersion": "1.7.2",
   "description": "Synchronize community plugins, CSS snippets, themes, core plugin toggles, and hotkeys across multiple local vaults via an interactive fleet matrix.",
   "author": "Asstrole",
   "authorUrl": "https://github.com/Asstrole",
