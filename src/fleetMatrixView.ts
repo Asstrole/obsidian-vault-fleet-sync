@@ -23,6 +23,7 @@ export class FleetMatrixView extends ItemView {
   private searchQuery = "";
   private selectedSourceVaultPath = "";
   private selectedBackupVaultPath = "";
+  private pendingScrollReset = false;
 
   constructor(leaf: WorkspaceLeaf, plugin: VaultFleetSyncPlugin) {
     super(leaf);
@@ -59,6 +60,16 @@ export class FleetMatrixView extends ItemView {
 
   private render(): void {
     const { contentEl } = this;
+    const savedTableScrolls = this.pendingScrollReset
+      ? []
+      : Array.from(
+          contentEl.querySelectorAll<HTMLElement>(".vfs-table-wrap")
+        ).map((el) => ({ top: el.scrollTop, left: el.scrollLeft }));
+    const prevBodyEl = contentEl.querySelector<HTMLElement>(".vfs-body-scroll");
+    const savedBodyScrollTop =
+      this.pendingScrollReset || !prevBodyEl ? 0 : prevBodyEl.scrollTop;
+    this.pendingScrollReset = false;
+
     contentEl.empty();
     contentEl.addClass("vfs-matrix-root");
 
@@ -160,6 +171,7 @@ export class FleetMatrixView extends ItemView {
       });
       btn.addEventListener("click", () => {
         this.activeTab = tab.id;
+        this.pendingScrollReset = true;
         this.render();
       });
     }
@@ -168,7 +180,13 @@ export class FleetMatrixView extends ItemView {
       this.renderFilterToolbar(contentEl);
     }
 
-    const body = contentEl.createDiv({ cls: "vfs-body" });
+    const isMatrixTab =
+      this.activeTab === "plugins" || this.activeTab === "core";
+    const body = contentEl.createDiv({
+      cls: isMatrixTab
+        ? "vfs-body vfs-body-matrix"
+        : "vfs-body vfs-body-scroll",
+    });
     if (this.activeTab === "plugins") {
       this.renderPluginsMatrix(body, snapshot, activeVaults);
     } else if (this.activeTab === "appearance") {
@@ -177,6 +195,21 @@ export class FleetMatrixView extends ItemView {
       this.renderCoreMatrix(body, snapshot, activeVaults);
     } else {
       this.renderVaultsAndBackups(body, snapshot);
+    }
+
+    if (!isMatrixTab && savedBodyScrollTop > 0) {
+      body.scrollTop = savedBodyScrollTop;
+    }
+    if (savedTableScrolls.length > 0) {
+      const nextTables =
+        contentEl.querySelectorAll<HTMLElement>(".vfs-table-wrap");
+      nextTables.forEach((el, idx) => {
+        const saved = savedTableScrolls[idx];
+        if (saved) {
+          el.scrollTop = saved.top;
+          el.scrollLeft = saved.left;
+        }
+      });
     }
   }
 
@@ -192,6 +225,9 @@ export class FleetMatrixView extends ItemView {
       this.searchQuery = search.value;
       const body = this.contentEl.querySelector<HTMLElement>(".vfs-body");
       if (body) {
+        const prevLefts = Array.from(
+          body.querySelectorAll<HTMLElement>(".vfs-table-wrap")
+        ).map((el) => el.scrollLeft);
         body.empty();
         const state = this.plugin.getFleetState();
         const snapshot = this.plugin.getSyncEngine().buildFleetSnapshot(state);
@@ -203,6 +239,13 @@ export class FleetMatrixView extends ItemView {
         } else if (this.activeTab === "core") {
           this.renderCoreMatrix(body, snapshot, activeVaults);
         }
+        body
+          .querySelectorAll<HTMLElement>(".vfs-table-wrap")
+          .forEach((el, idx) => {
+            if (prevLefts[idx]) {
+              el.scrollLeft = prevLefts[idx];
+            }
+          });
       }
     });
 
@@ -220,6 +263,7 @@ export class FleetMatrixView extends ItemView {
       });
       p.addEventListener("click", () => {
         this.driftFilter = opt.id;
+        this.pendingScrollReset = true;
         this.render();
       });
     }

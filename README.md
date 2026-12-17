@@ -52,6 +52,12 @@ npm test
 2. Place them inside `<your-vault>/.obsidian/plugins/vault-fleet-sync/`.
 3. Reload Obsidian and enable **Vault Fleet Sync** (then click **Bootstrap to all vaults** to install it across the rest of your local vaults in one click).
 
+## Network, Filesystem & Privacy Disclosure
+
+- **100% Offline & Zero Telemetry**: Vault Fleet Sync makes **zero network requests**, transmits no telemetry or analytics, and connects to no external APIs or cloud services.
+- **Cross-Vault Configuration Scope (`isDesktopOnly: true`)**: To synchronize extensions across your local vaults, this plugin reads Obsidian's desktop vault registry (`obsidian.json`), stores shared fleet roster and exclusion settings in `vault-fleet-sync.json` inside your local Obsidian configuration directory, and reads/writes `.obsidian/` configuration files (`plugins/`, `snippets/`, `themes/`, `community-plugins.json`, `appearance.json`, `core-plugins.json`, `hotkeys.json`, and rollback snapshots under `.obsidian/.vault-fleet-backups/`) across the local vault paths enabled in your fleet.
+- **Note & Secret Isolation**: The plugin never reads or modifies your Markdown notes or vault attachments, and per-vault `data.json` files remain isolated by default (with automatic secret-key scrubbing when settings sync is explicitly invoked).
+
 ## License
 
 MIT

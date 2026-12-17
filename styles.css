@@ -2,13 +2,14 @@
    Vault Fleet Sync — Native Obsidian Theme-Adaptive Styles
    ========================================================================== */
 
+.workspace-leaf-content .view-content.vfs-matrix-root,
 .vfs-matrix-root {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 16px 20px;
+  padding: 16px 20px 34px 20px;
   gap: 12px;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .vfs-header {
@@ -19,6 +20,7 @@
   gap: 10px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--background-modifier-border);
+  flex-shrink: 0;
 }
 
 .vfs-title-block {
@@ -56,6 +58,7 @@
   border: 1px solid var(--background-modifier-border);
   border-radius: 8px;
   width: fit-content;
+  flex-shrink: 0;
 }
 
 .vfs-matrix-root .vfs-tabs button.vfs-tab-btn {
@@ -85,6 +88,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .vfs-search-input {
@@ -130,20 +134,72 @@
 }
 
 .vfs-body {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
 }
 
+.vfs-body-matrix {
+  overflow: hidden;
+}
+
+.vfs-body-matrix > .vfs-callout {
+  flex-shrink: 0;
+}
+
+.vfs-body-scroll {
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
 .vfs-table-wrap {
-  overflow-x: auto;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
   border: 1px solid var(--background-modifier-border);
   border-radius: 8px;
   background: var(--background-primary);
 }
 
+.vfs-body-scroll .vfs-table-wrap {
+  flex: 0 0 auto;
+  max-height: 55vh;
+}
+
+.vfs-table-wrap::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
+.vfs-table-wrap::-webkit-scrollbar-track {
+  background: var(--scrollbar-bg, var(--background-secondary));
+}
+
+.vfs-table-wrap::-webkit-scrollbar-thumb {
+  background: var(
+    --scrollbar-thumb-bg,
+    var(--background-modifier-border-hover, rgba(128, 128, 128, 0.45))
+  );
+  border-radius: 6px;
+  border: 2px solid var(--scrollbar-bg, var(--background-secondary));
+}
+
+.vfs-table-wrap::-webkit-scrollbar-thumb:hover {
+  background: var(
+    --scrollbar-active-thumb-bg,
+    var(--text-faint, rgba(128, 128, 128, 0.7))
+  );
+}
+
+.vfs-table-wrap::-webkit-scrollbar-corner {
+  background: var(--scrollbar-bg, var(--background-secondary));
+}
+
 .vfs-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--font-ui-small);
 }
 
@@ -155,18 +211,49 @@
   vertical-align: middle;
 }
 
+.vfs-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
 .vfs-table thead th {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 3;
   background: var(--background-secondary);
   font-weight: 600;
   color: var(--text-muted);
   white-space: nowrap;
 }
 
-.vfs-table tbody tr:hover {
-  background: var(--background-secondary-alt, rgba(128, 128, 128, 0.06));
+.vfs-table thead th:first-child {
+  left: 0;
+  z-index: 4;
+  border-right: 1px solid var(--background-modifier-border);
+}
+
+.vfs-table tbody td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--background-primary);
+  border-right: 1px solid var(--background-modifier-border);
+}
+
+.vfs-table tbody tr:hover td {
+  background: var(--background-secondary);
+}
+
+@media (max-width: 520px) {
+  .vfs-table tbody td:first-child {
+    position: static;
+    border-right: none;
+  }
+
+  .vfs-table thead th:first-child {
+    left: auto;
+    z-index: 3;
+    border-right: none;
+  }
 }
 
 .vfs-col-vault-name {
@@ -181,8 +268,8 @@
 }
 
 .vfs-meta-cell {
-  min-width: 220px;
-  max-width: 340px;
+  min-width: 190px;
+  max-width: 290px;
 }
 
 .vfs-plugin-title-line {
