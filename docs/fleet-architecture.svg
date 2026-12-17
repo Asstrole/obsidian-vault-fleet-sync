@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="330" viewBox="0 0 920 330" role="img" aria-labelledby="vfs-arch-title vfs-arch-desc" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="vfs-arch-title">Vault Fleet Sync: Local-First Multi-Vault Architecture</title>
+  <desc id="vfs-arch-desc">Three-stage diagram showing cross-platform vault discovery, SHA-256 drift and AST secret-scrubbing engine, and atomic multi-vault deployment with automatic rollback snapshots.</desc>
+
+  <rect width="920" height="330" rx="12" fill="#181a20" stroke="#323644" stroke-width="1.2"/>
+  <path d="M 12 0 H 908 A 12 12 0 0 1 920 12 V 42 H 0 V 12 A 12 12 0 0 1 12 0 Z" fill="#232630"/>
+  <line x1="0" y1="42" x2="920" y2="42" stroke="#343846" stroke-width="1"/>
+  <circle cx="20" cy="21" r="5" fill="#10b981"/>
+  <text x="34" y="25" font-size="13" font-weight="700" fill="#e6e9f2">Vault Fleet Sync · 100% Offline Multi-Vault Synchronization Pipeline</text>
+  <rect x="748" y="10" width="154" height="22" rx="11" fill="#10b981" fill-opacity="0.16" stroke="#10b981" stroke-opacity="0.4"/>
+  <text x="825" y="25" text-anchor="middle" font-size="11" font-weight="600" fill="#34d399">Zero Network · Zero Cloud</text>
+
+  <!-- Stage 1: Discovery & Shared Registry -->
+  <g transform="translate(22, 60)">
+    <rect width="266" height="232" rx="10" fill="#21242f" stroke="#2ea8e5" stroke-opacity="0.55" stroke-width="1.2"/>
+    <rect width="266" height="32" rx="10" fill="#2ea8e5" fill-opacity="0.16"/>
+    <text x="133" y="21" text-anchor="middle" font-size="12" font-weight="700" fill="#7cd4ff">1. Auto-Discovery &amp; Shared Roster</text>
+
+    <rect x="14" y="44" width="238" height="54" rx="7" fill="#191b24" stroke="#343a4a"/>
+    <text x="24" y="62" font-size="11.5" font-weight="700" fill="#e6e9f2">Cross-Platform obsidian.json</text>
+    <text x="24" y="78" font-size="10.5" fill="#a7aec0">Auto-detects Linux (XDG, Flatpak, Snap),</text>
+    <text x="24" y="91" font-size="10.5" fill="#a7aec0">macOS &amp; Windows registered vaults</text>
+
+    <rect x="14" y="108" width="238" height="52" rx="7" fill="#191b24" stroke="#343a4a"/>
+    <text x="24" y="126" font-size="11.5" font-weight="700" fill="#7cd4ff">Shared vault-fleet-sync.json</text>
+    <text x="24" y="142" font-size="10.5" fill="#a7aec0">Custom vault names, active/paused state</text>
+    <text x="24" y="154" font-size="10.5" fill="#a7aec0">&amp; per-vault exclusions shared fleet-wide</text>
+
+    <rect x="14" y="170" width="238" height="48" rx="7" fill="#191b24" stroke="#343a4a"/>
+    <text x="24" y="188" font-size="11.5" font-weight="700" fill="#c3c8d8">1-Click Sibling Folder Scanner</text>
+    <text x="24" y="204" font-size="10.5" fill="#8f96aa">Discover unopened vaults or add paths</text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <g stroke="#7cd4ff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="294" y1="176" x2="320" y2="176"/>
+    <polyline points="314,170 320,176 314,182"/>
+  </g>
+
+  <!-- Stage 2: SHA-256 Matrix & Scrubbing Engine -->
+  <g transform="translate(326, 60)">
+    <rect width="268" height="232" rx="10" fill="#252136" stroke="#8b5cf6" stroke-width="1.4"/>
+    <rect width="268" height="32" rx="10" fill="#7c3aed" fill-opacity="0.32"/>
+    <text x="134" y="21" text-anchor="middle" font-size="12" font-weight="700" fill="#ddd0ff">2. SHA-256 Matrix &amp; Scrub Engine</text>
+
+    <rect x="14" y="44" width="240" height="54" rx="7" fill="#1a1826" stroke="#423a5e"/>
+    <text x="24" y="62" font-size="11.5" font-weight="700" fill="#fbbf24">True Byte-Level Drift Detection</text>
+    <text x="24" y="78" font-size="10.5" fill="#c7c2da">Hashes main.js + styles.css + manifest</text>
+    <text x="24" y="91" font-size="10.5" fill="#c7c2da">to catch hotfix drift at identical semver</text>
+
+    <rect x="14" y="108" width="240" height="52" rx="7" fill="#1a1826" stroke="#423a5e"/>
+    <text x="24" y="126" font-size="11.5" font-weight="700" fill="#34d399">5 Sync Channels (Additive Merge)</text>
+    <text x="24" y="142" font-size="10.5" fill="#c7c2da">Plugins · CSS Snippets · Themes · Core</text>
+    <text x="24" y="154" font-size="10.5" fill="#c7c2da">Toggles · Additive Hotkeys (zero clobber)</text>
+
+    <rect x="14" y="170" width="240" height="48" rx="7" fill="#1a1826" stroke="#423a5e"/>
+    <text x="24" y="188" font-size="11.5" font-weight="700" fill="#f472b6">AST Secret Scrubber for data.json</text>
+    <text x="24" y="204" font-size="10.5" fill="#c7c2da">Strips apiKey / token / pat / oauth keys</text>
+  </g>
+
+  <!-- Arrow 2 -> 3 -->
+  <g stroke="#a78bfa" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="600" y1="176" x2="626" y2="176"/>
+    <polyline points="620,170 626,176 620,182"/>
+  </g>
+
+  <!-- Stage 3: Safe Execution & Rollback -->
+  <g transform="translate(632, 60)">
+    <rect width="266" height="232" rx="10" fill="#212729" stroke="#10b981" stroke-opacity="0.55" stroke-width="1.2"/>
+    <rect width="266" height="32" rx="10" fill="#10b981" fill-opacity="0.18"/>
+    <text x="133" y="21" text-anchor="middle" font-size="12" font-weight="700" fill="#6ee7b7">3. Atomic Writes &amp; 1-Click Rollback</text>
+
+    <rect x="14" y="44" width="238" height="54" rx="7" fill="#181e20" stroke="#314340"/>
+    <text x="24" y="62" font-size="11.5" font-weight="700" fill="#e6e9f2">Pre-Sync Snapshot Archive</text>
+    <text x="24" y="78" font-size="10.5" fill="#a7bab6">Saves .obsidian/.vault-fleet-backups/</text>
+    <text x="24" y="91" font-size="10.5" fill="#a7bab6">before modifying any target vault file</text>
+
+    <rect x="14" y="108" width="238" height="52" rx="7" fill="#181e20" stroke="#314340"/>
+    <text x="24" y="126" font-size="11.5" font-weight="700" fill="#6ee7b7">Staging Temp + Atomic Rename</text>
+    <text x="24" y="142" font-size="10.5" fill="#a7bab6">Crash-safe writes safe for open windows</text>
+    <text x="24" y="154" font-size="10.5" fill="#a7bab6">&amp; synced cloud/Btrfs folders</text>
+
+    <rect x="14" y="170" width="238" height="48" rx="7" fill="#181e20" stroke="#314340"/>
+    <text x="24" y="188" font-size="11.5" font-weight="700" fill="#7cd4ff">Live Hot-Reload &amp; Self-Bootstrap</text>
+    <text x="24" y="204" font-size="10.5" fill="#a7bab6">Reloads updated manifests without restart</text>
+  </g>
+
+  <text x="24" y="314" font-size="11" fill="#7c8498">Markdown notes &amp; attachments outside .obsidian/ are never read or touched · Per-vault exclusions protect lightweight vaults</text>
+</svg>

@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="368" viewBox="0 0 920 368" role="img" aria-labelledby="vfs-prev-title vfs-prev-desc" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="vfs-prev-title">Dry-Run Sync Preview Modal and Vault Names &amp; Rollback Roster</title>
+  <desc id="vfs-prev-desc">Side-by-side preview of the dry-run bulk sync confirmation modal with selective checkboxes, alongside the Vault Names roster cards and timestamped rollback snapshots.</desc>
+
+  <rect width="920" height="368" rx="12" fill="#16181d" stroke="#303440" stroke-width="1.2"/>
+
+  <!-- Left Panel: Dry-Run Sync Preview Modal -->
+  <g transform="translate(18, 18)">
+    <rect width="434" height="332" rx="10" fill="#1e2027" stroke="#3c4050" stroke-width="1.2"/>
+    <path d="M 10 0 H 424 A 10 10 0 0 1 434 10 V 38 H 0 V 10 A 10 10 0 0 1 10 0 Z" fill="#262932"/>
+    <text x="16" y="24" font-size="12.5" font-weight="700" fill="#eceff7">Dry-Run Fleet Sync Preview (Source: Knowledge ★)</text>
+    <text x="412" y="24" font-size="13" fill="#8b92a6">✕</text>
+
+    <!-- Callout -->
+    <rect x="14" y="48" width="406" height="34" rx="7" fill="#f59e0b" fill-opacity="0.11" stroke="#f59e0b" stroke-opacity="0.4"/>
+    <text x="26" y="69" font-size="11" fill="#fcd34d">Automatic rollback snapshots will be saved before applying 5 selected action(s).</text>
+
+    <!-- Group 1: Work Vault -->
+    <g transform="translate(14, 94)">
+      <rect width="406" height="94" rx="8" fill="#191b21" stroke="#343846"/>
+      <rect width="406" height="26" rx="8" fill="#252831"/>
+      <text x="12" y="17" font-size="11.5" font-weight="700" fill="#e2e6f0">Target: Work</text>
+      <text x="394" y="17" text-anchor="end" font-size="10.5" fill="#9aa1b5">2 changes</text>
+
+      <!-- Row 1 -->
+      <rect x="12" y="36" width="13" height="13" rx="3" fill="#7f6df2"/>
+      <polyline points="15,43 17.5,45.5 22,39.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+      <text x="34" y="46" font-size="11.5" font-weight="600" fill="#e2e6f0">Taxonomy Constellation</text>
+      <text x="182" y="46" font-family="monospace" font-size="10.5" fill="#9aa1b5">v1.0.1 → v1.1.0</text>
+      <rect x="344" y="34" width="50" height="17" rx="4" fill="#f59e0b" fill-opacity="0.16"/>
+      <text x="369" y="46" text-anchor="middle" font-family="monospace" font-size="9.5" font-weight="700" fill="#fbbf24">UPDATE</text>
+
+      <line x1="0" y1="60" x2="406" y2="60" stroke="#2d313d"/>
+
+      <!-- Row 2 -->
+      <rect x="12" y="69" width="13" height="13" rx="3" fill="#7f6df2"/>
+      <polyline points="15,76 17.5,78.5 22,72.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+      <text x="34" y="79" font-size="11.5" font-weight="600" fill="#e2e6f0">Excalidraw</text>
+      <text x="112" y="79" font-family="monospace" font-size="10.5" fill="#9aa1b5">missing → v2.29.4</text>
+      <rect x="338" y="67" width="56" height="17" rx="4" fill="#10b981" fill-opacity="0.16"/>
+      <text x="366" y="79" text-anchor="middle" font-family="monospace" font-size="9.5" font-weight="700" fill="#34d399">INSTALL</text>
+    </g>
+
+    <!-- Group 2: FieldNotes Vault -->
+    <g transform="translate(14, 198)">
+      <rect width="406" height="84" rx="8" fill="#191b21" stroke="#343846"/>
+      <rect width="406" height="26" rx="8" fill="#252831"/>
+      <text x="12" y="17" font-size="11.5" font-weight="700" fill="#e2e6f0">Target: FieldNotes</text>
+      <text x="394" y="17" text-anchor="end" font-size="10.5" fill="#9aa1b5">2 selected · 1 excluded</text>
+
+      <rect x="12" y="36" width="13" height="13" rx="3" fill="#7f6df2"/>
+      <polyline points="15,43 17.5,45.5 22,39.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+      <text x="34" y="46" font-size="11.5" font-weight="600" fill="#e2e6f0">Taxonomy PDF Triage</text>
+      <text x="174" y="46" font-family="monospace" font-size="10.5" fill="#9aa1b5">v1.10.0 → v1.12.0</text>
+      <rect x="344" y="34" width="50" height="17" rx="4" fill="#f59e0b" fill-opacity="0.16"/>
+      <text x="369" y="46" text-anchor="middle" font-family="monospace" font-size="9.5" font-weight="700" fill="#fbbf24">UPDATE</text>
+
+      <line x1="0" y1="58" x2="406" y2="58" stroke="#2d313d"/>
+      <text x="14" y="74" font-size="10.5" fill="#7d8599">⊘ Skipped 1 excluded item (citation-provenance pinned out of FieldNotes)</text>
+    </g>
+
+    <!-- Modal Footer -->
+    <text x="16" y="312" font-size="11" fill="#8e95a8">Select all · Deselect all</text>
+    <rect x="296" y="294" width="124" height="26" rx="6" fill="#7f6df2"/>
+    <text x="358" y="311" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">Apply 5 actions</text>
+  </g>
+
+  <!-- Right Panel: Vault Names Roster & Rollback Snapshots -->
+  <g transform="translate(468, 18)">
+    <rect width="434" height="332" rx="10" fill="#1e2027" stroke="#3c4050" stroke-width="1.2"/>
+    <path d="M 10 0 H 424 A 10 10 0 0 1 434 10 V 38 H 0 V 10 A 10 10 0 0 1 10 0 Z" fill="#262932"/>
+    <text x="16" y="24" font-size="12.5" font-weight="700" fill="#eceff7">Vault Names Roster &amp; 1-Click Rollback Snapshots</text>
+
+    <!-- Mini Vault Cards Grid -->
+    <g transform="translate(14, 50)">
+      <rect width="198" height="98" rx="8" fill="#252831" stroke="#383d4c"/>
+      <text x="12" y="22" font-size="12" font-weight="700" fill="#eceff7">FieldNotes</text>
+      <rect x="132" y="9" width="56" height="18" rx="9" fill="#f59e0b" fill-opacity="0.16" stroke="#f59e0b" stroke-opacity="0.4"/>
+      <text x="160" y="21" text-anchor="middle" font-size="9.5" font-weight="600" fill="#fbbf24">Open</text>
+      <text x="12" y="40" font-family="monospace" font-size="9.5" fill="#7e8599">~/Vaults/FieldNotes</text>
+      <text x="12" y="56" font-size="10.5" fill="#a0a7ba">15/16 plugins · 2 snippets</text>
+      <line x1="10" y1="67" x2="188" y2="67" stroke="#343846"/>
+      <text x="12" y="84" font-size="10.5" fill="#34d399">☑ Active</text>
+      <rect x="108" y="72" width="80" height="19" rx="5" fill="#1b1d24" stroke="#3d4252"/>
+      <text x="148" y="85" text-anchor="middle" font-size="10" fill="#d0d5e2">Exclusions (2)</text>
+    </g>
+
+    <g transform="translate(222, 50)">
+      <rect width="198" height="98" rx="8" fill="#252831" stroke="#383d4c" opacity="0.72"/>
+      <text x="12" y="22" font-size="12" font-weight="700" fill="#eceff7">SandboxVault</text>
+      <rect x="132" y="9" width="56" height="18" rx="9" fill="#323644"/>
+      <text x="160" y="21" text-anchor="middle" font-size="9.5" font-weight="600" fill="#9ea5b8">Paused</text>
+      <text x="12" y="40" font-family="monospace" font-size="9.5" fill="#7e8599">~/Vaults/SandboxVault</text>
+      <text x="12" y="56" font-size="10.5" fill="#a0a7ba">6/6 plugins · 0 snippets</text>
+      <line x1="10" y1="67" x2="188" y2="67" stroke="#343846"/>
+      <text x="12" y="84" font-size="10.5" fill="#8f96aa">☐ Paused</text>
+      <rect x="108" y="72" width="80" height="19" rx="5" fill="#1b1d24" stroke="#3d4252"/>
+      <text x="148" y="85" text-anchor="middle" font-size="10" fill="#d0d5e2">Exclusions (0)</text>
+    </g>
+
+    <!-- Rollback Snapshots List -->
+    <text x="16" y="174" font-size="12" font-weight="700" fill="#eceff7">Rollback snapshots (FieldNotes)</text>
+
+    <g transform="translate(14, 186)">
+      <rect width="406" height="130" rx="8" fill="#191b21" stroke="#343846"/>
+
+      <!-- Snapshot 1 -->
+      <text x="14" y="23" font-size="11" font-weight="600" fill="#e2e6f0">Today, 07:08 · Bulk sync from Knowledge (4 items)</text>
+      <text x="14" y="38" font-family="monospace" font-size="10" fill="#8b92a6">12 tracked files in .vault-fleet-backups/</text>
+      <rect x="296" y="15" width="98" height="22" rx="5" fill="#282c37" stroke="#43495c"/>
+      <text x="345" y="30" text-anchor="middle" font-size="10.5" font-weight="600" fill="#e2e6f0">Restore snapshot</text>
+
+      <line x1="0" y1="50" x2="406" y2="50" stroke="#2d313d"/>
+
+      <!-- Snapshot 2 -->
+      <text x="14" y="72" font-size="11" font-weight="600" fill="#e2e6f0">Yesterday, 19:42 · taxonomy-pdf-triage v1.12.0</text>
+      <text x="14" y="87" font-family="monospace" font-size="10" fill="#8b92a6">4 tracked files (main.js, styles.css)</text>
+      <rect x="296" y="64" width="98" height="22" rx="5" fill="#282c37" stroke="#43495c"/>
+      <text x="345" y="79" text-anchor="middle" font-size="10.5" font-weight="600" fill="#e2e6f0">Restore snapshot</text>
+
+      <line x1="0" y1="99" x2="406" y2="99" stroke="#2d313d"/>
+      <text x="14" y="118" font-size="10.5" fill="#6ee7b7">✓ Retains up to 10 rotating snapshots per vault automatically</text>
+    </g>
+  </g>
+</svg>

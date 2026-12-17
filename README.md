@@ -2,9 +2,13 @@
 
 **Vault Fleet Sync** is a desktop Obsidian plugin for managing and synchronizing community plugins, CSS snippets, installed themes, core plugin toggles, and hotkeys across multiple local vaults from a single interactive **Vault × Extension Fleet Matrix**.
 
+![Vault Fleet Sync Interactive 2D Matrix View](docs/fleet-matrix-screenshot.png)
+
 ## Why Vault Fleet Sync?
 
-Obsidian isolates `.obsidian/` configurations per vault. Maintaining three or four specialized vaults (for example, an academic research vault, a knowledge base, a work vault, and a lightweight personal vault) normally forces repeated plugin installations, version updates, and manual snippet copying.
+Obsidian isolates `.obsidian/` configurations per vault. Maintaining three or four specialized vaults (for example, an academic research vault, a knowledge base, a work vault, and a lightweight field-notes vault) normally forces repeated plugin installations, version updates, and manual snippet copying.
+
+![Vault Fleet Sync 100% Offline Multi-Vault Synchronization Pipeline](docs/fleet-architecture.svg)
 
 Vault Fleet Sync treats your local vaults as a managed fleet while respecting each vault's distinct identity:
 
@@ -23,6 +27,18 @@ Vault Fleet Sync treats your local vaults as a managed fleet while respecting ea
 - **Secret-Safe `data.json` Policy**: Per-vault `data.json` files remain isolated by default. When opted in (globally or per plugin), an AST scrubber strips or preserves existing target values for sensitive keys (`apiKey`, `token`, `secret`, `password`, `oauth`, `pat`, plus custom patterns).
 - **Atomic Writes & Automatic Rollback Snapshots**: Every write uses temporary staging files + atomic rename, and records a timestamped pre-sync backup in `.obsidian/.vault-fleet-backups/` with one-click snapshot restore.
 - **1-Click Self-Bootstrap**: Propagate Vault Fleet Sync itself to all active vaults from Settings or the Fleet Matrix toolbar.
+
+## Matrix Cell States & Safe Bulk Sync
+
+![Dry-Run Fleet Sync Preview Modal and Vault Roster with Rollback Snapshots](docs/preview-and-roster.svg)
+
+| Matrix Cell Pill | Meaning | 1-Click Action |
+| :--- | :--- | :--- |
+| `✓ v1.12.0` | Installed, enabled, and byte-identical (SHA-256) to fleet latest | Toggle plugin/snippet off in that vault |
+| `◐ v0.5.68 off` | Installed and up-to-date, currently disabled in that vault | Enable plugin/snippet in that vault |
+| `↻ v1.10.0 → v1.12.0` / `↻ (drift)` | Older version or SHA-256 code drift at matching semver | Update vault cell directly from latest fleet copy |
+| `+ Install` | Missing from that active vault | Install directly into that vault (with pre-sync backup) |
+| `⊘ Excluded` | Pinned out of that vault via per-vault exclusions | Remove exclusion rule for that vault |
 
 ## Usage
 
