@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const tmpBuildDir = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-test-build-"));
 
 await esbuild.build({
-  entryPoints: ["src/syncEngine.ts", "src/vaultRegistry.ts"],
+  entryPoints: ["src/syncEngine.ts", "src/vaultRegistry.ts", "src/bentoBanners.ts"],
   outdir: tmpBuildDir,
   bundle: true,
   platform: "node",
@@ -23,6 +23,9 @@ const { SyncEngine, compareVersions, scrubSecretsFromJson } = require(
   path.join(tmpBuildDir, "syncEngine.js")
 );
 const { VaultRegistry } = require(path.join(tmpBuildDir, "vaultRegistry.js"));
+const { FLEET_TAB_BANNERS, renderFleetTabBentoSVG } = require(
+  path.join(tmpBuildDir, "bentoBanners.js")
+);
 
 function createMockVault(rootDir, name, opts = {}) {
   const vDir = path.join(rootDir, name);
@@ -195,6 +198,23 @@ test("Full lifecycle: discovery, exclusions, sync, smart merge, and snapshot rol
     );
   } finally {
     fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test("renderFleetTabBentoSVG renders valid pure-vector dark and light SVGs for all 4 tabs", () => {
+  try {
+    const tabIds = ["plugins", "appearance", "core", "vaults"];
+    for (const tabId of tabIds) {
+      assert.ok(FLEET_TAB_BANNERS[tabId], `missing metadata for ${tabId}`);
+      for (const theme of ["dark", "light"]) {
+        const svg = renderFleetTabBentoSVG(tabId, theme);
+        assert.ok(svg.startsWith("<svg "), `${tabId}/${theme} starts with <svg`);
+        assert.ok(svg.endsWith("</svg>"), `${tabId}/${theme} ends with </svg>`);
+        assert.ok(svg.includes('viewBox="0 0 144 62"'), `${tabId}/${theme} has 144x62 viewBox`);
+        assert.ok(!/NaN|undefined|🌸/.test(svg), `${tabId}/${theme} contains no invalid tokens`);
+      }
+    }
+  } finally {
     fs.rmSync(tmpBuildDir, { recursive: true, force: true });
   }
 });

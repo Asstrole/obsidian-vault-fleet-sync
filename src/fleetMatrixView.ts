@@ -6,6 +6,12 @@ import {
   VaultExclusionsModal,
 } from "./previewModal";
 import {
+  appendSafeSvg,
+  FLEET_TAB_BANNERS,
+  FleetTabId,
+  renderFleetTabBentoSVG,
+} from "./bentoBanners";
+import {
   DiscoveredVaultStatus,
   FleetPluginRow,
   FleetSnapshot,
@@ -13,7 +19,7 @@ import {
 
 export const VIEW_TYPE_FLEET_MATRIX = "vault-fleet-matrix-view";
 
-type MatrixTab = "plugins" | "appearance" | "core" | "vaults";
+type MatrixTab = FleetTabId;
 type DriftFilter = "all" | "drift" | "current";
 
 export class FleetMatrixView extends ItemView {
@@ -46,6 +52,9 @@ export class FleetMatrixView extends ItemView {
 
   public async onOpen(): Promise<void> {
     await Promise.resolve();
+    this.registerEvent(
+      this.app.workspace.on("css-change", () => this.render())
+    );
     this.render();
   }
 
@@ -155,13 +164,22 @@ export class FleetMatrixView extends ItemView {
 
     const nav = contentEl.createDiv({ cls: "vfs-tabs" });
     const tabs: Array<{ id: MatrixTab; label: string }> = [
-      { id: "plugins", label: `Community plugins (${snapshot.plugins.length})` },
+      {
+        id: "plugins",
+        label: `🧩 Community plugins (${snapshot.plugins.length})`,
+      },
       {
         id: "appearance",
-        label: `Snippets & themes (${snapshot.snippets.length + snapshot.themes.length})`,
+        label: `🎨 Snippets & themes (${snapshot.snippets.length + snapshot.themes.length})`,
       },
-      { id: "core", label: `Core & hotkeys (${snapshot.corePlugins.length})` },
-      { id: "vaults", label: `Vault names & backups (${snapshot.vaults.length})` },
+      {
+        id: "core",
+        label: `⚙️ Core & hotkeys (${snapshot.corePlugins.length})`,
+      },
+      {
+        id: "vaults",
+        label: `🗂️ Vault names & backups (${snapshot.vaults.length})`,
+      },
     ];
 
     for (const tab of tabs) {
@@ -175,6 +193,8 @@ export class FleetMatrixView extends ItemView {
         this.render();
       });
     }
+
+    this.renderPageBanner(contentEl, this.activeTab);
 
     if (this.activeTab !== "vaults") {
       this.renderFilterToolbar(contentEl);
@@ -211,6 +231,25 @@ export class FleetMatrixView extends ItemView {
         }
       });
     }
+  }
+
+  private renderPageBanner(container: HTMLElement, tabId: MatrixTab): void {
+    const meta = FLEET_TAB_BANNERS[tabId] || FLEET_TAB_BANNERS.plugins;
+    const theme = container.ownerDocument.body.classList.contains("theme-light")
+      ? "light"
+      : "dark";
+
+    const banner = container.createDiv({
+      cls: `vfs-page-banner ${meta.bannerClass}`,
+    });
+    const graphicHost = banner.createDiv({ cls: "vfs-page-banner-graphic" });
+    appendSafeSvg(graphicHost, renderFleetTabBentoSVG(tabId, theme));
+
+    const copy = banner.createDiv({ cls: "vfs-page-banner-copy" });
+    const head = copy.createDiv({ cls: "vfs-page-banner-head" });
+    head.createSpan({ cls: "vfs-page-banner-kicker", text: meta.kicker });
+    head.createEl("h3", { cls: "vfs-page-banner-title", text: meta.title });
+    copy.createDiv({ cls: "vfs-page-banner-desc", text: meta.description });
   }
 
   private renderFilterToolbar(container: HTMLElement): void {
