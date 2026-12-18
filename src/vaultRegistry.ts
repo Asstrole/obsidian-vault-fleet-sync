@@ -58,6 +58,12 @@ export function createDefaultFleetState(): SharedFleetState {
       hotkeysAdditive: false,
       dataJsonMode: "never",
     },
+    secretSync: {
+      enabled: false,
+      autoPullOnOpen: true,
+      autoPushOnSave: false,
+      overwriteExisting: false,
+    },
     startupDriftCheck: true,
     maxBackupsPerVault: 10,
     customSecretPatterns: [],
@@ -176,6 +182,10 @@ export class VaultRegistry {
     return path.join(this.getPrimaryConfigDir(), "vault-fleet-sync.json");
   }
 
+  public getSecretRelayPath(): string {
+    return path.join(path.dirname(this.getSharedStatePath()), "vault-fleet-secrets.json");
+  }
+
   public readObsidianJsonVaults(): Map<string, ObsidianRegistryEntry> {
     const candidates = getCandidateObsidianJsonPaths(this.customObsidianJsonPaths);
     const existingFiles: Array<{ filePath: string; mtimeMs: number }> = [];
@@ -243,6 +253,10 @@ export class VaultRegistry {
       syncCategories: {
         ...defaults.syncCategories,
         ...(source.syncCategories || {}),
+      },
+      secretSync: {
+        ...defaults.secretSync,
+        ...(source.secretSync || {}),
       },
       vaults: { ...(source.vaults || {}) },
       customSecretPatterns: Array.isArray(source.customSecretPatterns)

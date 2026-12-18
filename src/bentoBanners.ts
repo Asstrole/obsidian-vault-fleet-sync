@@ -1,4 +1,4 @@
-export type FleetTabId = "plugins" | "appearance" | "core" | "vaults";
+export type FleetTabId = "plugins" | "appearance" | "core" | "secrets" | "vaults";
 
 export interface FleetTabBannerMeta {
   id: FleetTabId;
@@ -40,6 +40,16 @@ export const FLEET_TAB_BANNERS: Record<FleetTabId, FleetTabBannerMeta> = {
       "Align built-in core module toggles and custom keyboard shortcuts across your fleet without touching vault notes.",
     accent: "#38bdf8",
     bannerClass: "vfs-banner-core",
+  },
+  secrets: {
+    id: "secrets",
+    icon: "🔑",
+    kicker: "DEVICE-LOCAL SECRETSTORAGE RELAY",
+    title: "Secrets and API keys",
+    description:
+      "Opt-in local relay for Obsidian SecretStorage keys across your local vaults — stored owner-only outside vault folders, never synced to cloud or Git.",
+    accent: "#f59e0b",
+    bannerClass: "vfs-banner-secrets",
   },
   vaults: {
     id: "vaults",
@@ -160,6 +170,38 @@ export function renderFleetTabBentoSVG(
       `<rect x="84" y="40" width="10" height="3.2" rx="1.6" fill="#a78bfa"/>`,
       `<rect x="102" y="34" width="30" height="15" rx="4" fill="${cell}" stroke="#34d399" stroke-opacity="0.7"/>`,
       `<rect x="108" y="40" width="18" height="3.2" rx="1.6" fill="#34d399"/>`
+    );
+  } else if (tabId === "secrets") {
+    // Left vault key shield + masked dots; encrypted beams; right fleet vault key status rows
+    const keyCol = isLight ? "#b45309" : acc;
+    parts.push(
+      `<rect x="6" y="6" width="50" height="50" rx="6" fill="${cell2}" stroke="${keyCol}" stroke-opacity="0.65"/>`,
+      // Shield + key badge
+      `<circle cx="20" cy="20" r="8.5" fill="${keyCol}" opacity="0.2" stroke="${keyCol}" stroke-width="1.15"/>`,
+      `<circle cx="18.5" cy="19.5" r="2.7" fill="none" stroke="${keyCol}" stroke-width="1.3"/>`,
+      `<path d="M21 20.5 L25.5 20.5 M24 20.5 L24 22.8" stroke="${keyCol}" stroke-width="1.3" stroke-linecap="round"/>`,
+      `<rect x="32" y="15" width="18" height="3.8" rx="1.9" fill="${fg}" opacity="0.82"/>`,
+      `<rect x="32" y="21.5" width="14" height="3" rx="1.5" fill="${muted}" opacity="0.6"/>`,
+      // Masked key dot bar
+      `<rect x="12" y="36" width="38" height="12" rx="4" fill="${cell}" stroke="${stroke}"/>`,
+      `<circle cx="19" cy="42" r="1.8" fill="${keyCol}"/>`,
+      `<circle cx="25" cy="42" r="1.8" fill="${keyCol}"/>`,
+      `<circle cx="31" cy="42" r="1.8" fill="${keyCol}"/>`,
+      `<circle cx="37" cy="42" r="1.8" fill="${keyCol}"/>`,
+      `<circle cx="43" cy="42" r="1.8" fill="${keyCol}"/>`,
+      // Encrypted local relay beams
+      `<path d="M58 21 L68 15 M58 31 L68 31 M58 41 L68 47" stroke="${keyCol}" stroke-width="1.35" stroke-dasharray="2.4 1.8" stroke-linecap="round" opacity="0.85"/>`,
+      // Right fleet vault cards with synced check badges
+      `<rect x="70" y="6" width="68" height="50" rx="6" fill="${cell}" stroke="${stroke}"/>`,
+      `<rect x="76" y="12" width="24" height="4" rx="2" fill="${fg}" opacity="0.78"/>`,
+      `<rect x="108" y="10.5" width="24" height="7" rx="3.5" fill="#10b981" opacity="0.24" stroke="#34d399" stroke-width="0.85"/>`,
+      `<circle cx="114" cy="14" r="2" fill="#34d399"/>`,
+      `<rect x="76" y="29" width="20" height="4" rx="2" fill="${muted}" opacity="0.8"/>`,
+      `<rect x="108" y="27.5" width="24" height="7" rx="3.5" fill="#10b981" opacity="0.24" stroke="#34d399" stroke-width="0.85"/>`,
+      `<circle cx="114" cy="31" r="2" fill="#34d399"/>`,
+      `<rect x="76" y="45" width="26" height="4" rx="2" fill="${muted}" opacity="0.65"/>`,
+      `<rect x="108" y="43.5" width="24" height="7" rx="3.5" fill="${keyCol}" opacity="0.22" stroke="${keyCol}" stroke-width="0.85"/>`,
+      `<circle cx="114" cy="47" r="2" fill="${keyCol}"/>`
     );
   } else {
     // vaults: left fleet topology graph; right top shielded snapshot; right bottom rollback timeline

@@ -24,7 +24,7 @@ Vault Fleet Sync treats your local vaults as a managed fleet while respecting ea
   - **Core Plugin Toggles** (`core-plugins.json`, including `bases`, `canvas`, `bookmarks`, `workspaces`).
   - **Additive Hotkeys Merge** (`hotkeys.json`, copying missing bindings without overwriting target vault shortcuts).
 - **Per-Vault Exclusions**: Pin plugins or snippets that should never be pushed to a lightweight vault (including a one-click *"Exclude plugins not currently in this vault"* preset).
-- **Secret-Safe `data.json` Policy**: Per-vault `data.json` files remain isolated by default. When opted in (globally or per plugin), an AST scrubber strips or preserves existing target values for sensitive keys (`apiKey`, `token`, `secret`, `password`, `oauth`, `pat`, plus custom patterns).
+- **Secret-Safe `data.json` Policy & Opt-In Local SecretStorage Relay**: Per-vault `data.json` files remain isolated by default (with automatic secret-key scrubbing when settings sync is invoked). For modern plugins using Obsidian 1.11.4+ `SecretStorage` (such as API keys for Gemini, Anthropic, OpenAI, or Zotero), the **Secrets & keys** tab provides an optional, disabled-by-default device-local relay (`vault-fleet-secrets.json`, owner-only `0600`, strictly outside all vault folders) with one-click Push/Pull, automatic pull on vault open/focus, per-vault exclusions, and one-click relay wiping.
 - **Atomic Writes & Automatic Rollback Snapshots**: Every write uses temporary staging files + atomic rename, and records a timestamped pre-sync backup in `.obsidian/.vault-fleet-backups/` with one-click snapshot restore.
 - **1-Click Self-Bootstrap**: Propagate Vault Fleet Sync itself to all active vaults from Settings or the Fleet Matrix toolbar.
 
@@ -72,7 +72,7 @@ npm test
 
 - **100% Offline & Zero Telemetry**: Vault Fleet Sync makes **zero network requests**, transmits no telemetry or analytics, and connects to no external APIs or cloud services.
 - **Cross-Vault Configuration Scope (`isDesktopOnly: true`)**: To synchronize extensions across your local vaults, this plugin reads Obsidian's desktop vault registry (`obsidian.json`), stores shared fleet roster and exclusion settings in `vault-fleet-sync.json` inside your local Obsidian configuration directory, and reads/writes `.obsidian/` configuration files (`plugins/`, `snippets/`, `themes/`, `community-plugins.json`, `appearance.json`, `core-plugins.json`, `hotkeys.json`, and rollback snapshots under `.obsidian/.vault-fleet-backups/`) across the local vault paths enabled in your fleet.
-- **Note & Secret Isolation**: The plugin never reads or modifies your Markdown notes or vault attachments, and per-vault `data.json` files remain isolated by default (with automatic secret-key scrubbing when settings sync is explicitly invoked).
+- **Note & Secret Isolation**: The plugin never reads or modifies your Markdown notes or vault attachments, and per-vault `data.json` files remain isolated by default (with automatic secret-key scrubbing when settings sync is explicitly invoked). When the opt-in **Local SecretStorage relay** is explicitly enabled by the user, selected Obsidian `SecretStorage` keys are staged strictly outside all vault directories in `vault-fleet-secrets.json` (mode `0600` on POSIX) inside your local Obsidian configuration directory so credentials never enter vault-synced `.obsidian/` folders, cloud backups, or Git repositories.
 
 ## License
 

@@ -1,6 +1,17 @@
 import { FileSystemAdapter, Notice, Plugin } from "obsidian";
+import { FleetTabId } from "./bentoBanners";
 import { FleetMatrixView, VIEW_TYPE_FLEET_MATRIX } from "./fleetMatrixView";
 import { SyncPreviewModal } from "./previewModal";
+import {
+  buildSecretMatrixRows,
+  hasSecretStorage,
+  pullSecretsFromRelay,
+  PullSecretsResult,
+  pushSecretsToRelay,
+  PushSecretsResult,
+  removeSecretFromRelay,
+  wipeSecretRelayFile,
+} from "./secretRelay";
 import { VaultFleetSyncSettingTab } from "./settingsTab";
 import { SyncEngine } from "./syncEngine";
 import { SharedFleetState, SyncAction, SyncExecutionResult } from "./types";
@@ -19,6 +30,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
   private fleetState!: SharedFleetState;
   private currentVaultPath = "";
   private statusBarEl: HTMLElement | null = null;
+  private lastFocusSecretCheckMs = 0;
 
   public async onload(): Promise<void> {
     if (!(this.app.vault.adapter instanceof FileSystemAdapter)) {
@@ -98,12 +110,47 @@ export default class VaultFleetSyncPlugin extends Plugin {
       },
     });
 
+    this.addCommand({
+      id: "open-secrets-manager",
+      name: "Open secrets and keys manager",
+      callback: async () => {
+        await this.openSecretsTab();
+      },
+    });
+
+    this.addCommand({
+      id: "push-local-secrets",
+      name: "Push local secrets to fleet relay",
+      callback: () => {
+        this.pushCurrentVaultSecretsToRelay(undefined, { silent: false, forceEnable: false });
+      },
+    });
+
+    this.addCommand({
+      id: "pull-shared-secrets",
+      name: "Pull shared secrets into this vault",
+      callback: () => {
+        this.pullSharedSecretsIntoCurrentVault({ silent: false, force: true });
+      },
+    });
+
     this.addSettingTab(new VaultFleetSyncSettingTab(this.app, this));
 
     this.app.workspace.onLayoutReady(() => {
       this.updateStatusBar();
+      this.runAutoSecretPullIfEnabled();
       if (this.fleetState.startupDriftCheck) {
         this.runDriftCheck(false);
+      }
+
+      const hostWin = this.app.workspace.containerEl?.win;
+      if (hostWin) {
+        this.registerDomEvent(hostWin, "focus", () => {
+          const now = Date.now();
+          if (now - this.lastFocusSecretCheckMs < 2000) return;
+          this.lastFocusSecretCheckMs = now;
+          this.runAutoSecretPullIfEnabled();
+        });
       }
     });
   }
@@ -207,14 +254,18 @@ export default class VaultFleetSyncPlugin extends Plugin {
     }
   }
 
-  public async activateMatrixView(): Promise<void> {
+  public async activateMatrixView(initialTab?: FleetTabId): Promise<void> {
     const { workspace } = this.app;
     const existing = workspace.getLeavesOfType(VIEW_TYPE_FLEET_MATRIX);
     if (existing.length > 0) {
       await workspace.revealLeaf(existing[0]);
       const view = existing[0].view;
       if (view instanceof FleetMatrixView) {
-        view.refresh();
+        if (initialTab) {
+          view.setActiveTab(initialTab);
+        } else {
+          view.refresh();
+        }
       }
       return;
     }
@@ -225,6 +276,241 @@ export default class VaultFleetSyncPlugin extends Plugin {
       active: true,
     });
     await workspace.revealLeaf(leaf);
+    if (initialTab && leaf.view instanceof FleetMatrixView) {
+      leaf.view.setActiveTab(initialTab);
+    }
+  }
+
+  public async openSecretsTab(): Promise<void> {
+    await this.activateMatrixView("secrets");
+  }
+
+  public getSecretRelayStatus(): {
+    supported: boolean;
+    enabled: boolean;
+    autoPullOnOpen: boolean;
+    autoPushOnSave: boolean;
+    currentVaultExcluded: boolean;
+    localCount: number;
+    relayCount: number;
+    pullableCount: number;
+  } {
+    this.reloadStateFromDisk();
+    const supported = hasSecretStorage(this.app);
+    const currentCfg = this.fleetState.vaults[this.currentVaultPath];
+    const rows = supported
+      ? buildSecretMatrixRows(this.app, this.registry.getSecretRelayPath())
+      : [];
+    return {
+      supported,
+      enabled: Boolean(this.fleetState.secretSync?.enabled),
+      autoPullOnOpen: Boolean(this.fleetState.secretSync?.autoPullOnOpen),
+      autoPushOnSave: Boolean(this.fleetState.secretSync?.autoPushOnSave),
+      currentVaultExcluded: Boolean(currentCfg?.excludeFromSecrets),
+      localCount: rows.filter((r) => Boolean(r.localMeta)).length,
+      relayCount: rows.filter((r) => Boolean(r.relayEntry)).length,
+      pullableCount: rows.filter((r) => r.needsPull).length,
+    };
+  }
+
+  public pushCurrentVaultSecretsToRelay(
+    secretIds?: string[],
+    options: { silent?: boolean; forceEnable?: boolean } = {}
+  ): PushSecretsResult & { relayEnabled: boolean; excluded: boolean } {
+    this.reloadStateFromDisk();
+    const currentCfg = this.fleetState.vaults[this.currentVaultPath];
+    const vaultName = currentCfg?.name || this.app.vault.getName();
+    if (currentCfg?.excludeFromSecrets) {
+      if (!options.silent) {
+        new Notice(
+          `Vault Fleet Sync: "${vaultName}" is excluded from local secret sync.`
+        );
+      }
+      return {
+        pushedIds: [],
+        skippedEmptyIds: [],
+        unsupported: false,
+        relayEnabled: Boolean(this.fleetState.secretSync?.enabled),
+        excluded: true,
+      };
+    }
+
+    if (!this.fleetState.secretSync?.enabled && !options.forceEnable) {
+      if (!options.silent) {
+        new Notice(
+          "Vault Fleet Sync: Enable the local SecretStorage relay in Secrets & keys first."
+        );
+      }
+      return {
+        pushedIds: [],
+        skippedEmptyIds: [],
+        unsupported: false,
+        relayEnabled: false,
+        excluded: false,
+      };
+    }
+
+    const res = pushSecretsToRelay(
+      this.app,
+      this.registry.getSecretRelayPath(),
+      this.currentVaultPath,
+      vaultName,
+      secretIds
+    );
+    if (!options.silent) {
+      if (res.unsupported) {
+        new Notice(
+          "Vault Fleet Sync: Obsidian SecretStorage requires Obsidian 1.11.4 or newer."
+        );
+      } else if (res.pushedIds.length > 0) {
+        new Notice(
+          `Vault Fleet Sync: Pushed ${res.pushedIds.length} secret(s) from ${vaultName} to the local relay.`
+        );
+      } else {
+        new Notice(`Vault Fleet Sync: No non-empty secrets found in ${vaultName}.`);
+      }
+    }
+    this.refreshOpenViews();
+    return {
+      ...res,
+      relayEnabled: Boolean(this.fleetState.secretSync?.enabled),
+      excluded: false,
+    };
+  }
+
+  public pullSharedSecretsIntoCurrentVault(
+    options: {
+      secretIds?: string[];
+      silent?: boolean;
+      force?: boolean;
+      overwriteExisting?: boolean;
+    } = {}
+  ): PullSecretsResult & { relayEnabled: boolean; excluded: boolean } {
+    this.reloadStateFromDisk();
+    const currentCfg = this.fleetState.vaults[this.currentVaultPath];
+    const vaultName = currentCfg?.name || this.app.vault.getName();
+    if (currentCfg?.excludeFromSecrets) {
+      if (!options.silent) {
+        new Notice(
+          `Vault Fleet Sync: "${vaultName}" is excluded from local secret sync.`
+        );
+      }
+      return {
+        pulledIds: [],
+        alreadySyncedIds: [],
+        skippedExistingIds: [],
+        unsupported: false,
+        relayEnabled: Boolean(this.fleetState.secretSync?.enabled),
+        excluded: true,
+      };
+    }
+
+    const relayEnabled = Boolean(this.fleetState.secretSync?.enabled);
+    if (!relayEnabled && !options.force) {
+      return {
+        pulledIds: [],
+        alreadySyncedIds: [],
+        skippedExistingIds: [],
+        unsupported: false,
+        relayEnabled: false,
+        excluded: false,
+      };
+    }
+
+    const overwrite =
+      options.overwriteExisting !== undefined
+        ? options.overwriteExisting
+        : Boolean(this.fleetState.secretSync?.overwriteExisting);
+
+    const res = pullSecretsFromRelay(
+      this.app,
+      this.registry.getSecretRelayPath(),
+      this.currentVaultPath,
+      {
+        onlySecretIds: options.secretIds,
+        overwriteExisting: overwrite,
+      }
+    );
+
+    if (!options.silent) {
+      if (res.unsupported) {
+        new Notice(
+          "Vault Fleet Sync: Obsidian SecretStorage requires Obsidian 1.11.4 or newer."
+        );
+      } else if (res.pulledIds.length > 0) {
+        new Notice(
+          `Vault Fleet Sync: Pulled ${res.pulledIds.length} shared secret(s) into ${vaultName}.`
+        );
+      } else if (options.force) {
+        if (res.skippedExistingIds.length > 0) {
+          new Notice(
+            `Vault Fleet Sync: ${res.skippedExistingIds.length} secret(s) already exist with different values in ${vaultName}. Enable overwrite or click Pull on individual rows.`
+          );
+        } else {
+          new Notice(
+            `Vault Fleet Sync: All shared secrets are already up to date in ${vaultName}.`
+          );
+        }
+      }
+    }
+
+    if (res.pulledIds.length > 0) {
+      this.refreshOpenViews();
+    }
+    return {
+      ...res,
+      relayEnabled,
+      excluded: false,
+    };
+  }
+
+  public removeSharedSecretFromRelay(secretId: string): boolean {
+    const removed = removeSecretFromRelay(
+      this.registry.getSecretRelayPath(),
+      secretId
+    );
+    if (removed) {
+      new Notice(`Removed "${secretId}" from the local fleet secret relay.`);
+      this.refreshOpenViews();
+    }
+    return removed;
+  }
+
+  public wipeSharedSecretRelay(): boolean {
+    const wiped = wipeSecretRelayFile(this.registry.getSecretRelayPath());
+    new Notice(
+      wiped
+        ? "Deleted the local fleet secret relay file. Existing vault secrets remain intact."
+        : "Local fleet secret relay file is already empty."
+    );
+    this.refreshOpenViews();
+    return wiped;
+  }
+
+  private runAutoSecretPullIfEnabled(): void {
+    try {
+      this.reloadStateFromDisk();
+      if (
+        !this.fleetState.secretSync?.enabled ||
+        !this.fleetState.secretSync?.autoPullOnOpen
+      ) {
+        return;
+      }
+      const res = this.pullSharedSecretsIntoCurrentVault({
+        silent: true,
+        force: false,
+      });
+      if (res.pulledIds.length > 0) {
+        const currentCfg = this.fleetState.vaults[this.currentVaultPath];
+        const vaultName = currentCfg?.name || this.app.vault.getName();
+        new Notice(
+          `Vault Fleet Sync: Synced ${res.pulledIds.length} shared secret(s) into ${vaultName}.`,
+          5000
+        );
+      }
+    } catch {
+      // Ignore startup/focus race conditions
+    }
   }
 
   public refreshOpenViews(): void {

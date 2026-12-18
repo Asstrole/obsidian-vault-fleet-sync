@@ -11,7 +11,12 @@ const require = createRequire(import.meta.url);
 const tmpBuildDir = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-test-build-"));
 
 await esbuild.build({
-  entryPoints: ["src/syncEngine.ts", "src/vaultRegistry.ts", "src/bentoBanners.ts"],
+  entryPoints: [
+    "src/syncEngine.ts",
+    "src/vaultRegistry.ts",
+    "src/bentoBanners.ts",
+    "src/secretRelay.ts",
+  ],
   outdir: tmpBuildDir,
   bundle: true,
   platform: "node",
@@ -26,6 +31,15 @@ const { VaultRegistry } = require(path.join(tmpBuildDir, "vaultRegistry.js"));
 const { FLEET_TAB_BANNERS, renderFleetTabBentoSVG } = require(
   path.join(tmpBuildDir, "bentoBanners.js")
 );
+const {
+  buildSecretMatrixRows,
+  hasSecretStorage,
+  maskSecretSummary,
+  pullSecretsFromRelay,
+  pushSecretsToRelay,
+  removeSecretFromRelay,
+  wipeSecretRelayFile,
+} = require(path.join(tmpBuildDir, "secretRelay.js"));
 
 function createMockVault(rootDir, name, opts = {}) {
   const vDir = path.join(rootDir, name);
@@ -201,9 +215,105 @@ test("Full lifecycle: discovery, exclusions, sync, smart merge, and snapshot rol
   }
 });
 
-test("renderFleetTabBentoSVG renders valid pure-vector dark and light SVGs for all 4 tabs", () => {
+test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, and wipes cleanly", () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-secret-sandbox-"));
   try {
-    const tabIds = ["plugins", "appearance", "core", "vaults"];
+    const relayPath = path.join(sandbox, "vault-fleet-secrets.json");
+    const makeMockApp = (initial = {}) => {
+      const store = new Map(Object.entries(initial));
+      return {
+        secretStorage: {
+          listSecrets: () => Array.from(store.keys()),
+          getSecret: (id) => (store.has(id) ? store.get(id) : null),
+          setSecret: (id, val) => {
+            store.set(id, val);
+          },
+        },
+        _store: store,
+      };
+    };
+
+    const phdApp = makeMockApp({
+      "taxonomy-pdf-triage-gemini": "AIzaSyMockKeyForTestingOnly1234567890",
+      "taxonomy-pdf-triage-zotero": "ZoteroMockKey987654321",
+    });
+    const devApp = makeMockApp({});
+
+    assert.equal(hasSecretStorage(phdApp), true);
+    assert.equal(hasSecretStorage({}), false);
+
+    // Push from PhD to local relay
+    const pushRes = pushSecretsToRelay(phdApp, relayPath, "/vaults/PhD", "PhD");
+    assert.equal(pushRes.unsupported, false);
+    assert.deepEqual(pushRes.pushedIds.sort(), [
+      "taxonomy-pdf-triage-gemini",
+      "taxonomy-pdf-triage-zotero",
+    ]);
+    assert.equal(fs.existsSync(relayPath), true);
+    if (process.platform !== "win32") {
+      const mode = fs.statSync(relayPath).mode & 0o777;
+      assert.equal(mode, 0o600);
+    }
+
+    // Matrix rows never expose plaintext secret values
+    const devRowsBefore = buildSecretMatrixRows(devApp, relayPath);
+    assert.equal(devRowsBefore.length, 2);
+    assert.equal(devRowsBefore[0].needsPull, true);
+    assert.equal("value" in (devRowsBefore[0].relayEntry || {}), false);
+    assert.ok(
+      maskSecretSummary(devRowsBefore[0].relayEntry.charLength).startsWith("••••••••")
+    );
+
+    // Pull missing into Dev
+    const pullRes = pullSecretsFromRelay(devApp, relayPath, "/vaults/Dev");
+    assert.deepEqual(pullRes.pulledIds.sort(), [
+      "taxonomy-pdf-triage-gemini",
+      "taxonomy-pdf-triage-zotero",
+    ]);
+    assert.equal(
+      devApp.secretStorage.getSecret("taxonomy-pdf-triage-gemini"),
+      "AIzaSyMockKeyForTestingOnly1234567890"
+    );
+
+    // Second pull detects identical fingerprints and skips redundant writes
+    const pullAgain = pullSecretsFromRelay(devApp, relayPath, "/vaults/Dev");
+    assert.equal(pullAgain.pulledIds.length, 0);
+    assert.equal(pullAgain.alreadySyncedIds.length, 2);
+
+    // Non-overwrite protects differing target values unless overwriteExisting is true
+    devApp.secretStorage.setSecret("taxonomy-pdf-triage-gemini", "CustomDevOnlyKey");
+    const pullSafe = pullSecretsFromRelay(devApp, relayPath, "/vaults/Dev", {
+      overwriteExisting: false,
+    });
+    assert.deepEqual(pullSafe.skippedExistingIds, ["taxonomy-pdf-triage-gemini"]);
+    assert.equal(
+      devApp.secretStorage.getSecret("taxonomy-pdf-triage-gemini"),
+      "CustomDevOnlyKey"
+    );
+
+    const pullForce = pullSecretsFromRelay(devApp, relayPath, "/vaults/Dev", {
+      onlySecretIds: ["taxonomy-pdf-triage-gemini"],
+      overwriteExisting: true,
+    });
+    assert.deepEqual(pullForce.pulledIds, ["taxonomy-pdf-triage-gemini"]);
+    assert.equal(
+      devApp.secretStorage.getSecret("taxonomy-pdf-triage-gemini"),
+      "AIzaSyMockKeyForTestingOnly1234567890"
+    );
+
+    // Single remove + full wipe
+    assert.equal(removeSecretFromRelay(relayPath, "taxonomy-pdf-triage-zotero"), true);
+    assert.equal(buildSecretMatrixRows(makeMockApp({}), relayPath).length, 1);
+    assert.equal(wipeSecretRelayFile(relayPath), true);
+    assert.equal(fs.existsSync(relayPath), false);
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test("renderFleetTabBentoSVG renders valid pure-vector dark and light SVGs for all 5 tabs", () => {
+  try {
+    const tabIds = ["plugins", "appearance", "core", "secrets", "vaults"];
     for (const tabId of tabIds) {
       assert.ok(FLEET_TAB_BANNERS[tabId], `missing metadata for ${tabId}`);
       for (const theme of ["dark", "light"]) {

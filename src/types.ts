@@ -7,12 +7,20 @@ export interface TrackedVaultConfig {
   name: string;
   enabledInFleet: boolean;
   hidden?: boolean;
+  excludeFromSecrets?: boolean;
   profile: VaultRoleProfile;
   excludedPlugins: string[];
   excludedSnippets: string[];
   excludedThemes: string[];
   excludedCorePlugins: string[];
   addedSource: "obsidian-json" | "parent-scan" | "manual";
+}
+
+export interface SecretSyncSettings {
+  enabled: boolean;
+  autoPullOnOpen: boolean;
+  autoPushOnSave: boolean;
+  overwriteExisting: boolean;
 }
 
 export interface SyncCategorySettings {
@@ -30,6 +38,7 @@ export interface SharedFleetState {
   schemaVersion: number;
   vaults: Record<string, TrackedVaultConfig>;
   syncCategories: SyncCategorySettings;
+  secretSync: SecretSyncSettings;
   startupDriftCheck: boolean;
   maxBackupsPerVault: number;
   customSecretPatterns: string[];

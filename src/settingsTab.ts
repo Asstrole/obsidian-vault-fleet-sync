@@ -247,6 +247,50 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Safety, credentials & backups").setHeading();
 
     new Setting(containerEl)
+      .setName("Local SecretStorage relay")
+      .setDesc(
+        "Opt-in device-local relay for Obsidian SecretStorage keys (such as Gemini, Anthropic, OpenAI, or Zotero API keys) stored owner-only (0600) outside all vault folders."
+      )
+      .addButton((btn) =>
+        btn.setButtonText("Manage secrets").onClick(async () => {
+          await this.plugin.openSecretsTab();
+        })
+      )
+      .addToggle((t) =>
+        t.setValue(state.secretSync.enabled).onChange(async (val) => {
+          state.secretSync.enabled = val;
+          await this.plugin.saveFleetState();
+          this.display();
+        })
+      );
+
+    if (state.secretSync.enabled) {
+      new Setting(containerEl)
+        .setName("Auto-pull shared secrets on vault open or focus")
+        .setDesc(
+          "Automatically copy missing keys from the local relay into this vault's Obsidian SecretStorage whenever you open or switch to an active vault."
+        )
+        .addToggle((t) =>
+          t.setValue(state.secretSync.autoPullOnOpen).onChange(async (val) => {
+            state.secretSync.autoPullOnOpen = val;
+            await this.plugin.saveFleetState();
+          })
+        );
+
+      new Setting(containerEl)
+        .setName("Auto-push keys when saved in supported plugins")
+        .setDesc(
+          "Automatically update the local relay whenever you save or rotate an API key in a compatible plugin such as Taxonomy PDF Triage."
+        )
+        .addToggle((t) =>
+          t.setValue(state.secretSync.autoPushOnSave).onChange(async (val) => {
+            state.secretSync.autoPushOnSave = val;
+            await this.plugin.saveFleetState();
+          })
+        );
+    }
+
+    new Setting(containerEl)
       .setName("Plugin settings (data.json) policy")
       .setDesc(
         "Controls whether per-plugin data.json files are included during bulk syncs. Sensitive keys (API keys, tokens, secrets, passwords) are automatically scrubbed or preserved."

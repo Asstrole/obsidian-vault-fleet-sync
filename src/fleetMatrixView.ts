@@ -12,6 +12,12 @@ import {
   renderFleetTabBentoSVG,
 } from "./bentoBanners";
 import {
+  buildSecretMatrixRows,
+  hasSecretStorage,
+  maskSecretSummary,
+  SecretMatrixRow,
+} from "./secretRelay";
+import {
   DiscoveredVaultStatus,
   FleetPluginRow,
   FleetSnapshot,
@@ -64,6 +70,12 @@ export class FleetMatrixView extends ItemView {
   }
 
   public refresh(): void {
+    this.render();
+  }
+
+  public setActiveTab(tab: MatrixTab): void {
+    this.activeTab = tab;
+    this.pendingScrollReset = true;
     this.render();
   }
 
@@ -162,6 +174,13 @@ export class FleetMatrixView extends ItemView {
       ).open();
     });
 
+    const secretRows = hasSecretStorage(this.app)
+      ? buildSecretMatrixRows(
+          this.app,
+          this.plugin.getRegistry().getSecretRelayPath()
+        )
+      : [];
+
     const nav = contentEl.createDiv({ cls: "vfs-tabs" });
     const tabs: Array<{ id: MatrixTab; label: string }> = [
       {
@@ -175,6 +194,10 @@ export class FleetMatrixView extends ItemView {
       {
         id: "core",
         label: `⚙️ Core & hotkeys (${snapshot.corePlugins.length})`,
+      },
+      {
+        id: "secrets",
+        label: `🔑 Secrets & keys (${secretRows.length})`,
       },
       {
         id: "vaults",
@@ -196,7 +219,7 @@ export class FleetMatrixView extends ItemView {
 
     this.renderPageBanner(contentEl, this.activeTab);
 
-    if (this.activeTab !== "vaults") {
+    if (this.activeTab !== "vaults" && this.activeTab !== "secrets") {
       this.renderFilterToolbar(contentEl);
     }
 
@@ -213,6 +236,8 @@ export class FleetMatrixView extends ItemView {
       this.renderAppearanceMatrix(body, snapshot, activeVaults);
     } else if (this.activeTab === "core") {
       this.renderCoreMatrix(body, snapshot, activeVaults);
+    } else if (this.activeTab === "secrets") {
+      this.renderSecretsTab(body, snapshot, activeVaults, secretRows);
     } else {
       this.renderVaultsAndBackups(body, snapshot);
     }
@@ -1150,6 +1175,402 @@ export class FleetMatrixView extends ItemView {
           this.render();
         });
       }
+    }
+  }
+
+  private renderSecretsTab(
+    container: HTMLElement,
+    snapshot: FleetSnapshot,
+    activeVaults: DiscoveredVaultStatus[],
+    rows: SecretMatrixRow[]
+  ): void {
+    const state = this.plugin.getFleetState();
+    const relayPath = this.plugin.getRegistry().getSecretRelayPath();
+    const supported = hasSecretStorage(this.app);
+    const currentVault = snapshot.vaults.find((v) => v.isCurrentVault);
+    const currentVaultName = currentVault?.config.name || this.app.vault.getName();
+    const currentExcluded = Boolean(currentVault?.config.excludeFromSecrets);
+
+    if (!supported) {
+      container.createDiv({
+        cls: "vfs-callout vfs-callout-warn",
+        text: "Obsidian SecretStorage is unavailable in this Obsidian version. Upgrade to Obsidian 1.11.4 or newer to share API keys via the local SecretStorage relay.",
+      });
+      return;
+    }
+
+    const securityBox = container.createDiv({
+      cls: state.secretSync.enabled
+        ? "vfs-callout vfs-callout-ok"
+        : "vfs-callout",
+    });
+    securityBox.createDiv({
+      cls: "vfs-item-title",
+      text: state.secretSync.enabled
+        ? "Local SecretStorage relay is enabled on this machine"
+        : "Local SecretStorage relay is off by default",
+    });
+    securityBox.createDiv({
+      cls: "vfs-muted",
+      text: `Uses only Obsidian's native SecretStorage API. Shared keys are staged owner-only (0600) outside all vault folders at ${relayPath}, so Syncthing, Google Drive, iCloud, Obsidian Sync, and Git never see them. Plaintext keys are never shown here.`,
+    });
+
+    const controlsCard = container.createDiv({ cls: "vfs-secrets-controls" });
+    const togglesRow = controlsCard.createDiv({ cls: "vfs-secrets-toggles" });
+
+    const makeToggle = (
+      label: string,
+      checked: boolean,
+      disabled: boolean,
+      onChange: (val: boolean) => Promise<void>
+    ): void => {
+      const wrap = togglesRow.createEl("label", {
+        cls: `vfs-inline-toggle${disabled ? " is-disabled" : ""}`,
+      });
+      const cb = wrap.createEl("input", { type: "checkbox" });
+      cb.checked = checked;
+      cb.disabled = disabled;
+      cb.addEventListener("change", () => {
+        void onChange(cb.checked);
+      });
+      wrap.createSpan({ text: label });
+    };
+
+    makeToggle(
+      "Enable local SecretStorage relay",
+      state.secretSync.enabled,
+      false,
+      async (val) => {
+        state.secretSync.enabled = val;
+        await this.plugin.saveFleetState();
+        this.render();
+      }
+    );
+
+    makeToggle(
+      "Auto-pull missing keys when opening or focusing a vault",
+      state.secretSync.autoPullOnOpen,
+      !state.secretSync.enabled,
+      async (val) => {
+        state.secretSync.autoPullOnOpen = val;
+        await this.plugin.saveFleetState();
+        this.render();
+      }
+    );
+
+    makeToggle(
+      "Auto-push when saving keys in supported plugins",
+      state.secretSync.autoPushOnSave,
+      !state.secretSync.enabled,
+      async (val) => {
+        state.secretSync.autoPushOnSave = val;
+        await this.plugin.saveFleetState();
+        this.render();
+      }
+    );
+
+    makeToggle(
+      "Overwrite differing keys during bulk pull",
+      state.secretSync.overwriteExisting,
+      !state.secretSync.enabled,
+      async (val) => {
+        state.secretSync.overwriteExisting = val;
+        await this.plugin.saveFleetState();
+        this.render();
+      }
+    );
+
+    const localCount = rows.filter((r) => Boolean(r.localMeta)).length;
+    const relayCount = rows.filter((r) => Boolean(r.relayEntry)).length;
+    const pullableCount = rows.filter(
+      (r) =>
+        Boolean(r.relayEntry) &&
+        (!r.localMeta || (state.secretSync.overwriteExisting && r.localDiffersFromRelay))
+    ).length;
+
+    const actionBar = controlsCard.createDiv({ cls: "vfs-btn-row" });
+
+    const pushAllBtn = actionBar.createEl("button", {
+      cls: "mod-cta",
+      text: `Push all from ${currentVaultName} → Relay (${localCount})`,
+    });
+    pushAllBtn.disabled =
+      !state.secretSync.enabled || currentExcluded || localCount === 0;
+    pushAllBtn.addEventListener("click", () => {
+      this.plugin.pushCurrentVaultSecretsToRelay(undefined, { silent: false });
+      this.render();
+    });
+
+    const pullAllBtn = actionBar.createEl("button", {
+      cls: "vfs-btn",
+      text: `Pull missing into ${currentVaultName} (${pullableCount})`,
+    });
+    pullAllBtn.disabled =
+      !state.secretSync.enabled || currentExcluded || relayCount === 0;
+    pullAllBtn.addEventListener("click", () => {
+      this.plugin.pullSharedSecretsIntoCurrentVault({
+        silent: false,
+        force: true,
+      });
+      this.render();
+    });
+
+    const wipeBtn = actionBar.createEl("button", {
+      cls: "vfs-btn vfs-btn-danger",
+      text: "Wipe relay file",
+      attr: {
+        title:
+          "Deletes the device-local relay file immediately without deleting keys already saved inside your vaults",
+      },
+    });
+    wipeBtn.disabled = relayCount === 0;
+    wipeBtn.addEventListener("click", () => {
+      this.plugin.wipeSharedSecretRelay();
+      this.render();
+    });
+
+    if (currentExcluded) {
+      container.createDiv({
+        cls: "vfs-callout vfs-callout-warn",
+        text: `${currentVaultName} is currently excluded from local secret sync. Allow it in the vault access bar below to push or pull keys.`,
+      });
+    }
+
+    if (rows.length === 0) {
+      container.createDiv({
+        cls: "vfs-empty",
+        text: `No Obsidian SecretStorage keys found in ${currentVaultName} or the local relay yet. Open the vault where your API keys are saved (for example PhD), enable the relay, and click Push all → Relay.`,
+      });
+    } else {
+      const tableWrap = container.createDiv({ cls: "vfs-table-wrap vfs-secrets-table-wrap" });
+      const table = tableWrap.createEl("table", { cls: "vfs-matrix-table" });
+      const thead = table.createEl("thead");
+      const headRow = thead.createEl("tr");
+      headRow.createEl("th", { cls: "vfs-col-item", text: "Secret ID" });
+      headRow.createEl("th", { cls: "vfs-col-secret-meta", text: "Status & source" });
+      headRow.createEl("th", { cls: "vfs-col-actions", text: "Row actions" });
+
+      for (const v of activeVaults) {
+        const th = headRow.createEl("th", { cls: "vfs-col-vault" });
+        th.createDiv({
+          cls: "vfs-vault-th-name",
+          text: v.isCurrentVault ? `${v.config.name} ★` : v.config.name,
+        });
+        th.createDiv({
+          cls: "vfs-vault-th-sub",
+          text: v.config.excludeFromSecrets
+            ? "Excluded"
+            : v.isCurrentVault
+            ? "This vault"
+            : "Fleet target",
+        });
+      }
+
+      const tbody = table.createEl("tbody");
+      for (const row of rows) {
+        const tr = tbody.createEl("tr");
+
+        const tdId = tr.createEl("td", { cls: "vfs-col-item" });
+        const titleLine = tdId.createDiv({ cls: "vfs-plugin-title-line" });
+        titleLine.createSpan({ cls: "vfs-secret-id-code", text: row.id });
+        tdId.createDiv({ cls: "vfs-plugin-id", text: row.ownerLabel });
+
+        const tdMeta = tr.createEl("td", { cls: "vfs-col-secret-meta" });
+        if (row.relayEntry) {
+          tdMeta.createDiv({
+            cls: "vfs-item-diff",
+            text: maskSecretSummary(
+              row.relayEntry.charLength,
+              row.relayEntry.fingerprint
+            ),
+          });
+          const stamp = row.relayEntry.updatedAt
+            ? new Date(row.relayEntry.updatedAt).toLocaleString()
+            : "";
+          tdMeta.createDiv({
+            cls: "vfs-muted",
+            text: `From ${row.relayEntry.sourceVaultName || "local vault"}${stamp ? ` · ${stamp}` : ""}`,
+          });
+        } else if (row.localMeta) {
+          tdMeta.createDiv({
+            cls: "vfs-item-diff",
+            text: maskSecretSummary(
+              row.localMeta.charLength,
+              row.localMeta.fingerprint
+            ),
+          });
+          tdMeta.createDiv({
+            cls: "vfs-muted",
+            text: `Only in ${currentVaultName} (not pushed to relay)`,
+          });
+        }
+
+        const tdAct = tr.createEl("td", { cls: "vfs-col-actions" });
+        const actBtns = tdAct.createDiv({ cls: "vfs-btn-row" });
+
+        if (row.localMeta) {
+          const pushBtn = actBtns.createEl("button", {
+            cls: "vfs-mini-btn",
+            text: row.localMatchesRelay ? "Re-push →" : "Push →",
+          });
+          pushBtn.disabled = !state.secretSync.enabled || currentExcluded;
+          pushBtn.addEventListener("click", () => {
+            this.plugin.pushCurrentVaultSecretsToRelay([row.id], {
+              silent: false,
+            });
+            this.render();
+          });
+        }
+
+        if (row.relayEntry && !row.localMatchesRelay) {
+          const pullBtn = actBtns.createEl("button", {
+            cls: "vfs-mini-btn",
+            text: row.localDiffersFromRelay ? "Overwrite ←" : "Pull ←",
+          });
+          pullBtn.disabled = !state.secretSync.enabled || currentExcluded;
+          pullBtn.addEventListener("click", () => {
+            this.plugin.pullSharedSecretsIntoCurrentVault({
+              secretIds: [row.id],
+              silent: false,
+              force: true,
+              overwriteExisting: true,
+            });
+            this.render();
+          });
+        }
+
+        if (row.relayEntry) {
+          const rmBtn = actBtns.createEl("button", {
+            cls: "vfs-mini-btn vfs-btn-danger",
+            text: "Remove",
+            attr: {
+              title: "Remove this key from the relay file (keeps local vault copies)",
+            },
+          });
+          rmBtn.addEventListener("click", () => {
+            this.plugin.removeSharedSecretFromRelay(row.id);
+            this.render();
+          });
+        }
+
+        for (const v of activeVaults) {
+          const td = tr.createEl("td", { cls: "vfs-col-vault" });
+          if (v.config.excludeFromSecrets) {
+            td.createSpan({
+              cls: "vfs-cell-pill vfs-cell-excluded",
+              text: "⊘ Excluded",
+            });
+            continue;
+          }
+
+          if (v.isCurrentVault) {
+            if (row.localMatchesRelay) {
+              td.createSpan({
+                cls: "vfs-cell-pill vfs-cell-ok",
+                text: "✓ Synced",
+              });
+            } else if (row.localDiffersFromRelay) {
+              const pill = td.createEl("button", {
+                cls: "vfs-cell-pill vfs-cell-drift",
+                text: "↻ Differs",
+                attr: { title: "Click to pull relay value into this vault" },
+              });
+              pill.disabled = !state.secretSync.enabled;
+              pill.addEventListener("click", () => {
+                this.plugin.pullSharedSecretsIntoCurrentVault({
+                  secretIds: [row.id],
+                  silent: false,
+                  force: true,
+                  overwriteExisting: true,
+                });
+                this.render();
+              });
+            } else if (row.localMeta) {
+              const pill = td.createEl("button", {
+                cls: "vfs-cell-pill vfs-cell-drift",
+                text: "↑ Local only",
+                attr: { title: "Click to push this secret to the local relay" },
+              });
+              pill.disabled = !state.secretSync.enabled;
+              pill.addEventListener("click", () => {
+                this.plugin.pushCurrentVaultSecretsToRelay([row.id], {
+                  silent: false,
+                });
+                this.render();
+              });
+            } else if (row.relayEntry) {
+              const pill = td.createEl("button", {
+                cls: "vfs-cell-pill vfs-cell-missing",
+                text: "↓ Pull key",
+                attr: { title: "Click to pull this secret into this vault" },
+              });
+              pill.disabled = !state.secretSync.enabled;
+              pill.addEventListener("click", () => {
+                this.plugin.pullSharedSecretsIntoCurrentVault({
+                  secretIds: [row.id],
+                  silent: false,
+                  force: true,
+                });
+                this.render();
+              });
+            }
+          } else {
+            const syncRec = row.relayEntry?.syncedVaults?.[v.config.path];
+            if (!row.relayEntry) {
+              td.createSpan({ cls: "vfs-muted", text: "—" });
+            } else if (syncRec && syncRec.fingerprint === row.relayEntry.fingerprint) {
+              td.createSpan({
+                cls: "vfs-cell-pill vfs-cell-ok",
+                text: "✓ Synced",
+              });
+            } else if (syncRec) {
+              td.createSpan({
+                cls: "vfs-cell-pill vfs-cell-drift",
+                text: "↻ Update ready",
+              });
+            } else {
+              td.createSpan({
+                cls: "vfs-cell-pill vfs-cell-missing",
+                text: "↓ Waiting",
+                attr: {
+                  title: `Open or focus ${v.config.name} to auto-pull this key into its SecretStorage`,
+                },
+              });
+            }
+          }
+        }
+      }
+    }
+
+    const accessHeader = container.createDiv({
+      cls: "vfs-preview-toolbar vfs-mt-18",
+    });
+    accessHeader.createEl("h3", {
+      cls: "vfs-section-heading",
+      text: "Per-vault secret sync access",
+    });
+    accessHeader.createSpan({
+      cls: "vfs-muted",
+      text: "Exclude shared or work vaults if they should never send or receive personal API keys.",
+    });
+
+    const accessStrip = container.createDiv({ cls: "vfs-secrets-vault-strip" });
+    for (const v of snapshot.vaults) {
+      const chip = accessStrip.createEl("label", {
+        cls: `vfs-secret-vault-chip${v.config.excludeFromSecrets ? " is-excluded" : ""}`,
+      });
+      const cb = chip.createEl("input", { type: "checkbox" });
+      cb.checked = !v.config.excludeFromSecrets;
+      cb.addEventListener("change", () => {
+        void (async () => {
+          v.config.excludeFromSecrets = !cb.checked;
+          await this.plugin.saveFleetState();
+          this.render();
+        })();
+      });
+      chip.createSpan({
+        text: `${v.config.name}${v.isCurrentVault ? " (Current)" : ""}`,
+      });
     }
   }
 }
