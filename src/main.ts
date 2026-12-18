@@ -1,9 +1,12 @@
+import * as fs from "fs";
+import * as path from "path";
 import { FileSystemAdapter, Notice, Plugin } from "obsidian";
 import { FleetTabId } from "./bentoBanners";
 import { FleetMatrixView, VIEW_TYPE_FLEET_MATRIX } from "./fleetMatrixView";
 import { SyncPreviewModal } from "./previewModal";
 import {
   buildSecretMatrixRows,
+  computeVaultWatchDelayMs,
   hasSecretStorage,
   pullSecretsFromRelay,
   PullSecretsResult,
@@ -31,6 +34,9 @@ export default class VaultFleetSyncPlugin extends Plugin {
   private currentVaultPath = "";
   private statusBarEl: HTMLElement | null = null;
   private lastFocusSecretCheckMs = 0;
+  private secretRelayWatcher: fs.FSWatcher | null = null;
+  private secretRelayWatchTimer: number | null = null;
+  private lastRelaySignature = "";
 
   public async onload(): Promise<void> {
     if (!(this.app.vault.adapter instanceof FileSystemAdapter)) {
@@ -139,6 +145,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => {
       this.updateStatusBar();
       this.runAutoSecretPullIfEnabled();
+      this.startSecretRelayWatcher();
       if (this.fleetState.startupDriftCheck) {
         this.runDriftCheck(false);
       }
@@ -156,6 +163,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
   }
 
   public onunload(): void {
+    this.stopSecretRelayWatcher();
     // Workspace leaves are preserved per Obsidian plugin guidelines
   }
 
@@ -487,14 +495,92 @@ export default class VaultFleetSyncPlugin extends Plugin {
     return wiped;
   }
 
-  private runAutoSecretPullIfEnabled(): void {
+  private readRelaySignature(relayPath: string): string {
+    try {
+      if (!fs.existsSync(relayPath)) return "missing";
+      const st = fs.statSync(relayPath);
+      return `${st.size}:${Math.trunc(st.mtimeMs)}`;
+    } catch {
+      return "unreadable";
+    }
+  }
+
+  private startSecretRelayWatcher(): void {
+    this.stopSecretRelayWatcher();
+    const relayPath = this.registry.getSecretRelayPath();
+    const relayDir = path.dirname(relayPath);
+    const relayBase = path.basename(relayPath);
+
+    try {
+      fs.mkdirSync(relayDir, { recursive: true });
+      this.lastRelaySignature = this.readRelaySignature(relayPath);
+      const delayMs = computeVaultWatchDelayMs(this.currentVaultPath);
+
+      this.secretRelayWatcher = fs.watch(
+        relayDir,
+        { persistent: false },
+        (_eventType, filename) => {
+          if (filename && String(filename) !== relayBase) return;
+          if (this.secretRelayWatchTimer !== null) {
+            window.clearTimeout(this.secretRelayWatchTimer);
+          }
+          this.secretRelayWatchTimer = window.setTimeout(() => {
+            this.secretRelayWatchTimer = null;
+            this.handleRelayFileChange();
+          }, delayMs);
+        }
+      );
+      this.secretRelayWatcher.on("error", () => {
+        // Ignore transient OS watcher errors; focus/startup pull remains active
+      });
+    } catch {
+      // Non-fatal: focus/startup pull remains active if directory watch is unavailable
+    }
+  }
+
+  private stopSecretRelayWatcher(): void {
+    if (this.secretRelayWatchTimer !== null) {
+      window.clearTimeout(this.secretRelayWatchTimer);
+      this.secretRelayWatchTimer = null;
+    }
+    if (this.secretRelayWatcher) {
+      try {
+        this.secretRelayWatcher.close();
+      } catch {
+        // Ignore close errors
+      }
+      this.secretRelayWatcher = null;
+    }
+  }
+
+  private handleRelayFileChange(): void {
+    try {
+      const relayPath = this.registry.getSecretRelayPath();
+      const nextSig = this.readRelaySignature(relayPath);
+      if (nextSig === this.lastRelaySignature) return;
+      this.lastRelaySignature = nextSig;
+
+      const pulledCount = this.runAutoSecretPullIfEnabled();
+      // Refresh open Fleet Matrix views even when this vault was the source (0 pulled)
+      // so "Waiting" badges flip to "Synced" live as peer windows complete their pulls.
+      if (pulledCount === 0) {
+        this.refreshOpenViews();
+      } else {
+        this.lastRelaySignature = this.readRelaySignature(relayPath);
+      }
+    } catch {
+      // Ignore transient read races during atomic rename
+    }
+  }
+
+  private runAutoSecretPullIfEnabled(): number {
     try {
       this.reloadStateFromDisk();
       if (
         !this.fleetState.secretSync?.enabled ||
         !this.fleetState.secretSync?.autoPullOnOpen
       ) {
-        return;
+        return 0;
       }
       const res = this.pullSharedSecretsIntoCurrentVault({
         silent: true,
@@ -508,8 +594,10 @@ export default class VaultFleetSyncPlugin extends Plugin {
           5000
         );
       }
+      return res.pulledIds.length;
     } catch {
       // Ignore startup/focus race conditions
+      return 0;
     }
   }
 

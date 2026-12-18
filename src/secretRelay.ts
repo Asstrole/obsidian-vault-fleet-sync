@@ -81,6 +81,19 @@ export function fingerprintSecret(value: string): string {
   return crypto.createHash("sha256").update(value, "utf8").digest("hex").slice(0, 12);
 }
 
+/**
+ * Deterministic per-vault stagger (350ms..1610ms) so multiple already-open
+ * Obsidian windows do not collide when reacting to a relay file update.
+ */
+export function computeVaultWatchDelayMs(vaultPath: string): number {
+  const hashHex = crypto
+    .createHash("sha256")
+    .update(String(vaultPath || ""), "utf8")
+    .digest("hex");
+  const slot = parseInt(hashHex.slice(0, 4), 16) % 8;
+  return 350 + slot * 180;
+}
+
 export function maskSecretSummary(charLength: number, fingerprint?: string): string {
   const chars = charLength > 0 ? `${charLength} chars` : "empty";
   return fingerprint ? `•••••••• (${chars} · #${fingerprint.slice(0, 6)})` : `•••••••• (${chars})`;
@@ -262,7 +275,7 @@ export function pullSecretsFromRelay(
   const pulledIds: string[] = [];
   const alreadySyncedIds: string[] = [];
   const skippedExistingIds: string[] = [];
-  let relayDirty = false;
+  const updatedSyncById = new Map<string, RelayVaultSyncRecord>();
 
   for (const entry of Object.values(relay.secrets)) {
     if (filterSet && !filterSet.has(entry.id)) continue;
@@ -275,11 +288,10 @@ export function pullSecretsFromRelay(
     if (currentNonEmpty && currentFp === entry.fingerprint) {
       alreadySyncedIds.push(entry.id);
       if (entry.syncedVaults[targetVaultPath]?.fingerprint !== entry.fingerprint) {
-        entry.syncedVaults[targetVaultPath] = {
+        updatedSyncById.set(entry.id, {
           syncedAt: now,
           fingerprint: entry.fingerprint,
-        };
-        relayDirty = true;
+        });
       }
       continue;
     }
@@ -290,16 +302,29 @@ export function pullSecretsFromRelay(
     }
 
     ss.setSecret?.(entry.id, entry.value);
-    entry.syncedVaults[targetVaultPath] = {
+    updatedSyncById.set(entry.id, {
       syncedAt: now,
       fingerprint: entry.fingerprint,
-    };
+    });
     pulledIds.push(entry.id);
-    relayDirty = true;
   }
 
-  if (relayDirty) {
-    writeSecretRelayFile(relayPath, relay);
+  if (updatedSyncById.size > 0) {
+    // Re-read right before writing so concurrent pulls from other open vault windows
+    // preserve every vault's syncedVaults record without clobbering.
+    const latest = readSecretRelayFile(relayPath);
+    let wroteAny = false;
+    for (const [id, rec] of updatedSyncById.entries()) {
+      const latestEntry = latest.secrets[id];
+      if (!latestEntry) continue;
+      if (latestEntry.fingerprint === rec.fingerprint) {
+        latestEntry.syncedVaults[targetVaultPath] = rec;
+        wroteAny = true;
+      }
+    }
+    if (wroteAny) {
+      writeSecretRelayFile(relayPath, latest);
+    }
   }
 
   return {

@@ -33,10 +33,12 @@ const { FLEET_TAB_BANNERS, renderFleetTabBentoSVG } = require(
 );
 const {
   buildSecretMatrixRows,
+  computeVaultWatchDelayMs,
   hasSecretStorage,
   maskSecretSummary,
   pullSecretsFromRelay,
   pushSecretsToRelay,
+  readSecretRelayFile,
   removeSecretFromRelay,
   wipeSecretRelayFile,
 } = require(path.join(tmpBuildDir, "secretRelay.js"));
@@ -300,6 +302,24 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
       devApp.secretStorage.getSecret("taxonomy-pdf-triage-gemini"),
       "AIzaSyMockKeyForTestingOnly1234567890"
     );
+
+    // Multi-vault pull preserves every vault's syncedVaults entry without clobbering
+    const researchApp = makeMockApp({});
+    const archiveApp = makeMockApp({});
+    assert.equal(pullSecretsFromRelay(researchApp, relayPath, "/vaults/Research").pulledIds.length, 2);
+    assert.equal(pullSecretsFromRelay(archiveApp, relayPath, "/vaults/Archive").pulledIds.length, 2);
+    const afterMulti = readSecretRelayFile(relayPath);
+    const syncedKeys = Object.keys(
+      afterMulti.secrets["taxonomy-pdf-triage-gemini"].syncedVaults
+    ).sort();
+    assert.deepEqual(syncedKeys, [
+      "/vaults/Archive",
+      "/vaults/Dev",
+      "/vaults/PhD",
+      "/vaults/Research",
+    ]);
+    const delayA = computeVaultWatchDelayMs("/vaults/Dev");
+    assert.ok(delayA >= 350 && delayA <= 1610);
 
     // Single remove + full wipe
     assert.equal(removeSecretFromRelay(relayPath, "taxonomy-pdf-triage-zotero"), true);

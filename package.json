@@ -1,6 +1,6 @@
 {
   "name": "vault-fleet-sync",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Synchronize community plugins, CSS snippets, themes, core plugin toggles, and hotkeys across multiple local vaults via an interactive fleet matrix.",
   "main": "main.js",
   "repository": {
