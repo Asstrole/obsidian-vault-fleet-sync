@@ -382,6 +382,19 @@ export class VaultRegistry {
 
     for (const [normPath] of obsVaults.entries()) {
       if (!state.vaults[normPath]) {
+        const dirExists =
+          normPath === this.currentVaultPath ||
+          (fs.existsSync(normPath) &&
+            (() => {
+              try {
+                return fs.statSync(normPath).isDirectory();
+              } catch {
+                return false;
+              }
+            })());
+        if (!dirExists) {
+          continue;
+        }
         state.vaults[normPath] = this.makeDefaultVaultConfig(
           normPath,
           "obsidian-json"
@@ -391,6 +404,32 @@ export class VaultRegistry {
     }
 
     return changed;
+  }
+
+  public pruneMissingVaults(state: SharedFleetState): string[] {
+    const pruned: string[] = [];
+    for (const [rawPath, cfg] of Object.entries(state.vaults)) {
+      if (cfg.hidden) continue;
+      const norm = normalizeVaultPath(rawPath);
+      if (norm === this.currentVaultPath) continue;
+      let validDir = false;
+      try {
+        const obsDir = path.join(norm, this.currentConfigDirName);
+        validDir =
+          fs.existsSync(norm) &&
+          fs.statSync(norm).isDirectory() &&
+          fs.existsSync(obsDir) &&
+          fs.statSync(obsDir).isDirectory();
+      } catch {
+        validDir = false;
+      }
+      if (!validDir) {
+        const displayName = cfg.name || path.basename(norm) || norm;
+        this.removeOrHideVault(state, norm);
+        pruned.push(displayName);
+      }
+    }
+    return pruned;
   }
 
   public scanParentFolderForVaults(state: SharedFleetState, parentDir?: string): string[] {
@@ -488,8 +527,16 @@ export class VaultRegistry {
 
   public restoreHiddenVaults(state: SharedFleetState): number {
     let restored = 0;
-    for (const cfg of Object.values(state.vaults)) {
+    for (const [rawPath, cfg] of Object.entries(state.vaults)) {
       if (cfg.hidden) {
+        const norm = normalizeVaultPath(rawPath);
+        let dirExists = false;
+        try {
+          dirExists = fs.existsSync(norm) && fs.statSync(norm).isDirectory();
+        } catch {
+          dirExists = false;
+        }
+        if (!dirExists) continue;
         cfg.hidden = false;
         cfg.enabledInFleet = true;
         restored++;

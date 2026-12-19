@@ -79,7 +79,7 @@ Open **⚙️ Core & hotkeys → ⌨️ Hotkeys** to see each custom command bin
 | Safeguard | How It Protects Your Vaults |
 | :--- | :--- |
 | **High-Friction Opt-In** | Always opens an explicit warning & scope modal (`Community plugins`, opt-in `Enable newly pushed plugins`, `CSS snippets`, `Themes`, and per-vault inclusion checkboxes) before arming. |
-| **Unmistakable Armed Signals** | Displays a pulsing crimson SVG radar beacon in the header and status bar (`Fleet auto-sync on`), a sticky crimson warning banner with a live 20-entry Activity Log + **⏹ Disarm auto-sync** kill switch, and a glowing crimson warning frame around the entire Fleet Matrix table. |
+| **Unmistakable Armed Signals** | Displays a pulsing emerald status-bar light (`Fleet auto-sync on`, reserving red in the status bar strictly for sync errors), a pulsing crimson SVG radar beacon in the matrix header, a sticky crimson warning banner with a live 20-entry Activity Log + **⏹ Disarm auto-sync** kill switch, and a glowing crimson warning frame around the entire Fleet Matrix table. |
 | **Additive & Newer-Only** | **Never** auto-deletes extensions, **never** downgrades a newer version, and **never** touches `data.json` settings or secrets. |
 | **Half-Write Integrity Gate** | Waits `3.5s` of filesystem quiet and verifies `manifest.json` parses cleanly + `main.js` is non-empty before copying. |
 | **Multi-Window Loop Proof** | Device-local atomic lock (`vault-fleet-autosync.lock.json`, `20s` stale-lock recovery) and content-hash watermarks (`vault-fleet-autosync-watermarks.json`, mode `0600`, strictly outside vault folders) prevent concurrent write races and echo loops across open Obsidian windows. |

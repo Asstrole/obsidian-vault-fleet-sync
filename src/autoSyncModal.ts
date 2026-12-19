@@ -58,8 +58,11 @@ export class AutoSyncArmModal extends Modal {
       recentLog: [...(state.autoSync?.recentLog || [])],
     };
 
+    const existingVaults = snapshot.vaults.filter(
+      (v) => v.exists && v.hasObsidianDir
+    );
     const vaultIncluded = new Map<string, boolean>();
-    for (const v of snapshot.vaults) {
+    for (const v of existingVaults) {
       vaultIncluded.set(
         v.config.path,
         v.config.enabledInFleet && !v.config.excludeFromAutoSync
@@ -228,7 +231,7 @@ export class AutoSyncArmModal extends Modal {
     });
     const vaultsGrid = vaultsCard.createDiv({ cls: "vfs-secrets-vault-strip" });
 
-    for (const v of snapshot.vaults) {
+    for (const v of existingVaults) {
       const paused = !v.config.enabledInFleet;
       const chip = vaultsGrid.createEl("label", {
         cls: `vfs-secret-vault-chip${

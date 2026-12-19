@@ -57,6 +57,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
   private autoSyncDebounceTimer: number | null = null;
   private autoSyncWatcherSignature = "";
   private autoSyncBusyRetries = 0;
+  private lastSyncError: string | null = null;
 
   public async onload(): Promise<void> {
     if (!(this.app.vault.adapter instanceof FileSystemAdapter)) {
@@ -248,9 +249,15 @@ export default class VaultFleetSyncPlugin extends Plugin {
   }
 
   public getAutoSyncEligibleVaultCount(): number {
-    return Object.values(this.fleetState.vaults).filter(
-      (v) => v.enabledInFleet && !v.hidden && !v.excludeFromAutoSync
-    ).length;
+    return this.registry
+      .getVaultStatuses(this.fleetState, false)
+      .filter(
+        (v) =>
+          v.config.enabledInFleet &&
+          v.exists &&
+          v.hasObsidianDir &&
+          !v.config.excludeFromAutoSync
+      ).length;
   }
 
   public openAutoSyncArmModal(onComplete?: () => void): void {
@@ -275,6 +282,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
         ? this.fleetState.autoSync.recentLog
         : [],
     };
+    this.lastSyncError = null;
     await this.saveFleetState();
     const eligible = this.getAutoSyncEligibleVaultCount();
     new Notice(
@@ -287,6 +295,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
   public async disarmAutoSync(silent = false): Promise<void> {
     this.reloadStateFromDisk();
     this.fleetState.autoSync.enabled = false;
+    this.lastSyncError = null;
     await this.saveFleetState();
     if (!silent) {
       new Notice("Live fleet auto-sync disarmed.");
@@ -329,10 +338,13 @@ export default class VaultFleetSyncPlugin extends Plugin {
 
     if (res.failedActions.length > 0) {
       const first = res.failedActions[0];
+      this.lastSyncError = `${res.failedActions.length} sync action(s) failed (${first.action.targetVaultName}: ${first.error})`;
       new Notice(
         `Vault Fleet Sync: ${res.failedActions.length} action(s) failed. ${first.action.targetVaultName}: ${first.error}`,
         9000
       );
+    } else if (res.executedCount > 0) {
+      this.lastSyncError = null;
     }
 
     this.updateStatusBar();
@@ -418,6 +430,10 @@ export default class VaultFleetSyncPlugin extends Plugin {
   }
 
   public async activateMatrixView(initialTab?: FleetTabId): Promise<void> {
+    if (this.lastSyncError) {
+      this.lastSyncError = null;
+      this.updateStatusBar();
+    }
     const { workspace } = this.app;
     const existing = workspace.getLeavesOfType(VIEW_TYPE_FLEET_MATRIX);
     if (existing.length > 0) {
@@ -912,10 +928,13 @@ export default class VaultFleetSyncPlugin extends Plugin {
         );
       }
       if (res.failedCount > 0) {
+        this.lastSyncError = `${res.failedCount} auto-sync action(s) failed and were skipped.`;
         new Notice(
           `Live auto-sync: ${res.failedCount} action(s) failed and were skipped.`,
           7000
         );
+      } else if (res.executedCount > 0) {
+        this.lastSyncError = null;
       }
 
       this.updateStatusBar();
@@ -1032,6 +1051,26 @@ export default class VaultFleetSyncPlugin extends Plugin {
   private updateStatusBar(): void {
     if (!this.statusBarEl) return;
     try {
+      if (this.lastSyncError) {
+        this.statusBarEl.empty();
+        this.statusBarEl.removeClass("is-drift");
+        this.statusBarEl.removeClass("vfs-status-autosync-armed");
+        this.statusBarEl.addClass("vfs-status-error");
+        this.statusBarEl.createSpan({ cls: "vfs-status-led is-error" });
+        this.statusBarEl.createSpan({
+          cls: "vfs-status-autosync-label",
+          text: "Fleet sync error",
+        });
+        this.statusBarEl.setAttribute(
+          "aria-label",
+          `Vault Fleet Sync error: ${this.lastSyncError} — click to inspect`
+        );
+        this.statusBarEl.setAttribute("data-tooltip-position", "top");
+        return;
+      }
+
+      this.statusBarEl.removeClass("vfs-status-error");
+
       if (this.fleetState.autoSync?.enabled) {
         const eligible = this.getAutoSyncEligibleVaultCount();
         this.statusBarEl.empty();
@@ -1044,7 +1083,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
         });
         this.statusBarEl.setAttribute(
           "aria-label",
-          `Live auto-sync is armed across ${eligible} vault(s) — click to inspect or disarm`
+          `Live auto-sync is active across ${eligible} vault(s) — click to inspect or disarm`
         );
         this.statusBarEl.setAttribute("data-tooltip-position", "top");
         return;
@@ -1066,8 +1105,22 @@ export default class VaultFleetSyncPlugin extends Plugin {
         this.statusBarEl.setText(`Fleet: ${driftCount} drift`);
         this.statusBarEl.addClass("is-drift");
       }
-    } catch {
-      this.statusBarEl.setText("Fleet");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.statusBarEl.empty();
+      this.statusBarEl.removeClass("is-drift");
+      this.statusBarEl.removeClass("vfs-status-autosync-armed");
+      this.statusBarEl.addClass("vfs-status-error");
+      this.statusBarEl.createSpan({ cls: "vfs-status-led is-error" });
+      this.statusBarEl.createSpan({
+        cls: "vfs-status-autosync-label",
+        text: "Fleet sync error",
+      });
+      this.statusBarEl.setAttribute(
+        "aria-label",
+        `Vault Fleet Sync error: ${msg} — click to inspect`
+      );
+      this.statusBarEl.setAttribute("data-tooltip-position", "top");
     }
   }
 

@@ -97,7 +97,9 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
         v.config.excludedThemes.length +
         v.config.excludedCorePlugins.length;
 
-      const badgeTag = v.isCurrentVault
+      const badgeTag = !v.exists || !v.hasObsidianDir
+        ? " [Not found on disk]"
+        : v.isCurrentVault
         ? " [Current vault]"
         : v.isOpenInObsidian
         ? " [Open]"

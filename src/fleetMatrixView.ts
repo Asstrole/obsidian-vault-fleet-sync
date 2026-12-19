@@ -191,14 +191,20 @@ export class FleetMatrixView extends ItemView {
     const state = this.plugin.getFleetState();
     const snapshot = this.plugin.getSyncEngine().buildFleetSnapshot(state);
     this.lastSnapshot = snapshot;
+    const existingVaults = snapshot.vaults.filter(
+      (v) => v.exists && v.hasObsidianDir
+    );
+    const missingVaults = snapshot.vaults.filter(
+      (v) => !v.exists || !v.hasObsidianDir
+    );
     if (
       !this.selectedSourceVaultPath ||
-      !snapshot.vaults.some((v) => v.config.path === this.selectedSourceVaultPath)
+      !existingVaults.some((v) => v.config.path === this.selectedSourceVaultPath)
     ) {
       this.selectedSourceVaultPath = snapshot.currentVaultPath;
     }
 
-    const activeVaults = snapshot.vaults.filter((v) => v.config.enabledInFleet);
+    const activeVaults = existingVaults.filter((v) => v.config.enabledInFleet);
     const driftedPlugins = snapshot.plugins.filter((p) => p.hasDrift).length;
     const driftedSnippets = snapshot.snippets.filter((s) => s.hasDrift).length;
     const sourceVault = snapshot.vaults.find(
@@ -237,7 +243,7 @@ export class FleetMatrixView extends ItemView {
       "The reference vault. Sync copies from it into the other active vaults, Match source and the hotkeys matrix compare against it, and its column is outlined in every table. Changing it only changes the view. Nothing is written until you sync.",
       "bottom"
     );
-    for (const v of snapshot.vaults) {
+    for (const v of existingVaults) {
       const opt = srcSelect.createEl("option", {
         value: v.config.path,
         text: v.isCurrentVault ? `${v.config.name} (this vault)` : v.config.name,
@@ -377,6 +383,10 @@ export class FleetMatrixView extends ItemView {
       this.renderAutoSyncBanner(contentEl, snapshot, uiTheme);
     }
 
+    if (missingVaults.length > 0) {
+      this.renderMissingVaultsBanner(contentEl, missingVaults);
+    }
+
     if (this.activeTab !== "vaults" && this.activeTab !== "secrets") {
       this.renderFilterToolbar(contentEl);
     }
@@ -433,7 +443,11 @@ export class FleetMatrixView extends ItemView {
     const state = this.plugin.getFleetState();
     const auto = state.autoSync;
     const eligibleVaults = snapshot.vaults.filter(
-      (v) => v.config.enabledInFleet && !v.config.excludeFromAutoSync
+      (v) =>
+        v.config.enabledInFleet &&
+        v.exists &&
+        v.hasObsidianDir &&
+        !v.config.excludeFromAutoSync
     );
     const recentLog = Array.isArray(auto.recentLog) ? auto.recentLog : [];
     const latest = recentLog[0];
@@ -560,6 +574,52 @@ export class FleetMatrixView extends ItemView {
     copy.createDiv({ cls: "vfs-page-banner-desc", text: meta.description });
   }
 
+  private renderMissingVaultsBanner(
+    container: HTMLElement,
+    missingVaults: DiscoveredVaultStatus[]
+  ): void {
+    const names = missingVaults.map((v) => v.config.name).join(", ");
+    const plural = missingVaults.length === 1 ? "vault" : "vaults";
+    const box = container.createDiv({ cls: "vfs-callout vfs-callout-warn" });
+    const row = box.createDiv({ cls: "vfs-preview-toolbar" });
+    const info = row.createDiv();
+    info.createEl("strong", {
+      text: `${missingVaults.length} renamed or missing ${plural} not found on disk: ${names}`,
+    });
+    info.createDiv({
+      cls: "vfs-muted",
+      text: "Hidden from active sync columns so renamed or deleted folders are never recreated. Remove stale entries here (and optionally from Obsidian's Vault Switcher).",
+    });
+    const acts = row.createDiv({ cls: "vfs-btn-row" });
+    const removeBtn = acts.createEl("button", {
+      cls: "vfs-btn vfs-btn-danger",
+      text: `Remove missing from fleet (${missingVaults.length})`,
+    });
+    removeBtn.addEventListener("click", () => {
+      void (async () => {
+        const state = this.plugin.getFleetState();
+        const pruned = this.plugin.getRegistry().pruneMissingVaults(state);
+        if (pruned.length > 0) {
+          await this.plugin.saveFleetState();
+          new Notice(
+            `Removed ${pruned.length} missing vault(s) from fleet: ${pruned.join(", ")}.`
+          );
+        }
+        this.render();
+      })();
+    });
+    if (this.activeTab !== "vaults") {
+      const manageBtn = acts.createEl("button", {
+        cls: "vfs-btn",
+        text: "Manage vaults",
+      });
+      manageBtn.addEventListener("click", () => {
+        this.activeTab = "vaults";
+        this.render();
+      });
+    }
+  }
+
   private renderFilterToolbar(container: HTMLElement): void {
     const isHotkeys = this.activeTab === "core" && this.coreSubTab === "hotkeys";
     const bar = container.createDiv({ cls: "vfs-filter-bar" });
@@ -625,7 +685,9 @@ export class FleetMatrixView extends ItemView {
       body.querySelectorAll<HTMLElement>(".vfs-table-wrap")
     ).map((el) => el.scrollLeft);
     body.empty();
-    const activeVaults = snapshot.vaults.filter((v) => v.config.enabledInFleet);
+    const activeVaults = snapshot.vaults.filter(
+      (v) => v.config.enabledInFleet && v.exists && v.hasObsidianDir
+    );
     if (this.activeTab === "plugins") {
       this.renderPluginsMatrix(body, snapshot, activeVaults);
     } else if (this.activeTab === "appearance") {
@@ -2259,13 +2321,16 @@ export class FleetMatrixView extends ItemView {
         })();
       });
 
+      const isMissing = !v.exists || !v.hasObsidianDir;
       const badges = cardTop.createDiv({ cls: "vfs-btn-row" });
-      if (v.isCurrentVault) {
+      if (isMissing) {
+        badges.createSpan({ cls: "vfs-badge vfs-badge-warn", text: "Not found on disk" });
+      } else if (v.isCurrentVault) {
         badges.createSpan({ cls: "vfs-badge vfs-badge-ok", text: "Current" });
       } else if (v.isOpenInObsidian) {
         badges.createSpan({ cls: "vfs-badge vfs-badge-warn", text: "Open window" });
       }
-      if (state.autoSync?.enabled) {
+      if (state.autoSync?.enabled && !isMissing) {
         const autoIncluded = v.config.enabledInFleet && !v.config.excludeFromAutoSync;
         badges.createSpan({
           cls: autoIncluded
@@ -2278,7 +2343,9 @@ export class FleetMatrixView extends ItemView {
       card.createDiv({ cls: "vfs-vault-path", text: v.config.path });
       card.createDiv({
         cls: "vfs-muted",
-        text: `${v.enabledPluginCount} enabled / ${v.installedPluginCount} installed plugins · ${v.snippetCount} snippet(s)`,
+        text: isMissing
+          ? "Folder not found on disk (renamed, moved, or unmounted). Excluded from sync."
+          : `${v.enabledPluginCount} enabled / ${v.installedPluginCount} installed plugins · ${v.snippetCount} snippet(s)`,
       });
 
       const cardActions = card.createDiv({ cls: "vfs-vault-card-actions" });
@@ -2287,8 +2354,8 @@ export class FleetMatrixView extends ItemView {
         cls: "vfs-inline-toggle",
       });
       const cb = toggleLabel.createEl("input", { type: "checkbox" });
-      cb.checked = v.config.enabledInFleet;
-      cb.disabled = v.isCurrentVault;
+      cb.checked = !isMissing && v.config.enabledInFleet;
+      cb.disabled = v.isCurrentVault || isMissing;
       cb.addEventListener("change", () => {
         void (async () => {
           v.config.enabledInFleet = cb.checked;
@@ -2297,11 +2364,15 @@ export class FleetMatrixView extends ItemView {
         })();
       });
       toggleLabel.createSpan({
-        text: v.config.enabledInFleet ? "Active in fleet" : "Paused",
+        text: isMissing
+          ? "Missing on disk"
+          : v.config.enabledInFleet
+          ? "Active in fleet"
+          : "Paused",
       });
 
       const rightBtns = cardActions.createDiv({ cls: "vfs-btn-row" });
-      if (v.config.path !== this.selectedSourceVaultPath) {
+      if (!isMissing && v.config.path !== this.selectedSourceVaultPath) {
         const matchBtn = rightBtns.createEl("button", {
           cls: "vfs-mini-btn",
           text: `Match ${sourceName}…`,

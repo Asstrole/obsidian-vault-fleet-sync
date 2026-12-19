@@ -2,6 +2,17 @@
 
 All notable changes to Vault Fleet Sync are documented here.
 
+## 1.5.1 — 2026-12-19
+
+### Changed
+- **Status bar indicator (`src/main.ts`, `styles.css`):** Changed the live auto-sync status bar indicator (`Fleet auto-sync on`) to a pulsing **emerald green** light when healthy, and reserved the pulsing **red** status bar indicator (`Fleet sync error`) strictly for failed manual or automatic sync actions (clears automatically when inspected or on the next successful sync). The in-matrix header beacon, sticky warning banner, and red-outlined table remain crimson so active Autopilot mode stays unmistakable inside Vault Fleet Sync.
+
+### Fixed
+- **Renamed / missing vault folder handling (`src/vaultRegistry.ts`, `src/fleetMatrixView.ts`, `src/autoSyncModal.ts`, `src/settingsTab.ts`, `src/main.ts`):**
+  - Vaults whose folder was renamed, moved, or deleted outside Obsidian (leaving a stale entry in `obsidian.json` or `vault-fleet-sync.json`) are automatically excluded from active matrix columns, the Source vault dropdown, Auto-Sync target counts, and the Arm Auto-Sync modal so ghost `0/0 on` columns and false drift counts never appear.
+  - `VaultRegistry.reconcileDiscoveredVaults()` no longer auto-adds stale `obsidian.json` paths that do not exist on disk, and `restoreHiddenVaults()` skips missing directories.
+  - Added a clear amber warning banner (`N renamed or missing vault(s) not found on disk`) with a 1-click **`Remove missing from fleet`** button (`pruneMissingVaults()`) plus **`Not found on disk`** badges on roster cards and Settings rows.
+
 ## 1.5.0 — 2026-12-19
 
 ### Added

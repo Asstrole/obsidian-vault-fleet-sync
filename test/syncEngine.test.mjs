@@ -39,7 +39,9 @@ const {
   resolveHotkeyOwnerPluginId,
   scrubSecretsFromJson,
 } = require(path.join(tmpBuildDir, "syncEngine.js"));
-const { VaultRegistry } = require(path.join(tmpBuildDir, "vaultRegistry.js"));
+const { VaultRegistry, normalizeVaultPath } = require(
+  path.join(tmpBuildDir, "vaultRegistry.js")
+);
 const {
   FLEET_TAB_BANNERS,
   renderFleetLogoBentoSVG,
@@ -1126,6 +1128,77 @@ test("buildSingleItemActions skips identical targets and emits only enable when 
     assert.equal(themeActions[0].targetVaultPath, normBeta);
     assert.equal(themeActions[0].operation, "update");
     assert.equal(themeActions[0].changeKind, "upgrade");
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test("Renamed or missing vaults are skipped during obsidian.json discovery, pruned cleanly, and never resurrected", () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-missing-vault-"));
+  try {
+    const alpha = createMockVault(sandbox, "Alpha", {
+      enabledPlugins: ["plug-a"],
+      plugins: [{ id: "plug-a", name: "Plug A", version: "1.0.0", code: "// a" }],
+    });
+    const oldFolder = createMockVault(sandbox, "OldFolder", {
+      enabledPlugins: ["plug-a"],
+      plugins: [{ id: "plug-a", name: "Plug A", version: "1.0.0", code: "// a" }],
+    });
+    const ghostFolder = path.join(sandbox, "NeverExisted");
+
+    const obsJsonPath = path.join(sandbox, "obsidian.json");
+    fs.writeFileSync(
+      obsJsonPath,
+      JSON.stringify({
+        vaults: {
+          v1: { path: alpha, open: true },
+          v2: { path: oldFolder, open: false },
+          v3: { path: ghostFolder, open: false },
+        },
+      }),
+      "utf8"
+    );
+
+    const reg = new VaultRegistry({
+      currentVaultPath: alpha,
+      customObsidianJsonPaths: [obsJsonPath],
+      customSharedStatePath: path.join(sandbox, "vault-fleet-sync.json"),
+    });
+    const state = reg.loadState();
+    reg.reconcileDiscoveredVaults(state);
+
+    // Non-existent obsidian.json entry must NOT be auto-added
+    assert.ok(state.vaults[normalizeVaultPath(alpha)]);
+    assert.ok(state.vaults[normalizeVaultPath(oldFolder)]);
+    assert.equal(state.vaults[normalizeVaultPath(ghostFolder)], undefined);
+
+    // Simulate user renaming OldFolder -> RenamedFolder in their file manager
+    const renamedFolder = path.join(sandbox, "RenamedFolder");
+    fs.renameSync(oldFolder, renamedFolder);
+    fs.writeFileSync(
+      obsJsonPath,
+      JSON.stringify({
+        vaults: {
+          v1: { path: alpha, open: true },
+          v2: { path: oldFolder, open: false },
+          v4: { path: renamedFolder, open: true },
+        },
+      }),
+      "utf8"
+    );
+
+    reg.reconcileDiscoveredVaults(state);
+    assert.ok(state.vaults[normalizeVaultPath(renamedFolder)]);
+
+    const pruned = reg.pruneMissingVaults(state);
+    assert.deepEqual(pruned, ["OldFolder"]);
+    assert.equal(state.vaults[normalizeVaultPath(oldFolder)].hidden, true);
+    assert.equal(state.vaults[normalizeVaultPath(oldFolder)].enabledInFleet, false);
+
+    // Restoring hidden vaults must NOT resurrect folders that don't exist on disk
+    const restoredCount = reg.restoreHiddenVaults(state);
+    assert.equal(restoredCount, 0);
+    assert.equal(state.vaults[normalizeVaultPath(oldFolder)].hidden, true);
   } finally {
     fs.rmSync(sandbox, { recursive: true, force: true });
   }

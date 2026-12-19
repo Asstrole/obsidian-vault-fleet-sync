@@ -1300,6 +1300,18 @@ label.vfs-preview-group-header {
 @keyframes vfs-led-pulse {
   0%,
   100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7), 0 0 8px rgba(16, 185, 129, 0.85);
+    opacity: 1;
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(16, 185, 129, 0), 0 0 4px rgba(16, 185, 129, 0.5);
+    opacity: 0.8;
+  }
+}
+
+@keyframes vfs-led-pulse-error {
+  0%,
+  100% {
     box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.72), 0 0 8px rgba(239, 68, 68, 0.9);
     opacity: 1;
   }
@@ -1325,8 +1337,24 @@ label.vfs-preview-group-header {
   animation-delay: 0.6s;
 }
 
-/* Status bar live beacon */
+/* Status bar live beacon (emerald green when healthy; red reserved for sync errors) */
 .vfs-statusbar-item.vfs-status-autosync-armed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #34d399;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.theme-light .vfs-statusbar-item.vfs-status-autosync-armed {
+  color: #047857;
+  background: rgba(5, 150, 105, 0.1);
+}
+
+.vfs-statusbar-item.vfs-status-error {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1334,12 +1362,12 @@ label.vfs-preview-group-header {
   font-weight: 600;
   padding: 0 6px;
   border-radius: 4px;
-  background: rgba(239, 68, 68, 0.12);
+  background: rgba(239, 68, 68, 0.14);
 }
 
-.theme-light .vfs-statusbar-item.vfs-status-autosync-armed {
+.theme-light .vfs-statusbar-item.vfs-status-error {
   color: #b91c1c;
-  background: rgba(220, 38, 38, 0.1);
+  background: rgba(220, 38, 38, 0.11);
 }
 
 .vfs-status-led {
@@ -1347,12 +1375,21 @@ label.vfs-preview-group-header {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #ef4444;
+  background: #10b981;
   flex-shrink: 0;
-  animation: vfs-led-pulse 1.6s ease-in-out infinite;
+  animation: vfs-led-pulse 1.8s ease-in-out infinite;
 }
 
 .theme-light .vfs-status-led {
+  background: #059669;
+}
+
+.vfs-status-led.is-error {
+  background: #ef4444;
+  animation: vfs-led-pulse-error 1.6s ease-in-out infinite;
+}
+
+.theme-light .vfs-status-led.is-error {
   background: #dc2626;
 }
 
