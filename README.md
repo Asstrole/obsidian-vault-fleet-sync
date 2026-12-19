@@ -26,6 +26,7 @@ Vault Fleet Sync treats your local vaults as a managed fleet while respecting ea
 - **Per-Vault Exclusions**: Pin plugins or snippets that should never be pushed to a lightweight vault (including a one-click *"Exclude plugins not currently in this vault"* preset).
 - **Secret-Safe `data.json` Policy & Opt-In Local SecretStorage Relay**: Per-vault `data.json` files remain isolated by default (with automatic secret-key scrubbing when settings sync is invoked). For modern plugins using Obsidian 1.11.4+ `SecretStorage` (such as API keys for Gemini, Anthropic, OpenAI, or Zotero), the **Secrets & keys** tab provides an optional, disabled-by-default device-local relay (`vault-fleet-secrets.json`, owner-only `0600`, strictly outside all vault folders) with one-click Push/Pull, automatic pull on vault open/focus, per-vault exclusions, and one-click relay wiping.
 - **Atomic Writes & Automatic Rollback Snapshots**: Every write uses temporary staging files + atomic rename, and records a timestamped pre-sync backup in `.obsidian/.vault-fleet-backups/` with one-click snapshot restore.
+- **Opt-In Live Fleet Auto-Sync ("Autopilot")**: Disabled by default behind a high-friction confirmation dialog; when armed, automatically propagates newly installed or updated plugins (plus optional CSS snippets and themes) across participating vaults with pulsing crimson radar beacons, a full-table crimson warning outline, a 1-click kill switch, multi-window lock + hash-watermark loop guards, and automatic rollback snapshots before every write.
 - **1-Click Install in All Vaults**: Install or update Vault Fleet Sync itself across every active vault (and turn it on there) from Settings or the Fleet Matrix toolbar without touching your other plugins, settings, or notes.
 
 ## Source vault, sync modes & push newest
@@ -71,12 +72,16 @@ Open **⚙️ Core & hotkeys → ⌨️ Hotkeys** to see each custom command bin
 
 ## Live Fleet Auto-Sync (Autopilot)
 
-**Live Fleet Auto-Sync** is an optional, **disabled-by-default** watcher mode that automatically propagates newly installed plugins and strictly newer versions (plus opt-in CSS snippets and themes) across participating local vaults after a configurable debounce delay (default `3.5s`).
+**Live Fleet Auto-Sync** is an optional, **disabled-by-default** background watcher that keeps your local Obsidian vaults automatically synchronized whenever you install or update an extension in any participating vault—so adding a plugin in one vault seamlessly rolls it out across your entire fleet after a configurable quiet debounce (default `3.5s`).
 
-- **High-friction arming & unmistakable warnings**: Enabling auto-sync always opens a confirmation modal listing participating vaults, categories, and debounce timing. While armed, a pulsing crimson radar beacon appears in the matrix header and status bar (`Fleet auto-sync on`), a sticky crimson warning banner sits above the matrix with an expandable 20-entry activity log and **⏹ Disarm auto-sync** kill switch, and every fleet matrix table displays a bold crimson warning frame.
-- **Additive, newer-only, corruption-proof**: Auto-sync never deletes, never downgrades, never touches `data.json` or secrets, verifies `manifest.json` and non-empty `main.js` before copying, and creates a standard rollback snapshot before every write.
-- **Multi-window safe**: Device-local lock (`vault-fleet-autosync.lock.json`, `20s` stale-lock recovery) and hash watermark (`vault-fleet-autosync-watermarks.json`) files stored outside vault folders prevent concurrent write races and echo loops across open Obsidian windows.
-- **Instant kill switch**: Disarm from the warning banner, the **Settings → Vault Fleet Sync** section, or the **Disarm live fleet auto-sync (kill switch)** command.
+| Safeguard | How It Protects Your Vaults |
+| :--- | :--- |
+| **High-Friction Opt-In** | Always opens an explicit warning & scope modal (`Community plugins`, opt-in `Enable newly pushed plugins`, `CSS snippets`, `Themes`, and per-vault inclusion checkboxes) before arming. |
+| **Unmistakable Armed Signals** | Displays a pulsing crimson SVG radar beacon in the header and status bar (`Fleet auto-sync on`), a sticky crimson warning banner with a live 20-entry Activity Log + **⏹ Disarm auto-sync** kill switch, and a glowing crimson warning frame around the entire Fleet Matrix table. |
+| **Additive & Newer-Only** | **Never** auto-deletes extensions, **never** downgrades a newer version, and **never** touches `data.json` settings or secrets. |
+| **Half-Write Integrity Gate** | Waits `3.5s` of filesystem quiet and verifies `manifest.json` parses cleanly + `main.js` is non-empty before copying. |
+| **Multi-Window Loop Proof** | Device-local atomic lock (`vault-fleet-autosync.lock.json`, `20s` stale-lock recovery) and content-hash watermarks (`vault-fleet-autosync-watermarks.json`, mode `0600`, strictly outside vault folders) prevent concurrent write races and echo loops across open Obsidian windows. |
+| **Always Reversible** | Every automatic push runs through the standard pre-write Rollback Snapshot pipeline, and can be disarmed instantly from the red banner, **Settings → Vault Fleet Sync**, or **Command Palette → Disarm live fleet auto-sync (kill switch)**. |
 
 ## Usage
 
