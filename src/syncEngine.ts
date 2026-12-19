@@ -1891,6 +1891,35 @@ export class SyncEngine {
     }
   }
 
+  public deleteVaultBackup(vaultPath: string, backupId: string): boolean {
+    assertSafeEntryName(backupId);
+    const backupsRoot = path.resolve(
+      this.getObsidianDir(vaultPath),
+      ".vault-fleet-backups"
+    );
+    const targetDir = path.resolve(backupsRoot, backupId);
+    if (
+      targetDir === backupsRoot ||
+      !targetDir.startsWith(`${backupsRoot}${path.sep}`)
+    ) {
+      throw new Error(`Invalid backup snapshot ID: ${backupId}`);
+    }
+    if (!fs.existsSync(targetDir)) return false;
+    fs.rmSync(targetDir, { recursive: true, force: true });
+    return true;
+  }
+
+  public clearVaultBackups(vaultPath: string): number {
+    const backups = this.listVaultBackups(vaultPath);
+    let deleted = 0;
+    for (const bk of backups) {
+      if (this.deleteVaultBackup(vaultPath, bk.backupId)) {
+        deleted++;
+      }
+    }
+    return deleted;
+  }
+
   private applySingleAction(
     state: SharedFleetState,
     action: SyncAction,

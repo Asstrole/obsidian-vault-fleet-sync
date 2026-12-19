@@ -2,6 +2,13 @@
 
 All notable changes to Vault Fleet Sync are documented here.
 
+## 1.5.4 — 2026-12-19
+
+### Added
+- **Rollback snapshot management (`src/syncEngine.ts`, `src/fleetMatrixView.ts`):**
+  - Added an `N / <max> kept` badge next to **Rollback snapshots** showing the active automatic rotation cap (configurable in Settings).
+  - Added per-row **Delete** and toolbar **Clear all (`N`)** buttons (both confirmation-guarded and path-traversal safe via `deleteVaultBackup()` / `clearVaultBackups()`) so users can prune snapshots manually at any time.
+
 ## 1.5.3 — 2026-12-19
 
 ### Fixed

@@ -1203,3 +1203,59 @@ test("Renamed or missing vaults are skipped during obsidian.json discovery, prun
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
 });
+
+test("deleteVaultBackup and clearVaultBackups remove snapshots safely and reject path traversal", () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-del-backup-"));
+  try {
+    const src = createMockVault(sandbox, "Src", {
+      enabledPlugins: ["plug-a", "plug-b"],
+      plugins: [
+        { id: "plug-a", name: "Plug A", version: "2.0.0", code: "// a2" },
+        { id: "plug-b", name: "Plug B", version: "1.0.0", code: "// b1" },
+      ],
+    });
+    const tgt = createMockVault(sandbox, "Tgt", {
+      enabledPlugins: ["plug-a"],
+      plugins: [{ id: "plug-a", name: "Plug A", version: "1.0.0", code: "// a1" }],
+    });
+
+    const obsJson = path.join(sandbox, "obsidian.json");
+    fs.writeFileSync(
+      obsJson,
+      JSON.stringify({ vaults: { a: { path: src }, b: { path: tgt } } }),
+      "utf8"
+    );
+
+    const reg = new VaultRegistry({
+      currentVaultPath: src,
+      customObsidianJsonPaths: [obsJson],
+      customSharedStatePath: path.join(sandbox, "state.json"),
+    });
+    const state = reg.loadState();
+    const engine = new SyncEngine(reg);
+
+    // Create two distinct rollback snapshots on Tgt
+    const act1 = engine.buildSingleItemActions(state, "plugin", "plug-a", src, [tgt], false);
+    engine.executeActions(state, act1);
+    const act2 = engine.buildSingleItemActions(state, "plugin", "plug-b", src, [tgt], false);
+    engine.executeActions(state, act2);
+
+    const before = engine.listVaultBackups(tgt);
+    assert.equal(before.length, 2);
+
+    // Path traversal must throw
+    assert.throws(() => engine.deleteVaultBackup(tgt, "../plugins"));
+    assert.throws(() => engine.deleteVaultBackup(tgt, "foo/bar"));
+
+    // Delete one specific snapshot
+    assert.equal(engine.deleteVaultBackup(tgt, before[0].backupId), true);
+    assert.equal(engine.deleteVaultBackup(tgt, before[0].backupId), false);
+    assert.equal(engine.listVaultBackups(tgt).length, 1);
+
+    // Clear remaining snapshots
+    assert.equal(engine.clearVaultBackups(tgt), 1);
+    assert.equal(engine.listVaultBackups(tgt).length, 0);
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});

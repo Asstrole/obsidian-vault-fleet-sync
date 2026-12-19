@@ -2422,15 +2422,34 @@ export class FleetMatrixView extends ItemView {
       }
     }
 
+    const backups = this.plugin
+      .getSyncEngine()
+      .listVaultBackups(this.selectedBackupVaultPath);
+    const maxBackups = Math.max(1, state.maxBackupsPerVault || 10);
+    const selectedBkVaultName =
+      snapshot.vaults.find((v) => v.config.path === this.selectedBackupVaultPath)
+        ?.config.name || "this vault";
+
     const bkHeader = container.createDiv({
       cls: "vfs-preview-toolbar vfs-mt-18",
     });
-    bkHeader.createEl("h3", {
+    const bkTitleWrap = bkHeader.createDiv({ cls: "vfs-btn-row" });
+    bkTitleWrap.createEl("h3", {
       cls: "vfs-section-heading",
       text: "Rollback snapshots",
     });
+    const bkCountBadge = bkTitleWrap.createSpan({
+      cls: "vfs-badge",
+      text: `${backups.length} / ${maxBackups} kept`,
+    });
+    setTip(
+      bkCountBadge,
+      `Snapshots rotate automatically at ${maxBackups} per vault (configurable in Settings → Vault Fleet Sync).`,
+      "top"
+    );
 
-    const bkSelect = bkHeader.createEl("select", { cls: "dropdown" });
+    const bkControls = bkHeader.createDiv({ cls: "vfs-btn-row" });
+    const bkSelect = bkControls.createEl("select", { cls: "dropdown" });
     for (const v of snapshot.vaults) {
       const opt = bkSelect.createEl("option", {
         value: v.config.path,
@@ -2445,9 +2464,43 @@ export class FleetMatrixView extends ItemView {
       this.render();
     });
 
-    const backups = this.plugin
-      .getSyncEngine()
-      .listVaultBackups(this.selectedBackupVaultPath);
+    if (backups.length > 0) {
+      const clearAllBtn = bkControls.createEl("button", {
+        cls: "vfs-mini-btn vfs-btn-danger",
+        text: `Clear all (${backups.length})`,
+      });
+      setTip(
+        clearAllBtn,
+        `Delete all ${backups.length} saved rollback snapshot(s) for ${selectedBkVaultName}`,
+        "top"
+      );
+      clearAllBtn.addEventListener("click", () => {
+        const vaultPath = this.selectedBackupVaultPath;
+        new ConfirmActionModal(this.app, {
+          title: `Clear all rollback snapshots for ${selectedBkVaultName}?`,
+          lines: [
+            `This permanently deletes all ${backups.length} saved pre-sync snapshot(s) in ${selectedBkVaultName}'s .obsidian/.vault-fleet-backups folder.`,
+            "Your active plugins, snippets, themes, and notes are not modified.",
+          ],
+          confirmText: `Delete ${backups.length} snapshot(s)`,
+          danger: true,
+          onConfirm: () => {
+            try {
+              const removed = this.plugin
+                .getSyncEngine()
+                .clearVaultBackups(vaultPath);
+              new Notice(
+                `Deleted ${removed} rollback snapshot(s) for ${selectedBkVaultName}.`
+              );
+            } catch (err) {
+              this.noticeError("Could not clear snapshots", err);
+            }
+            this.render();
+          },
+        }).open();
+      });
+    }
+
     if (backups.length === 0) {
       container.createDiv({
         cls: "vfs-empty",
@@ -2466,7 +2519,8 @@ export class FleetMatrixView extends ItemView {
           cls: "vfs-item-diff",
           text: `${bk.entries.length} tracked path(s)`,
         });
-        const restoreBtn = row.createEl("button", {
+        const rowActs = row.createDiv({ cls: "vfs-btn-row" });
+        const restoreBtn = rowActs.createEl("button", {
           cls: "vfs-mini-btn",
           text: "Restore snapshot",
         });
@@ -2490,6 +2544,35 @@ export class FleetMatrixView extends ItemView {
                 new Notice(`Restored snapshot ${bk.backupId} for ${bk.targetVaultName}.`);
               } catch (err) {
                 this.noticeError("Snapshot restore failed", err);
+              }
+              this.render();
+            },
+          }).open();
+        });
+
+        const deleteBtn = rowActs.createEl("button", {
+          cls: "vfs-mini-btn vfs-btn-danger",
+          text: "Delete",
+        });
+        setTip(deleteBtn, "Permanently delete this rollback snapshot", "top");
+        deleteBtn.addEventListener("click", () => {
+          const vaultPath = this.selectedBackupVaultPath;
+          new ConfirmActionModal(this.app, {
+            title: `Delete rollback snapshot in ${bk.targetVaultName}?`,
+            lines: [
+              `${new Date(bk.createdAt).toLocaleString()} — ${bk.summary}`,
+              "This permanently removes this snapshot folder. Your active vault files are not touched.",
+            ],
+            confirmText: "Delete snapshot",
+            danger: true,
+            onConfirm: () => {
+              try {
+                this.plugin
+                  .getSyncEngine()
+                  .deleteVaultBackup(vaultPath, bk.backupId);
+                new Notice(`Deleted snapshot ${bk.backupId}.`);
+              } catch (err) {
+                this.noticeError("Could not delete snapshot", err);
               }
               this.render();
             },
