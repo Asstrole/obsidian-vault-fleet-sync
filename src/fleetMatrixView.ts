@@ -2479,7 +2479,7 @@ export class FleetMatrixView extends ItemView {
         new ConfirmActionModal(this.app, {
           title: `Clear all rollback snapshots for ${selectedBkVaultName}?`,
           lines: [
-            `This permanently deletes all ${backups.length} saved pre-sync snapshot(s) in ${selectedBkVaultName}'s .obsidian/.vault-fleet-backups folder.`,
+            `This permanently deletes all ${backups.length} saved pre-sync snapshot(s) in ${selectedBkVaultName}'s ${this.app.vault.configDir}/.vault-fleet-backups folder.`,
             "Your active plugins, snippets, themes, and notes are not modified.",
           ],
           confirmText: `Delete ${backups.length} snapshot(s)`,
