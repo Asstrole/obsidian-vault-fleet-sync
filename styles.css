@@ -332,7 +332,13 @@
 
 .vfs-body-scroll {
   overflow-y: auto;
-  padding-right: 2px;
+  padding-right: 4px;
+  padding-bottom: 12px;
+  overscroll-behavior: contain;
+}
+
+.vfs-body-scroll > * {
+  flex-shrink: 0;
 }
 
 .vfs-table-wrap {
@@ -349,16 +355,19 @@
   max-height: 55vh;
 }
 
-.vfs-table-wrap::-webkit-scrollbar {
+.vfs-table-wrap::-webkit-scrollbar,
+.vfs-body-scroll::-webkit-scrollbar {
   width: 11px;
   height: 11px;
 }
 
-.vfs-table-wrap::-webkit-scrollbar-track {
+.vfs-table-wrap::-webkit-scrollbar-track,
+.vfs-body-scroll::-webkit-scrollbar-track {
   background: var(--scrollbar-bg, var(--background-secondary));
 }
 
-.vfs-table-wrap::-webkit-scrollbar-thumb {
+.vfs-table-wrap::-webkit-scrollbar-thumb,
+.vfs-body-scroll::-webkit-scrollbar-thumb {
   background: var(
     --scrollbar-thumb-bg,
     var(--background-modifier-border-hover, rgba(128, 128, 128, 0.45))
@@ -367,14 +376,16 @@
   border: 2px solid var(--scrollbar-bg, var(--background-secondary));
 }
 
-.vfs-table-wrap::-webkit-scrollbar-thumb:hover {
+.vfs-table-wrap::-webkit-scrollbar-thumb:hover,
+.vfs-body-scroll::-webkit-scrollbar-thumb:hover {
   background: var(
     --scrollbar-active-thumb-bg,
     var(--text-faint, rgba(128, 128, 128, 0.7))
   );
 }
 
-.vfs-table-wrap::-webkit-scrollbar-corner {
+.vfs-table-wrap::-webkit-scrollbar-corner,
+.vfs-body-scroll::-webkit-scrollbar-corner {
   background: var(--scrollbar-bg, var(--background-secondary));
 }
 
@@ -750,6 +761,7 @@ button.vfs-btn-danger:not(.clickable-icon) {
 }
 
 .vfs-preview-group {
+  flex-shrink: 0;
   border: 1px solid var(--background-modifier-border);
   border-radius: 8px;
   overflow: hidden;

@@ -2,6 +2,11 @@
 
 All notable changes to Vault Fleet Sync are documented here.
 
+## 1.5.3 — 2026-12-19
+
+### Fixed
+- **Rollback Snapshots & Preview Group scroll clipping on shorter windows (`styles.css`):** Added `flex-shrink: 0` to `.vfs-preview-group` and `.vfs-body-scroll > *` (plus consistent scrollbar styling and bottom padding on `.vfs-body-scroll`) so Chromium Flexbox never collapses or clips the Rollback Snapshots list or Sync Preview groups when the Obsidian window height is reduced, ensuring a scrollbar always appears cleanly.
+
 ## 1.5.2 — 2026-12-19
 
 ### Changed
