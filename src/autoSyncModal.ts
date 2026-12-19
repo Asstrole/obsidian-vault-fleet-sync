@@ -71,7 +71,7 @@ export class AutoSyncArmModal extends Modal {
 
     const warningBox = contentEl.createDiv({ cls: "vfs-autosync-warning-box" });
     const iconHost = warningBox.createDiv({ cls: "vfs-autosync-warning-icon" });
-    appendSafeSvg(iconHost, renderAutoSyncBeaconSVG(true, uiTheme, "md"));
+    appendSafeSvg(iconHost, renderAutoSyncBeaconSVG(true, uiTheme, "md", "crimson"));
 
     const warnCopy = warningBox.createDiv({ cls: "vfs-autosync-warning-copy" });
     warnCopy.createDiv({

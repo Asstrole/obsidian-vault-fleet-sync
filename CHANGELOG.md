@@ -2,6 +2,11 @@
 
 All notable changes to Vault Fleet Sync are documented here.
 
+## 1.5.2 — 2026-12-19
+
+### Changed
+- **Matching emerald radar beacons (`src/bentoBanners.ts`, `src/autoSyncModal.ts`, `docs/live-auto-sync-armed.svg`):** Switched the two pulsing live radar lights inside the Fleet Matrix header pill and sticky warning banner to **emerald green** so all live "running healthy" lights match the bottom status bar indicator, while keeping the crimson pill styling, crimson warning banner, crimson table border, and pre-arm modal warning icon red.
+
 ## 1.5.1 — 2026-12-19
 
 ### Changed

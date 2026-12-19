@@ -290,7 +290,8 @@ export function renderFleetLogoBentoSVG(theme: "dark" | "light" = "dark"): strin
 export function renderAutoSyncBeaconSVG(
   armed = true,
   theme: "dark" | "light" = "dark",
-  size: "sm" | "md" = "md"
+  size: "sm" | "md" = "md",
+  tone: "emerald" | "crimson" = "emerald"
 ): string {
   const px = size === "sm" ? 18 : 28;
   const isLight = theme === "light";
@@ -307,9 +308,22 @@ export function renderAutoSyncBeaconSVG(
     ].join("");
   }
 
-  const core = isLight ? "#dc2626" : "#ef4444";
-  const halo = isLight ? "#b91c1c" : "#f87171";
-  const ringStroke = isLight ? "#dc2626" : "#ef4444";
+  const isCrimson = tone === "crimson";
+  const core = isCrimson
+    ? isLight
+      ? "#dc2626"
+      : "#ef4444"
+    : isLight
+      ? "#059669"
+      : "#10b981";
+  const halo = isCrimson
+    ? isLight
+      ? "#b91c1c"
+      : "#f87171"
+    : isLight
+      ? "#047857"
+      : "#34d399";
+  const ringStroke = core;
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${px}" height="${px}" role="img" aria-label="${escapeXmlAttr(label)}" class="vfs-beacon-svg is-armed">`,
