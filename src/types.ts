@@ -8,6 +8,7 @@ export interface TrackedVaultConfig {
   enabledInFleet: boolean;
   hidden?: boolean;
   excludeFromSecrets?: boolean;
+  excludeFromAutoSync?: boolean;
   profile: VaultRoleProfile;
   excludedPlugins: string[];
   excludedSnippets: string[];
@@ -21,6 +22,25 @@ export interface SecretSyncSettings {
   autoPullOnOpen: boolean;
   autoPushOnSave: boolean;
   overwriteExisting: boolean;
+}
+
+export interface AutoSyncLogEntry {
+  timestamp: string;
+  sourceVaultName: string;
+  targetVaultNames: string[];
+  items: string[];
+  actionsCount: number;
+}
+
+export interface AutoSyncSettings {
+  enabled: boolean;
+  communityPlugins: boolean;
+  enableNewPlugins: boolean;
+  cssSnippets: boolean;
+  themes: boolean;
+  debounceMs: number;
+  showToasts: boolean;
+  recentLog: AutoSyncLogEntry[];
 }
 
 export interface SyncCategorySettings {
@@ -39,6 +59,7 @@ export interface SharedFleetState {
   vaults: Record<string, TrackedVaultConfig>;
   syncCategories: SyncCategorySettings;
   secretSync: SecretSyncSettings;
+  autoSync: AutoSyncSettings;
   startupDriftCheck: boolean;
   maxBackupsPerVault: number;
   customSecretPatterns: string[];

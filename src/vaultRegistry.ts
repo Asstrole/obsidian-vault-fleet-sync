@@ -2,10 +2,57 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import {
+  AutoSyncLogEntry,
   DiscoveredVaultStatus,
   SharedFleetState,
   TrackedVaultConfig,
 } from "./types";
+
+export const AUTO_SYNC_DEFAULT_DEBOUNCE_MS = 3500;
+export const AUTO_SYNC_MIN_DEBOUNCE_MS = 1500;
+export const AUTO_SYNC_MAX_DEBOUNCE_MS = 15000;
+export const AUTO_SYNC_MAX_LOG_ENTRIES = 20;
+
+export function clampAutoSyncDebounceMs(ms: unknown): number {
+  if (typeof ms !== "number" || !Number.isFinite(ms)) {
+    return AUTO_SYNC_DEFAULT_DEBOUNCE_MS;
+  }
+  return Math.min(
+    AUTO_SYNC_MAX_DEBOUNCE_MS,
+    Math.max(AUTO_SYNC_MIN_DEBOUNCE_MS, Math.round(ms))
+  );
+}
+
+function sanitizeAutoSyncLog(raw: unknown): AutoSyncLogEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const entries: AutoSyncLogEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Partial<AutoSyncLogEntry>;
+    if (typeof rec.timestamp !== "string" || typeof rec.sourceVaultName !== "string") {
+      continue;
+    }
+    const targetVaultNames = Array.isArray(rec.targetVaultNames)
+      ? rec.targetVaultNames.filter((x): x is string => typeof x === "string")
+      : [];
+    const items = Array.isArray(rec.items)
+      ? rec.items.filter((x): x is string => typeof x === "string")
+      : [];
+    const actionsCount =
+      typeof rec.actionsCount === "number" && Number.isFinite(rec.actionsCount)
+        ? Math.max(0, Math.round(rec.actionsCount))
+        : items.length;
+    entries.push({
+      timestamp: rec.timestamp,
+      sourceVaultName: rec.sourceVaultName,
+      targetVaultNames,
+      items,
+      actionsCount,
+    });
+    if (entries.length >= AUTO_SYNC_MAX_LOG_ENTRIES) break;
+  }
+  return entries;
+}
 
 export interface ObsidianRegistryEntry {
   id: string;
@@ -63,6 +110,16 @@ export function createDefaultFleetState(): SharedFleetState {
       autoPullOnOpen: true,
       autoPushOnSave: false,
       overwriteExisting: false,
+    },
+    autoSync: {
+      enabled: false,
+      communityPlugins: true,
+      enableNewPlugins: false,
+      cssSnippets: false,
+      themes: false,
+      debounceMs: AUTO_SYNC_DEFAULT_DEBOUNCE_MS,
+      showToasts: true,
+      recentLog: [],
     },
     startupDriftCheck: true,
     maxBackupsPerVault: 10,
@@ -186,6 +243,20 @@ export class VaultRegistry {
     return path.join(path.dirname(this.getSharedStatePath()), "vault-fleet-secrets.json");
   }
 
+  public getAutoSyncLockPath(): string {
+    return path.join(
+      path.dirname(this.getSharedStatePath()),
+      "vault-fleet-autosync.lock.json"
+    );
+  }
+
+  public getAutoSyncWatermarksPath(): string {
+    return path.join(
+      path.dirname(this.getSharedStatePath()),
+      "vault-fleet-autosync-watermarks.json"
+    );
+  }
+
   public readObsidianJsonVaults(): Map<string, ObsidianRegistryEntry> {
     const candidates = getCandidateObsidianJsonPaths(this.customObsidianJsonPaths);
     const existingFiles: Array<{ filePath: string; mtimeMs: number }> = [];
@@ -247,6 +318,10 @@ export class VaultRegistry {
     }
 
     const source = loaded || fallbackState || {};
+    const rawAuto =
+      source.autoSync && typeof source.autoSync === "object" && !Array.isArray(source.autoSync)
+        ? source.autoSync
+        : undefined;
     const merged: SharedFleetState = {
       ...defaults,
       ...source,
@@ -257,6 +332,22 @@ export class VaultRegistry {
       secretSync: {
         ...defaults.secretSync,
         ...(source.secretSync || {}),
+      },
+      autoSync: {
+        enabled: Boolean(rawAuto?.enabled),
+        communityPlugins:
+          typeof rawAuto?.communityPlugins === "boolean"
+            ? rawAuto.communityPlugins
+            : defaults.autoSync.communityPlugins,
+        enableNewPlugins: Boolean(rawAuto?.enableNewPlugins),
+        cssSnippets: Boolean(rawAuto?.cssSnippets),
+        themes: Boolean(rawAuto?.themes),
+        debounceMs: clampAutoSyncDebounceMs(rawAuto?.debounceMs),
+        showToasts:
+          typeof rawAuto?.showToasts === "boolean"
+            ? rawAuto.showToasts
+            : defaults.autoSync.showToasts,
+        recentLog: sanitizeAutoSyncLog(rawAuto?.recentLog),
       },
       vaults: { ...(source.vaults || {}) },
       customSecretPatterns: Array.isArray(source.customSecretPatterns)

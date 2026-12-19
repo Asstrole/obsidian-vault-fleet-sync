@@ -237,6 +237,106 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
         })
       );
 
+    new Setting(containerEl).setName("Live fleet auto-sync (autopilot)").setHeading();
+
+    const autoArmed = Boolean(state.autoSync?.enabled);
+    const autoVaults = snapshot.vaults.filter((v) => v.config.enabledInFleet);
+    const autoEligibleCount = autoVaults.filter(
+      (v) => !v.config.excludeFromAutoSync
+    ).length;
+
+    const autoStatusSetting = new Setting(containerEl)
+      .setName(
+        autoArmed
+          ? "Live fleet auto-sync is armed"
+          : "Live fleet auto-sync is off"
+      )
+      .setDesc(
+        autoArmed
+          ? `Watching enabled vaults and pushing new or newer items across ${autoEligibleCount} fleet vault(s) (additive and newer-only, rollback snapshots saved).`
+          : "Opt-in watcher mode that pushes newly installed plugins and strictly newer versions automatically after a debounce delay. Never auto-deletes or downgrades."
+      );
+
+    if (autoArmed) {
+      autoStatusSetting.addButton((btn) =>
+        btn.setButtonText("Configure…").onClick(() => {
+          this.plugin.openAutoSyncArmModal(() => this.display());
+        })
+      );
+      autoStatusSetting.addButton((btn) => {
+        btn.buttonEl.addClass("vfs-btn-disarm");
+        btn.setButtonText("Disarm auto-sync").onClick(async () => {
+          await this.plugin.disarmAutoSync(false);
+          this.display();
+        });
+      });
+    } else {
+      autoStatusSetting.addButton((btn) =>
+        btn.setButtonText("Arm live auto-sync…").onClick(() => {
+          this.plugin.openAutoSyncArmModal(() => this.display());
+        })
+      );
+    }
+
+    autoStatusSetting.addToggle((t) =>
+      t
+        .setTooltip(
+          autoArmed
+            ? "Disarm live fleet auto-sync immediately"
+            : "Opens the confirmation dialog before arming"
+        )
+        .setValue(autoArmed)
+        .onChange(async (val) => {
+          if (val) {
+            // Never silently arm without showing the confirmation dialog.
+            t.setValue(false);
+            this.plugin.openAutoSyncArmModal(() => this.display());
+          } else {
+            await this.plugin.disarmAutoSync(false);
+            this.display();
+          }
+        })
+    );
+
+    const debounceSec = Math.min(
+      10,
+      Math.max(1.5, Math.round((state.autoSync.debounceMs / 500)) * 0.5)
+    );
+    new Setting(containerEl)
+      .setName("Auto-sync debounce delay")
+      .setDesc(
+        `Current delay: ${debounceSec.toFixed(1)} seconds after the last file write before syncing.`
+      )
+      .addSlider((slider) =>
+        slider
+          .setLimits(1.5, 10, 0.5)
+          .setValue(debounceSec)
+          .onChange(async (val) => {
+            state.autoSync.debounceMs = Math.round(val * 1000);
+            await this.plugin.saveFleetState();
+            this.display();
+          })
+      );
+
+    for (const v of autoVaults) {
+      new Setting(containerEl)
+        .setName(`Auto-sync: ${v.config.name}`)
+        .setDesc(
+          v.config.excludeFromAutoSync
+            ? "Excluded from live auto-sync."
+            : "Watches this vault and accepts additive, newer-only auto-sync updates."
+        )
+        .addToggle((t) =>
+          t
+            .setValue(!v.config.excludeFromAutoSync)
+            .onChange(async (val) => {
+              v.config.excludeFromAutoSync = !val;
+              await this.plugin.saveFleetState();
+              this.display();
+            })
+        );
+    }
+
     new Setting(containerEl).setName("Safety, credentials & backups").setHeading();
 
     new Setting(containerEl)

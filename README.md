@@ -69,6 +69,15 @@ Open **⚙️ Core & hotkeys → ⌨️ Hotkeys** to see each custom command bin
 - Search matches command names, command IDs, or keys such as `Alt+F`.
 - Every write saves a rollback snapshot of `hotkeys.json` first, and changes to the open vault apply immediately.
 
+## Live Fleet Auto-Sync (Autopilot)
+
+**Live Fleet Auto-Sync** is an optional, **disabled-by-default** watcher mode that automatically propagates newly installed plugins and strictly newer versions (plus opt-in CSS snippets and themes) across participating local vaults after a configurable debounce delay (default `3.5s`).
+
+- **High-friction arming & unmistakable warnings**: Enabling auto-sync always opens a confirmation modal listing participating vaults, categories, and debounce timing. While armed, a pulsing crimson radar beacon appears in the matrix header and status bar (`Fleet auto-sync on`), a sticky crimson warning banner sits above the matrix with an expandable 20-entry activity log and **⏹ Disarm auto-sync** kill switch, and every fleet matrix table displays a bold crimson warning frame.
+- **Additive, newer-only, corruption-proof**: Auto-sync never deletes, never downgrades, never touches `data.json` or secrets, verifies `manifest.json` and non-empty `main.js` before copying, and creates a standard rollback snapshot before every write.
+- **Multi-window safe**: Device-local lock (`vault-fleet-autosync.lock.json`, `20s` stale-lock recovery) and hash watermark (`vault-fleet-autosync-watermarks.json`) files stored outside vault folders prevent concurrent write races and echo loops across open Obsidian windows.
+- **Instant kill switch**: Disarm from the warning banner, the **Settings → Vault Fleet Sync** section, or the **Disarm live fleet auto-sync (kill switch)** command.
+
 ## Usage
 
 1. Click the **Layers** ribbon icon (or run **Vault Fleet Sync: Open fleet matrix** from the Command Palette).
@@ -101,7 +110,7 @@ npm test
 
 - **100% Offline & Zero Telemetry**: Vault Fleet Sync makes **zero network requests**, transmits no telemetry or analytics, and connects to no external APIs or cloud services.
 - **Cross-Vault Configuration Scope (`isDesktopOnly: true`)**: To synchronize extensions across your local vaults, this plugin reads Obsidian's desktop vault registry (`obsidian.json`), stores shared fleet roster and exclusion settings in `vault-fleet-sync.json` inside your local Obsidian configuration directory, and reads/writes `.obsidian/` configuration files (`plugins/`, `snippets/`, `themes/`, `community-plugins.json`, `appearance.json`, `core-plugins.json`, `hotkeys.json`, and rollback snapshots under `.obsidian/.vault-fleet-backups/`) across the local vault paths enabled in your fleet.
-- **Note & Secret Isolation**: The plugin never reads or modifies your Markdown notes or vault attachments, and per-vault `data.json` files remain isolated by default (with automatic secret-key scrubbing when settings sync is explicitly invoked). When the opt-in **Local SecretStorage relay** is explicitly enabled by the user, selected Obsidian `SecretStorage` keys are staged strictly outside all vault directories in `vault-fleet-secrets.json` (mode `0600` on POSIX) inside your local Obsidian configuration directory so credentials never enter vault-synced `.obsidian/` folders, cloud backups, or Git repositories.
+- **Note & Secret Isolation**: The plugin never reads or modifies your Markdown notes or vault attachments, and per-vault `data.json` files remain isolated by default (with automatic secret-key scrubbing when settings sync is explicitly invoked). When the opt-in **Local SecretStorage relay** is explicitly enabled by the user, selected Obsidian `SecretStorage` keys are staged strictly outside all vault directories in `vault-fleet-secrets.json` (mode `0600` on POSIX) inside your local Obsidian configuration directory so credentials never enter vault-synced `.obsidian/` folders, cloud backups, or Git repositories. When opt-in **Live Fleet Auto-Sync** is armed, device-local coordination files (`vault-fleet-autosync.lock.json` and `vault-fleet-autosync-watermarks.json`, mode `0600` on POSIX) are likewise kept strictly outside all vault directories inside Obsidian's local configuration directory.
 
 ## License
 

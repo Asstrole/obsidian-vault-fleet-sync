@@ -287,6 +287,41 @@ export function renderFleetLogoBentoSVG(theme: "dark" | "light" = "dark"): strin
   return parts.join("");
 }
 
+export function renderAutoSyncBeaconSVG(
+  armed = true,
+  theme: "dark" | "light" = "dark",
+  size: "sm" | "md" = "md"
+): string {
+  const px = size === "sm" ? 18 : 28;
+  const isLight = theme === "light";
+  const label = armed ? "Auto-sync armed beacon" : "Auto-sync standby indicator";
+
+  if (!armed) {
+    const ring = isLight ? "#94a3b8" : "#475569";
+    const core = isLight ? "#64748b" : "#94a3b8";
+    return [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${px}" height="${px}" role="img" aria-label="${escapeXmlAttr(label)}" class="vfs-beacon-svg is-standby">`,
+      `<circle cx="16" cy="16" r="10.5" fill="none" stroke="${ring}" stroke-width="1.6" stroke-dasharray="3 2.5" opacity="0.72"/>`,
+      `<circle cx="16" cy="16" r="4.8" fill="${core}" opacity="0.75"/>`,
+      `</svg>`,
+    ].join("");
+  }
+
+  const core = isLight ? "#dc2626" : "#ef4444";
+  const halo = isLight ? "#b91c1c" : "#f87171";
+  const ringStroke = isLight ? "#dc2626" : "#ef4444";
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${px}" height="${px}" role="img" aria-label="${escapeXmlAttr(label)}" class="vfs-beacon-svg is-armed">`,
+    `<circle class="vfs-beacon-ring vfs-beacon-ring-outer" cx="16" cy="16" r="8" fill="none" stroke="${ringStroke}" stroke-width="1.6" opacity="0.85"/>`,
+    `<circle class="vfs-beacon-ring vfs-beacon-ring-inner" cx="16" cy="16" r="8" fill="none" stroke="${halo}" stroke-width="1.4" opacity="0.75"/>`,
+    `<circle cx="16" cy="16" r="8.5" fill="${core}" opacity="0.22"/>`,
+    `<circle cx="16" cy="16" r="5.6" fill="${core}" stroke="${halo}" stroke-width="1"/>`,
+    `<circle cx="14.2" cy="14.2" r="1.6" fill="#ffffff" opacity="0.85"/>`,
+    `</svg>`,
+  ].join("");
+}
+
 export function appendSafeSvg(host: HTMLElement, svgMarkup: string): void {
   if (!host || !svgMarkup || typeof DOMParser !== "function") return;
   try {

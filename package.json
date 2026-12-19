@@ -1,6 +1,6 @@
 {
   "name": "vault-fleet-sync",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Synchronize community plugins, CSS snippets, themes, core plugin toggles, and hotkeys across multiple local vaults via an interactive fleet matrix.",
   "main": "main.js",
   "repository": {
@@ -12,7 +12,7 @@
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
     "lint": "eslint .",
     "deploy": "npm run build && node scripts/deploy-local.mjs",
-    "test": "node --test test/syncEngine.test.mjs"
+    "test": "node --test test/syncEngine.test.mjs test/autoSyncEngine.test.mjs"
   },
   "keywords": [
     "obsidian",

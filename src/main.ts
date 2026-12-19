@@ -1,6 +1,8 @@
 import * as fs from "fs";
 import * as path from "path";
 import { FileSystemAdapter, Notice, Plugin } from "obsidian";
+import { runAutoSyncPass } from "./autoSyncEngine";
+import { AutoSyncArmModal } from "./autoSyncModal";
 import { FleetTabId } from "./bentoBanners";
 import { FleetMatrixView, VIEW_TYPE_FLEET_MATRIX } from "./fleetMatrixView";
 import { SyncPreviewModal } from "./previewModal";
@@ -18,6 +20,7 @@ import {
 import { VaultFleetSyncSettingTab } from "./settingsTab";
 import { SyncEngine } from "./syncEngine";
 import {
+  AutoSyncSettings,
   BulkSyncMode,
   SharedFleetState,
   SyncAction,
@@ -46,6 +49,14 @@ export default class VaultFleetSyncPlugin extends Plugin {
   private secretRelayWatcher: fs.FSWatcher | null = null;
   private secretRelayWatchTimer: number | null = null;
   private lastRelaySignature = "";
+  private sharedStateWatcher: fs.FSWatcher | null = null;
+  private sharedStateWatchTimer: number | null = null;
+  private lastSharedStateSignature = "";
+  private autoSyncWatchers: fs.FSWatcher[] = [];
+  private autoSyncWatchedPaths = new Set<string>();
+  private autoSyncDebounceTimer: number | null = null;
+  private autoSyncWatcherSignature = "";
+  private autoSyncBusyRetries = 0;
 
   public async onload(): Promise<void> {
     if (!(this.app.vault.adapter instanceof FileSystemAdapter)) {
@@ -139,12 +150,38 @@ export default class VaultFleetSyncPlugin extends Plugin {
       },
     });
 
+    this.addCommand({
+      id: "toggle-live-auto-sync",
+      name: "Toggle live fleet auto-sync",
+      callback: () => {
+        if (this.isAutoSyncArmed()) {
+          void this.disarmAutoSync(false);
+        } else {
+          this.openAutoSyncArmModal();
+        }
+      },
+    });
+
+    this.addCommand({
+      id: "disarm-live-auto-sync",
+      name: "Disarm live fleet auto-sync (kill switch)",
+      callback: () => {
+        if (this.isAutoSyncArmed()) {
+          void this.disarmAutoSync(false);
+        } else {
+          new Notice("Live fleet auto-sync is already off.");
+        }
+      },
+    });
+
     this.addSettingTab(new VaultFleetSyncSettingTab(this.app, this));
 
     this.app.workspace.onLayoutReady(() => {
       this.updateStatusBar();
       this.runAutoSecretPullIfEnabled();
       this.startSecretRelayWatcher();
+      this.startSharedStateWatcher();
+      this.syncAutoSyncWatchers();
       if (this.fleetState.startupDriftCheck) {
         this.runDriftCheck(false);
       }
@@ -155,6 +192,9 @@ export default class VaultFleetSyncPlugin extends Plugin {
           const now = Date.now();
           if (now - this.lastFocusSecretCheckMs < 2000) return;
           this.lastFocusSecretCheckMs = now;
+          this.reloadStateFromDisk();
+          this.syncAutoSyncWatchers();
+          this.updateStatusBar();
           this.runAutoSecretPullIfEnabled();
         });
       }
@@ -163,6 +203,8 @@ export default class VaultFleetSyncPlugin extends Plugin {
 
   public onunload(): void {
     this.stopSecretRelayWatcher();
+    this.stopSharedStateWatcher();
+    this.stopAutoSyncWatchers();
     // Workspace leaves are preserved per Obsidian plugin guidelines
   }
 
@@ -190,11 +232,73 @@ export default class VaultFleetSyncPlugin extends Plugin {
   public async saveFleetState(): Promise<void> {
     try {
       this.registry.saveState(this.fleetState);
+      this.lastSharedStateSignature = this.readFileSignature(
+        this.registry.getSharedStatePath()
+      );
     } catch {
       // Fallback to vault-local plugin data.json if global config dir is read-only
     }
     await this.saveData(this.fleetState);
+    this.syncAutoSyncWatchers();
     this.updateStatusBar();
+  }
+
+  public isAutoSyncArmed(): boolean {
+    return Boolean(this.fleetState.autoSync?.enabled);
+  }
+
+  public getAutoSyncEligibleVaultCount(): number {
+    return Object.values(this.fleetState.vaults).filter(
+      (v) => v.enabledInFleet && !v.hidden && !v.excludeFromAutoSync
+    ).length;
+  }
+
+  public openAutoSyncArmModal(onComplete?: () => void): void {
+    new AutoSyncArmModal(this.app, this, onComplete).open();
+  }
+
+  public async armAutoSync(
+    nextSettings: AutoSyncSettings,
+    vaultExclusions: Record<string, boolean>
+  ): Promise<void> {
+    this.reloadStateFromDisk();
+    for (const [vaultPath, excluded] of Object.entries(vaultExclusions)) {
+      const cfg = this.fleetState.vaults[vaultPath];
+      if (cfg) {
+        cfg.excludeFromAutoSync = excluded;
+      }
+    }
+    this.fleetState.autoSync = {
+      ...nextSettings,
+      enabled: true,
+      recentLog: Array.isArray(this.fleetState.autoSync?.recentLog)
+        ? this.fleetState.autoSync.recentLog
+        : [],
+    };
+    await this.saveFleetState();
+    const eligible = this.getAutoSyncEligibleVaultCount();
+    new Notice(
+      `Live fleet auto-sync is now armed across ${eligible} vault(s).`,
+      6000
+    );
+    this.refreshOpenViews();
+  }
+
+  public async disarmAutoSync(silent = false): Promise<void> {
+    this.reloadStateFromDisk();
+    this.fleetState.autoSync.enabled = false;
+    await this.saveFleetState();
+    if (!silent) {
+      new Notice("Live fleet auto-sync disarmed.");
+    }
+    this.refreshOpenViews();
+  }
+
+  public async clearAutoSyncLog(): Promise<void> {
+    this.reloadStateFromDisk();
+    this.fleetState.autoSync.recentLog = [];
+    await this.saveFleetState();
+    this.refreshOpenViews();
   }
 
   public async executeSyncActions(
@@ -546,13 +650,278 @@ export default class VaultFleetSyncPlugin extends Plugin {
     return wiped;
   }
 
-  private readRelaySignature(relayPath: string): string {
+  private readFileSignature(filePath: string): string {
     try {
-      if (!fs.existsSync(relayPath)) return "missing";
-      const st = fs.statSync(relayPath);
+      if (!fs.existsSync(filePath)) return "missing";
+      const st = fs.statSync(filePath);
       return `${st.size}:${Math.trunc(st.mtimeMs)}`;
     } catch {
       return "unreadable";
+    }
+  }
+
+  private readRelaySignature(relayPath: string): string {
+    return this.readFileSignature(relayPath);
+  }
+
+  private startSharedStateWatcher(): void {
+    this.stopSharedStateWatcher();
+    const statePath = this.registry.getSharedStatePath();
+    const stateDir = path.dirname(statePath);
+    const stateBase = path.basename(statePath);
+
+    try {
+      fs.mkdirSync(stateDir, { recursive: true });
+      this.lastSharedStateSignature = this.readFileSignature(statePath);
+
+      this.sharedStateWatcher = fs.watch(
+        stateDir,
+        { persistent: false },
+        (_eventType, filename) => {
+          if (filename && String(filename) !== stateBase) return;
+          if (this.sharedStateWatchTimer !== null) {
+            window.clearTimeout(this.sharedStateWatchTimer);
+          }
+          this.sharedStateWatchTimer = window.setTimeout(() => {
+            this.sharedStateWatchTimer = null;
+            this.handleSharedStateChange();
+          }, 250);
+        }
+      );
+      this.sharedStateWatcher.on("error", () => {
+        // Ignore transient OS watcher errors
+      });
+    } catch {
+      // Non-fatal: focus handler still synchronizes state across windows
+    }
+  }
+
+  private stopSharedStateWatcher(): void {
+    if (this.sharedStateWatchTimer !== null) {
+      window.clearTimeout(this.sharedStateWatchTimer);
+      this.sharedStateWatchTimer = null;
+    }
+    if (this.sharedStateWatcher) {
+      try {
+        this.sharedStateWatcher.close();
+      } catch {
+        // Ignore close errors
+      }
+      this.sharedStateWatcher = null;
+    }
+  }
+
+  private handleSharedStateChange(): void {
+    try {
+      const statePath = this.registry.getSharedStatePath();
+      const nextSig = this.readFileSignature(statePath);
+      if (nextSig === this.lastSharedStateSignature) return;
+      this.lastSharedStateSignature = nextSig;
+
+      this.reloadStateFromDisk();
+      this.syncAutoSyncWatchers();
+      this.updateStatusBar();
+      this.refreshOpenViews();
+    } catch {
+      // Ignore transient read races during atomic rename
+    }
+  }
+
+  private shouldIgnoreAutoSyncFilename(rawFilename: string | Buffer | null): boolean {
+    if (!rawFilename) return false;
+    const normalized = String(rawFilename).replace(/\\/g, "/");
+    const base = path.posix.basename(normalized);
+    if (base === "data.json") return true;
+    if (normalized.includes(".vfs-tmp-")) return true;
+    if (normalized.includes(".vault-fleet-backups")) return true;
+    return false;
+  }
+
+  private attachAutoSyncWatcher(
+    dirPath: string,
+    allowRecursive: boolean,
+    watchSubdirsOnFallback: boolean
+  ): void {
+    if (this.autoSyncWatchedPaths.has(dirPath)) return;
+    if (!fs.existsSync(dirPath)) return;
+
+    const onEvent = (_eventType: string, filename: string | Buffer | null) => {
+      if (this.shouldIgnoreAutoSyncFilename(filename)) return;
+      if (watchSubdirsOnFallback && filename) {
+        const candidate = path.join(dirPath, String(filename));
+        try {
+          if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+            this.attachAutoSyncWatcher(candidate, false, false);
+          }
+        } catch {
+          // Ignore transient path checks
+        }
+      }
+      this.scheduleAutoSyncPass();
+    };
+
+    if (allowRecursive) {
+      try {
+        const watcher = fs.watch(
+          dirPath,
+          { persistent: false, recursive: true },
+          onEvent
+        );
+        watcher.on("error", () => {
+          // Ignore transient OS watcher errors
+        });
+        this.autoSyncWatchers.push(watcher);
+        this.autoSyncWatchedPaths.add(dirPath);
+        return;
+      } catch {
+        // Fall through to non-recursive root + immediate subdir watchers
+      }
+    }
+
+    try {
+      const watcher = fs.watch(dirPath, { persistent: false }, onEvent);
+      watcher.on("error", () => {
+        // Ignore transient OS watcher errors
+      });
+      this.autoSyncWatchers.push(watcher);
+      this.autoSyncWatchedPaths.add(dirPath);
+    } catch {
+      return;
+    }
+
+    if (watchSubdirsOnFallback) {
+      try {
+        const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+        for (const entry of entries) {
+          if (!entry.isDirectory()) continue;
+          if (entry.name.startsWith(".vault-fleet-backups")) continue;
+          this.attachAutoSyncWatcher(
+            path.join(dirPath, entry.name),
+            false,
+            false
+          );
+        }
+      } catch {
+        // Ignore unreadable directories
+      }
+    }
+  }
+
+  private syncAutoSyncWatchers(): void {
+    const auto = this.fleetState.autoSync;
+    const currentCfg = this.fleetState.vaults[this.currentVaultPath];
+    const eligible = Boolean(
+      auto?.enabled &&
+        currentCfg?.enabledInFleet &&
+        !currentCfg.hidden &&
+        !currentCfg.excludeFromAutoSync
+    );
+
+    const obsDir = path.join(this.currentVaultPath, this.app.vault.configDir);
+    const watchSpecs: Array<{ dir: string; nested: boolean }> = [];
+    if (eligible && auto) {
+      if (auto.communityPlugins) {
+        watchSpecs.push({ dir: path.join(obsDir, "plugins"), nested: true });
+      }
+      if (auto.cssSnippets) {
+        watchSpecs.push({ dir: path.join(obsDir, "snippets"), nested: false });
+      }
+      if (auto.themes) {
+        watchSpecs.push({ dir: path.join(obsDir, "themes"), nested: true });
+      }
+    }
+
+    const signature = JSON.stringify({
+      eligible,
+      debounceMs: auto?.debounceMs || 0,
+      dirs: watchSpecs.map((s) => s.dir),
+    });
+    if (signature === this.autoSyncWatcherSignature) return;
+
+    this.stopAutoSyncWatchers();
+    this.autoSyncWatcherSignature = signature;
+
+    if (!eligible || watchSpecs.length === 0) return;
+
+    for (const spec of watchSpecs) {
+      this.attachAutoSyncWatcher(spec.dir, spec.nested, spec.nested);
+    }
+  }
+
+  private stopAutoSyncWatchers(): void {
+    if (this.autoSyncDebounceTimer !== null) {
+      window.clearTimeout(this.autoSyncDebounceTimer);
+      this.autoSyncDebounceTimer = null;
+    }
+    this.autoSyncBusyRetries = 0;
+    for (const watcher of this.autoSyncWatchers) {
+      try {
+        watcher.close();
+      } catch {
+        // Ignore close errors
+      }
+    }
+    this.autoSyncWatchers = [];
+    this.autoSyncWatchedPaths.clear();
+    this.autoSyncWatcherSignature = "";
+  }
+
+  private scheduleAutoSyncPass(overrideDelayMs?: number): void {
+    if (!this.fleetState.autoSync?.enabled) return;
+    if (this.autoSyncDebounceTimer !== null) {
+      window.clearTimeout(this.autoSyncDebounceTimer);
+    }
+    const delayMs = overrideDelayMs ?? this.fleetState.autoSync.debounceMs;
+    this.autoSyncDebounceTimer = window.setTimeout(() => {
+      this.autoSyncDebounceTimer = null;
+      void this.executeAutoSyncPass();
+    }, delayMs);
+  }
+
+  private async executeAutoSyncPass(): Promise<void> {
+    try {
+      const res = runAutoSyncPass({
+        registry: this.registry,
+        syncEngine: this.syncEngine,
+        triggerVaultPath: this.currentVaultPath,
+      });
+
+      if (res.skippedReason === "lock-busy") {
+        if (this.autoSyncBusyRetries < 2) {
+          this.autoSyncBusyRetries++;
+          this.scheduleAutoSyncPass(1500);
+        } else {
+          this.autoSyncBusyRetries = 0;
+        }
+        return;
+      }
+      this.autoSyncBusyRetries = 0;
+
+      if (!res.ran) return;
+
+      this.reloadStateFromDisk();
+      this.lastSharedStateSignature = this.readFileSignature(
+        this.registry.getSharedStatePath()
+      );
+      await this.saveData(this.fleetState);
+
+      if (this.fleetState.autoSync?.showToasts && res.executedCount > 0) {
+        new Notice(
+          `Live auto-sync: pushed ${res.items.join(", ")} to ${res.targetVaultNames.join(", ")} (${res.executedCount} write(s), rollback saved).`,
+          6000
+        );
+      }
+      if (res.failedCount > 0) {
+        new Notice(
+          `Live auto-sync: ${res.failedCount} action(s) failed and were skipped.`,
+          7000
+        );
+      }
+
+      this.updateStatusBar();
+      this.refreshOpenViews();
+    } catch {
+      // Ignore transient filesystem races during plugin extraction
     }
   }
 
@@ -663,6 +1032,29 @@ export default class VaultFleetSyncPlugin extends Plugin {
   private updateStatusBar(): void {
     if (!this.statusBarEl) return;
     try {
+      if (this.fleetState.autoSync?.enabled) {
+        const eligible = this.getAutoSyncEligibleVaultCount();
+        this.statusBarEl.empty();
+        this.statusBarEl.removeClass("is-drift");
+        this.statusBarEl.addClass("vfs-status-autosync-armed");
+        this.statusBarEl.createSpan({ cls: "vfs-status-led" });
+        this.statusBarEl.createSpan({
+          cls: "vfs-status-autosync-label",
+          text: "Fleet auto-sync on",
+        });
+        this.statusBarEl.setAttribute(
+          "aria-label",
+          `Live auto-sync is armed across ${eligible} vault(s) — click to inspect or disarm`
+        );
+        this.statusBarEl.setAttribute("data-tooltip-position", "top");
+        return;
+      }
+
+      this.statusBarEl.removeClass("vfs-status-autosync-armed");
+      this.statusBarEl.empty();
+      this.statusBarEl.removeAttribute("aria-label");
+      this.statusBarEl.removeAttribute("data-tooltip-position");
+
       const snap = this.syncEngine.buildFleetSnapshot(this.fleetState);
       const driftCount =
         snap.plugins.filter((p) => p.hasDrift).length +

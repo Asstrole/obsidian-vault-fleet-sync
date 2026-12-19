@@ -17,6 +17,7 @@ import {
   appendSafeSvg,
   FLEET_TAB_BANNERS,
   FleetTabId,
+  renderAutoSyncBeaconSVG,
   renderFleetLogoBentoSVG,
   renderFleetTabBentoSVG,
 } from "./bentoBanners";
@@ -92,6 +93,7 @@ export class FleetMatrixView extends ItemView {
   private pendingScrollReset = false;
   private lastSnapshot: FleetSnapshot | null = null;
   private searchDebounceTimer: number | null = null;
+  private showAutoSyncLog = false;
 
   constructor(leaf: WorkspaceLeaf, plugin: VaultFleetSyncPlugin) {
     super(leaf);
@@ -250,6 +252,32 @@ export class FleetMatrixView extends ItemView {
       this.render();
     });
 
+    const autoArmed = Boolean(state.autoSync?.enabled);
+    const autoPill = headerActions.createEl("button", {
+      cls: autoArmed
+        ? "vfs-autosync-pill is-armed"
+        : "vfs-autosync-pill is-off",
+    });
+    const autoPillIcon = autoPill.createSpan({ cls: "vfs-autosync-pill-icon" });
+    appendSafeSvg(
+      autoPillIcon,
+      renderAutoSyncBeaconSVG(autoArmed, uiTheme, "sm")
+    );
+    autoPill.createSpan({
+      cls: autoArmed ? "vfs-autosync-pill-label" : "vfs-autosync-pill-text",
+      text: autoArmed ? "Auto-sync armed" : "Live auto-sync: off",
+    });
+    setTip(
+      autoPill,
+      autoArmed
+        ? "Live fleet auto-sync is armed. Click to configure or disarm."
+        : "Open the confirmation dialog to configure and arm opt-in live fleet auto-sync.",
+      "bottom"
+    );
+    autoPill.addEventListener("click", () => {
+      this.plugin.openAutoSyncArmModal(() => this.render());
+    });
+
     const rescanBtn = headerActions.createEl("button", {
       cls: "vfs-btn",
       text: "Rescan vaults",
@@ -345,6 +373,10 @@ export class FleetMatrixView extends ItemView {
 
     this.renderPageBanner(contentEl, this.activeTab);
 
+    if (state.autoSync?.enabled) {
+      this.renderAutoSyncBanner(contentEl, snapshot, uiTheme);
+    }
+
     if (this.activeTab !== "vaults" && this.activeTab !== "secrets") {
       this.renderFilterToolbar(contentEl);
     }
@@ -381,6 +413,131 @@ export class FleetMatrixView extends ItemView {
           el.scrollLeft = saved.left;
         }
       });
+    }
+  }
+
+  private createTableWrap(container: HTMLElement, extraCls = ""): HTMLDivElement {
+    const classes = ["vfs-table-wrap"];
+    if (extraCls) classes.push(extraCls);
+    if (this.plugin.isAutoSyncArmed()) {
+      classes.push("is-autosync-armed");
+    }
+    return container.createDiv({ cls: classes.join(" ") });
+  }
+
+  private renderAutoSyncBanner(
+    container: HTMLElement,
+    snapshot: FleetSnapshot,
+    uiTheme: "dark" | "light"
+  ): void {
+    const state = this.plugin.getFleetState();
+    const auto = state.autoSync;
+    const eligibleVaults = snapshot.vaults.filter(
+      (v) => v.config.enabledInFleet && !v.config.excludeFromAutoSync
+    );
+    const recentLog = Array.isArray(auto.recentLog) ? auto.recentLog : [];
+    const latest = recentLog[0];
+
+    const banner = container.createDiv({ cls: "vfs-autosync-banner" });
+    const row = banner.createDiv({ cls: "vfs-autosync-banner-row" });
+
+    const beaconHost = row.createDiv({ cls: "vfs-autosync-banner-beacon" });
+    appendSafeSvg(beaconHost, renderAutoSyncBeaconSVG(true, uiTheme, "md"));
+
+    const copy = row.createDiv({ cls: "vfs-autosync-banner-copy" });
+    const headline = copy.createDiv({ cls: "vfs-autosync-banner-head" });
+    headline.createSpan({
+      cls: "vfs-autosync-banner-badge",
+      text: "Live fleet auto-sync active",
+    });
+    headline.createSpan({
+      cls: "vfs-autosync-banner-text",
+      text: `Installing or updating a plugin in any enabled vault automatically pushes to ${eligibleVaults.length} fleet vault(s) (additive and newer-only, rollback snapshots enabled).`,
+    });
+
+    const metaLine = copy.createDiv({ cls: "vfs-autosync-banner-meta" });
+    if (latest) {
+      const stamp = new Date(latest.timestamp).toLocaleString();
+      const itemSummary =
+        latest.items.length > 0 ? latest.items.slice(0, 3).join(", ") : `${latest.actionsCount} item(s)`;
+      metaLine.setText(
+        `Last auto-sync: ${stamp} — ${itemSummary} from ${latest.sourceVaultName} → ${latest.targetVaultNames.join(", ")}`
+      );
+    } else {
+      metaLine.setText(
+        "No automatic sync writes recorded yet. Waiting for new or newer items."
+      );
+    }
+
+    const actions = row.createDiv({ cls: "vfs-btn-row" });
+    const logBtn = actions.createEl("button", {
+      cls: "vfs-mini-btn",
+      text: this.showAutoSyncLog
+        ? `Hide log (${recentLog.length})`
+        : `Activity log (${recentLog.length})`,
+    });
+    logBtn.addEventListener("click", () => {
+      this.showAutoSyncLog = !this.showAutoSyncLog;
+      this.render();
+    });
+
+    const configBtn = actions.createEl("button", {
+      cls: "vfs-mini-btn",
+      text: "Configure",
+    });
+    configBtn.addEventListener("click", () => {
+      this.plugin.openAutoSyncArmModal(() => this.render());
+    });
+
+    const disarmBtn = actions.createEl("button", {
+      cls: "vfs-mini-btn vfs-btn-disarm",
+      text: "⏹ Disarm auto-sync",
+    });
+    setTip(
+      disarmBtn,
+      "Immediately disarm live fleet auto-sync across all open windows",
+      "bottom"
+    );
+    disarmBtn.addEventListener("click", () => {
+      void this.plugin.disarmAutoSync(false);
+    });
+
+    if (this.showAutoSyncLog) {
+      const drawer = banner.createDiv({ cls: "vfs-autosync-log-drawer" });
+      const drawerHead = drawer.createDiv({ cls: "vfs-autosync-log-head" });
+      drawerHead.createSpan({
+        cls: "vfs-muted",
+        text: "Recent automatic sync activity (up to 20 entries)",
+      });
+      if (recentLog.length > 0) {
+        const clearBtn = drawerHead.createEl("button", {
+          cls: "vfs-mini-btn",
+          text: "Clear log",
+        });
+        clearBtn.addEventListener("click", () => {
+          void this.plugin.clearAutoSyncLog();
+        });
+      }
+
+      if (recentLog.length === 0) {
+        drawer.createDiv({
+          cls: "vfs-muted",
+          text: "No automatic sync events have fired yet.",
+        });
+      } else {
+        const list = drawer.createDiv({ cls: "vfs-autosync-log-list" });
+        for (const entry of recentLog) {
+          const item = list.createDiv({ cls: "vfs-autosync-log-item" });
+          item.createSpan({
+            cls: "vfs-autosync-log-time",
+            text: new Date(entry.timestamp).toLocaleString(),
+          });
+          item.createSpan({
+            cls: "vfs-autosync-log-desc",
+            text: `${entry.sourceVaultName} → ${entry.targetVaultNames.join(", ")}: ${entry.items.join(", ")} (${entry.actionsCount})`,
+          });
+        }
+      }
     }
   }
 
@@ -515,7 +672,7 @@ export class FleetMatrixView extends ItemView {
       return;
     }
 
-    const tableWrap = container.createDiv({ cls: "vfs-table-wrap" });
+    const tableWrap = this.createTableWrap(container);
     const table = tableWrap.createEl("table", { cls: "vfs-table" });
     const thead = table.createEl("thead");
     const hr = thead.createEl("tr");
@@ -783,7 +940,7 @@ export class FleetMatrixView extends ItemView {
     if (snippetRows.length === 0) {
       container.createDiv({ cls: "vfs-empty", text: "No CSS snippets match filter." });
     } else {
-      const wrap = container.createDiv({ cls: "vfs-table-wrap" });
+      const wrap = this.createTableWrap(container);
       const table = wrap.createEl("table", { cls: "vfs-table" });
       const hr = table.createEl("thead").createEl("tr");
       hr.createEl("th", { text: "Snippet (.css)" });
@@ -970,7 +1127,7 @@ export class FleetMatrixView extends ItemView {
         text: "Using built-in Obsidian default theme across all vaults (no custom themes installed).",
       });
     } else {
-      const wrap = container.createDiv({ cls: "vfs-table-wrap" });
+      const wrap = this.createTableWrap(container);
       const table = wrap.createEl("table", { cls: "vfs-table" });
       const hr = table.createEl("thead").createEl("tr");
       hr.createEl("th", { text: "Theme" });
@@ -1252,7 +1409,7 @@ export class FleetMatrixView extends ItemView {
       return;
     }
 
-    const wrap = container.createDiv({ cls: "vfs-table-wrap" });
+    const wrap = this.createTableWrap(container);
     const table = wrap.createEl("table", { cls: "vfs-table" });
     const hr = table.createEl("thead").createEl("tr");
     hr.createEl("th", { text: "Core plugin" });
@@ -1502,7 +1659,7 @@ export class FleetMatrixView extends ItemView {
       return;
     }
 
-    const tableWrap = container.createDiv({ cls: "vfs-table-wrap" });
+    const tableWrap = this.createTableWrap(container);
     const table = tableWrap.createEl("table", { cls: "vfs-table vfs-hotkey-table" });
     const hr = table.createEl("thead").createEl("tr");
     hr.createEl("th", { text: "Command" });
@@ -2108,6 +2265,15 @@ export class FleetMatrixView extends ItemView {
       } else if (v.isOpenInObsidian) {
         badges.createSpan({ cls: "vfs-badge vfs-badge-warn", text: "Open window" });
       }
+      if (state.autoSync?.enabled) {
+        const autoIncluded = v.config.enabledInFleet && !v.config.excludeFromAutoSync;
+        badges.createSpan({
+          cls: autoIncluded
+            ? "vfs-badge vfs-badge-autosync"
+            : "vfs-badge vfs-badge-muted",
+          text: autoIncluded ? "Auto-sync" : "No auto-sync",
+        });
+      }
 
       card.createDiv({ cls: "vfs-vault-path", text: v.config.path });
       card.createDiv({
@@ -2427,7 +2593,7 @@ export class FleetMatrixView extends ItemView {
         text: `No Obsidian SecretStorage keys found in ${currentVaultName} or the local relay yet. Open the vault where your API keys are saved, enable the relay, and click Push all → Relay.`,
       });
     } else {
-      const tableWrap = container.createDiv({ cls: "vfs-table-wrap vfs-secrets-table-wrap" });
+      const tableWrap = this.createTableWrap(container, "vfs-secrets-table-wrap");
       const table = tableWrap.createEl("table", { cls: "vfs-table vfs-secrets-table" });
       const thead = table.createEl("thead");
       const headRow = thead.createEl("tr");

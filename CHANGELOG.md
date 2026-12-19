@@ -2,6 +2,23 @@
 
 All notable changes to Vault Fleet Sync are documented here.
 
+## 1.5.0 — 2026-12-19
+
+### Added
+- **Opt-in Live Fleet Auto-Sync ("Autopilot") mode** (disabled by default):
+  - **High-friction arm confirmation modal** (`AutoSyncArmModal`) explaining scope, debounce delay, rollback snapshots, and safety invariants, with per-category toggles (`Community plugins`, optional `Enable newly pushed plugins`, `CSS snippets`, `Themes`, `Show sync notifications`), debounce selector (`1.5s–10.0s`), and per-vault inclusion checkboxes (`excludeFromAutoSync`).
+  - **Loop-proof, corruption-proof engine** (`src/autoSyncEngine.ts`):
+    - Device-local coordination files stored outside all vault folders (mode `0600` on POSIX): `vault-fleet-autosync.lock.json` (atomic `wx` lock with `20s` stale-lock takeover) and `vault-fleet-autosync-watermarks.json` (hash watermarks preventing cross-window echo loops, pruned after 24h).
+    - Strict additive and newer-version-only planner (`planAutoSyncActions`): never auto-deletes, never downgrades, never touches `data.json` or secrets, verifies `manifest.json` and non-empty `main.js` before syncing (rejecting half-extracted plugins and staging files), and routes every write through `SyncEngine.executeActions` so rollback snapshots are always created.
+  - **Debounced multi-directory & shared-state watchers** (`window.setTimeout` / `window.clearTimeout`), with automatic non-recursive + subdirectory fallback when OS recursive watch is unavailable, keeping arm/disarm state synchronized live across all open Obsidian windows.
+  - **Unmistakable live warning signals**:
+    - Pulsing pure-vector SVG radar beacon (`renderAutoSyncBeaconSVG`, respects `prefers-reduced-motion`).
+    - Header beacon pill (`AUTO-SYNC ARMED`), glowing crimson status bar indicator (`Fleet auto-sync on`), sticky crimson warning banner above the matrix with expandable 20-entry activity log, **Configure**, and **⏹ Disarm auto-sync** kill switch, and a bold crimson outline around every fleet matrix table (`.vfs-table-wrap.is-autosync-armed`).
+  - **Command Palette commands**: **Toggle live fleet auto-sync** and **Disarm live fleet auto-sync (kill switch)**.
+  - **Settings section** (**Live fleet auto-sync (autopilot)**) that opens the confirmation dialog instead of silently arming, with debounce slider and per-vault opt-out toggles.
+- Backwards-compatible `SharedFleetState.autoSync` migration defaulting `enabled: false`, `debounceMs` clamped to `[1500, 15000]`, and `recentLog` capped at 20 entries.
+- Unit tests in `test/autoSyncEngine.test.mjs` covering state migration, planner invariants, integrity checks, watermark echo-loop prevention, atomic lock & stale takeover, and beacon SVG rendering.
+
 ## 1.4.0 — 2026-12-19
 
 ### Added
