@@ -196,6 +196,31 @@ export type SyncOperationType =
   | "merge"
   | "remove";
 
+/** How a bulk sync treats differences between the source vault and each target. */
+export type BulkSyncMode = "update" | "mirror";
+
+export interface BulkSyncOptions {
+  /** `update` (default): add missing items and upgrades only. `mirror`: make targets match the source. */
+  mode?: BulkSyncMode;
+  /** Mirror only: uninstall plugins/snippets/themes the source does not have (default: just turn them off). */
+  uninstallExtras?: boolean;
+  /** Plugin IDs that are never disabled or removed by mirror mode (defaults to this plugin). */
+  protectedPluginIds?: string[];
+}
+
+/** Human-facing classification of a planned change (drives preview tags and notes). */
+export type SyncChangeKind =
+  | "install"
+  | "upgrade"
+  | "downgrade"
+  | "replace"
+  | "enable"
+  | "disable"
+  | "remove"
+  | "merge"
+  | "set"
+  | "unset";
+
 export interface SyncAction {
   id: string;
   category: SyncActionCategory;
@@ -211,6 +236,11 @@ export interface SyncAction {
   hotkeyCommandId?: string;
   /** Hotkeys only: defaults to `merge-all` (additive merge of missing commands). */
   hotkeyMode?: HotkeyActionMode;
+  /** Plugins/snippets: set enabled state to exactly `enableInTarget` (mirror mode). */
+  exactEnableState?: boolean;
+  changeKind?: SyncChangeKind;
+  /** One-line explanation shown under the action in the preview. */
+  note?: string;
   fromDetail: string;
   toDetail: string;
   targetIsOpenWarning: boolean;
@@ -222,6 +252,10 @@ export interface SyncPlan {
   sourceVaultName: string;
   actions: SyncAction[];
   skippedExcludedCount: number;
+  mode?: BulkSyncMode;
+  uninstallExtras?: boolean;
+  /** Changes left unchecked because the target already has a newer copy. */
+  uncheckedOlderCount?: number;
 }
 
 export interface BackupEntryRecord {

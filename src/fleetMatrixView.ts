@@ -1,4 +1,11 @@
-import { ItemView, Menu, Notice, Platform, WorkspaceLeaf } from "obsidian";
+import {
+  ItemView,
+  Menu,
+  Notice,
+  Platform,
+  ViewStateResult,
+  WorkspaceLeaf,
+} from "obsidian";
 import type VaultFleetSyncPlugin from "./main";
 import {
   AddVaultModal,
@@ -10,6 +17,7 @@ import {
   appendSafeSvg,
   FLEET_TAB_BANNERS,
   FleetTabId,
+  renderFleetLogoBentoSVG,
   renderFleetTabBentoSVG,
 } from "./bentoBanners";
 import {
@@ -126,9 +134,40 @@ export class FleetMatrixView extends ItemView {
     this.render();
   }
 
+  public getState(): Record<string, unknown> {
+    return {
+      ...super.getState(),
+      sourceVaultPath: this.selectedSourceVaultPath,
+      activeTab: this.activeTab,
+      coreSubTab: this.coreSubTab,
+    };
+  }
+
+  public async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    if (state && typeof state === "object") {
+      const st = state as {
+        sourceVaultPath?: unknown;
+        activeTab?: unknown;
+        coreSubTab?: unknown;
+      };
+      if (typeof st.sourceVaultPath === "string" && st.sourceVaultPath) {
+        this.selectedSourceVaultPath = st.sourceVaultPath;
+      }
+      if (typeof st.activeTab === "string" && st.activeTab in FLEET_TAB_BANNERS) {
+        this.activeTab = st.activeTab as MatrixTab;
+      }
+      if (st.coreSubTab === "hotkeys" || st.coreSubTab === "core") {
+        this.coreSubTab = st.coreSubTab;
+      }
+    }
+    await super.setState(state, result);
+    if (this.contentEl.isConnected) this.render();
+  }
+
   public setActiveTab(tab: MatrixTab): void {
     this.activeTab = tab;
     this.pendingScrollReset = true;
+    this.app.workspace.requestSaveLayout();
     this.render();
   }
 
@@ -160,27 +199,46 @@ export class FleetMatrixView extends ItemView {
     const activeVaults = snapshot.vaults.filter((v) => v.config.enabledInFleet);
     const driftedPlugins = snapshot.plugins.filter((p) => p.hasDrift).length;
     const driftedSnippets = snapshot.snippets.filter((s) => s.hasDrift).length;
+    const sourceVault = snapshot.vaults.find(
+      (v) => v.config.path === this.selectedSourceVaultPath
+    );
+    const sourceName = sourceVault?.config.name || "source";
+    const uiTheme = contentEl.ownerDocument.body.classList.contains("theme-light")
+      ? "light"
+      : "dark";
 
     const header = contentEl.createDiv({ cls: "vfs-header" });
     const titleBlock = header.createDiv({ cls: "vfs-title-block" });
+    const logoHost = titleBlock.createDiv({ cls: "vfs-logo-graphic" });
+    appendSafeSvg(logoHost, renderFleetLogoBentoSVG(uiTheme));
     titleBlock.createEl("h2", { text: "Vault Fleet Sync" });
-    titleBlock.createSpan({
+    const statusBadge = titleBlock.createSpan({
       cls:
         driftedPlugins + driftedSnippets > 0
           ? "vfs-badge vfs-badge-warn"
           : "vfs-badge vfs-badge-ok",
       text: `${activeVaults.length} active vaults · ${snapshot.plugins.length} plugins · ${driftedPlugins} plugin drift · ${driftedSnippets} snippet drift`,
     });
+    setTip(
+      statusBadge,
+      "Drift means an item is missing from, or different in, at least one active vault.",
+      "bottom"
+    );
 
     const headerActions = header.createDiv({ cls: "vfs-btn-row" });
 
     const srcWrap = headerActions.createDiv({ cls: "vfs-source-picker" });
-    srcWrap.createSpan({ cls: "vfs-muted", text: "Source:" });
+    srcWrap.createSpan({ cls: "vfs-muted", text: "Source vault:" });
     const srcSelect = srcWrap.createEl("select", { cls: "dropdown" });
+    setTip(
+      srcSelect,
+      "The reference vault. Sync copies from it into the other active vaults, Match source and the hotkeys matrix compare against it, and its column is outlined in every table. Changing it only changes the view. Nothing is written until you sync.",
+      "bottom"
+    );
     for (const v of snapshot.vaults) {
       const opt = srcSelect.createEl("option", {
         value: v.config.path,
-        text: v.isCurrentVault ? `${v.config.name} (Current)` : v.config.name,
+        text: v.isCurrentVault ? `${v.config.name} (this vault)` : v.config.name,
       });
       if (v.config.path === this.selectedSourceVaultPath) {
         opt.selected = true;
@@ -188,25 +246,31 @@ export class FleetMatrixView extends ItemView {
     }
     srcSelect.addEventListener("change", () => {
       this.selectedSourceVaultPath = srcSelect.value;
+      this.app.workspace.requestSaveLayout();
       this.render();
     });
 
-    const refreshBtn = headerActions.createEl("button", {
+    const rescanBtn = headerActions.createEl("button", {
       cls: "vfs-btn",
-      text: "Refresh",
-    });
-    refreshBtn.addEventListener("click", () => this.render());
-
-    const bootstrapBtn = headerActions.createEl("button", {
-      cls: "vfs-btn",
-      text: "Bootstrap sync plugin",
+      text: "Rescan vaults",
     });
     setTip(
-      bootstrapBtn,
-      "Install or update this extension across all active fleet vaults",
+      rescanBtn,
+      "Re-read every fleet vault from disk (plugins, snippets, themes, core plugins, hotkeys) and redraw the tables. Use it after changing something in another Obsidian window or outside Obsidian. Nothing is written.",
       "bottom"
     );
-    bootstrapBtn.addEventListener("click", () => {
+    rescanBtn.addEventListener("click", () => this.render());
+
+    const installSelfBtn = headerActions.createEl("button", {
+      cls: "vfs-btn",
+      text: "Install in all vaults",
+    });
+    setTip(
+      installSelfBtn,
+      `Installs or updates Vault Fleet Sync itself (v${this.plugin.manifest.version}) in every active vault and turns it on there, so this matrix opens from any vault. Your other plugins, settings, and notes are not touched.`,
+      "bottom"
+    );
+    installSelfBtn.addEventListener("click", () => {
       void (async () => {
         await this.plugin.bootstrapSelfAcrossFleet();
         this.render();
@@ -215,18 +279,24 @@ export class FleetMatrixView extends ItemView {
 
     const syncAllBtn = headerActions.createEl("button", {
       cls: "mod-cta",
-      text: "Preview & sync fleet...",
+      text: `Sync from ${sourceName}…`,
     });
+    setTip(
+      syncAllBtn,
+      `Preview what ${sourceName} would copy into the other active vaults. Choose "Add & update" (safe: never removes or downgrades) or "Mirror exactly" (make vaults match ${sourceName}). Nothing is written until you confirm.`,
+      "bottom"
+    );
     syncAllBtn.addEventListener("click", () => {
-      const plan = this.plugin
-        .getSyncEngine()
-        .buildBulkSyncPlan(state, this.selectedSourceVaultPath);
-      new SyncPreviewModal(
-        this.app,
-        plan,
-        async (actions) => this.plugin.executeSyncActions(actions),
-        () => this.render()
-      ).open();
+      this.plugin.openSyncPreview(this.selectedSourceVaultPath, {
+        onAfterSync: () => this.render(),
+      });
+    });
+
+    const strip = contentEl.createDiv({ cls: "vfs-source-strip" });
+    strip.createSpan({ cls: "vfs-source-chip", text: `◆ Source: ${sourceName}` });
+    strip.createSpan({
+      cls: "vfs-source-strip-text",
+      text: `Reference for "Sync from ${sourceName}…", "Match source", and the hotkeys matrix. Its column is outlined below. Row "Push newest →" buttons always copy the newest version in the fleet, whichever vault has it.`,
     });
 
     const secretRows = hasSecretStorage(this.app)
@@ -268,6 +338,7 @@ export class FleetMatrixView extends ItemView {
       btn.addEventListener("click", () => {
         this.activeTab = tab.id;
         this.pendingScrollReset = true;
+        this.app.workspace.requestSaveLayout();
         this.render();
       });
     }
@@ -467,6 +538,7 @@ export class FleetMatrixView extends ItemView {
     for (const row of rows) {
       this.renderPluginRow(tbody, row, snapshot, vaultColumns);
     }
+    this.markSourceColumn(table, vaultColumns);
   }
 
   private renderPluginRow(
@@ -497,13 +569,25 @@ export class FleetMatrixView extends ItemView {
         ? this.selectedSourceVaultPath
         : row.bestVaultPath;
 
+    const fromName = this.vaultLabel(snapshot, preferredSrc);
+    const needing = vaultColumns.filter((v) => {
+      if (v.config.path === preferredSrc) return false;
+      if (v.config.excludedPlugins.includes(row.id)) return false;
+      const inst = row.byVault[v.config.path];
+      return !inst || inst.codeHash !== row.bestCodeHash;
+    });
     const broadcastBtn = actWrap.createEl("button", {
       cls: "vfs-mini-btn",
-      text: "Broadcast →",
+      text: "Push newest →",
     });
+    broadcastBtn.disabled = needing.length === 0;
     setTip(
       broadcastBtn,
-      `Push ${row.name} (v${row.bestVersion}) to all active non-excluded vaults`
+      needing.length === 0
+        ? `Every active vault already has the newest copy (v${row.bestVersion}).`
+        : `Copy v${row.bestVersion} from ${fromName} (newest in the fleet) to ${needing
+            .map((v) => v.config.name)
+            .join(", ")}. Vaults that already match, and excluded vaults, are skipped.`
     );
     broadcastBtn.addEventListener("click", () => {
       void (async () => {
@@ -525,7 +609,7 @@ export class FleetMatrixView extends ItemView {
           return;
         }
         const res = await this.plugin.executeSyncActions(actions);
-        new Notice(`Broadcast ${row.name} to ${res.executedCount} vault(s).`);
+        new Notice(`Pushed ${row.name} v${row.bestVersion} from ${fromName} to ${res.executedCount} vault(s).`);
         this.render();
       })();
     });
@@ -600,7 +684,10 @@ export class FleetMatrixView extends ItemView {
           cls: "vfs-cell-pill is-missing",
           text: "+ Install",
         });
-        setTip(btn, `Install ${row.name} v${row.bestVersion} into ${v.config.name}`);
+        setTip(
+          btn,
+          `Install ${row.name} v${row.bestVersion} into ${v.config.name} (copied from ${fromName})`
+        );
         btn.addEventListener("click", () => {
           void (async () => {
             const actions = this.plugin
@@ -629,7 +716,7 @@ export class FleetMatrixView extends ItemView {
         });
         setTip(
           btn,
-          `Update ${row.name} in ${v.config.name} to the latest fleet copy (v${row.bestVersion})`
+          `${v.config.name} has v${inst.version}. Click to replace it with the newest copy, v${row.bestVersion} from ${this.vaultLabel(snapshot, row.bestVaultPath)}.`
         );
         btn.addEventListener("click", () => {
           void (async () => {
@@ -702,7 +789,9 @@ export class FleetMatrixView extends ItemView {
       hr.createEl("th", { text: "Snippet (.css)" });
       hr.createEl("th", { text: "Row actions" });
       for (const v of vaultColumns) {
-        hr.createEl("th", {
+        const th = hr.createEl("th");
+        th.createDiv({
+          cls: "vfs-col-vault-name",
           text: v.isCurrentVault ? `${v.config.name} ★` : v.config.name,
         });
       }
@@ -713,19 +802,36 @@ export class FleetMatrixView extends ItemView {
         const meta = tr.createEl("td", { cls: "vfs-meta-cell" });
         meta.createSpan({ cls: "vfs-plugin-name", text: `${s.name}.css` });
         if (s.hasDrift) {
-          meta.createSpan({ cls: "vfs-dot-drift" });
+          const dot = meta.createSpan({ cls: "vfs-dot-drift" });
+          setTip(dot, "Fleet drift detected");
         }
 
         const preferredSrc =
           s.byVault[this.selectedSourceVaultPath]?.hash === s.bestHash
             ? this.selectedSourceVaultPath
             : s.bestVaultPath;
+        const fromName = this.vaultLabel(snapshot, preferredSrc);
+        const needing = vaultColumns.filter((v) => {
+          if (v.config.path === preferredSrc) return false;
+          if (v.config.excludedSnippets.includes(s.name)) return false;
+          const inst = s.byVault[v.config.path];
+          return !inst || inst.hash !== s.bestHash;
+        });
 
         const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
         const bBtn = actTd.createEl("button", {
           cls: "vfs-mini-btn",
-          text: "Broadcast →",
+          text: "Push newest →",
         });
+        bBtn.disabled = needing.length === 0;
+        setTip(
+          bBtn,
+          needing.length === 0
+            ? `Every active vault already has the newest copy of ${s.name}.css.`
+            : `Copy ${s.name}.css from ${fromName} (newest in the fleet) to ${needing
+                .map((v) => v.config.name)
+                .join(", ")}. Vaults that already match, and excluded vaults, are skipped.`
+        );
         bBtn.addEventListener("click", () => {
           void (async () => {
             const targets = vaultColumns
@@ -741,8 +847,12 @@ export class FleetMatrixView extends ItemView {
                 targets,
                 true
               );
+            if (actions.length === 0) {
+              new Notice(`${s.name}.css is already synced across all active vaults.`);
+              return;
+            }
             const res = await this.plugin.executeSyncActions(actions);
-            new Notice(`Broadcast ${s.name}.css to ${res.executedCount} vault(s).`);
+            new Notice(`Pushed ${s.name}.css from ${fromName} to ${res.executedCount} vault(s).`);
             this.render();
           })();
         });
@@ -757,6 +867,7 @@ export class FleetMatrixView extends ItemView {
               cls: "vfs-cell-pill is-excluded",
               text: "⊘ Excluded",
             });
+            setTip(btn, `Excluded from ${v.config.name}. Click to remove the exclusion.`);
             btn.addEventListener("click", () => {
               void (async () => {
                 v.config.excludedSnippets = v.config.excludedSnippets.filter(
@@ -771,6 +882,10 @@ export class FleetMatrixView extends ItemView {
               cls: "vfs-cell-pill is-missing",
               text: "+ Install",
             });
+            setTip(
+              btn,
+              `Install ${s.name}.css into ${v.config.name} (copied from ${fromName})`
+            );
             btn.addEventListener("click", () => {
               void (async () => {
                 const actions = this.plugin
@@ -793,6 +908,10 @@ export class FleetMatrixView extends ItemView {
               cls: "vfs-cell-pill is-outdated",
               text: `↻ Drift (${inst.hash.slice(0, 6)})`,
             });
+            setTip(
+              btn,
+              `${v.config.name} has a different copy of ${s.name}.css. Click to replace it with the newest copy from ${this.vaultLabel(snapshot, s.bestVaultPath)}.`
+            );
             btn.addEventListener("click", () => {
               void (async () => {
                 const actions = this.plugin
@@ -838,6 +957,7 @@ export class FleetMatrixView extends ItemView {
           }
         }
       }
+      this.markSourceColumn(table, vaultColumns);
     }
 
     container.createEl("h3", {
@@ -856,7 +976,9 @@ export class FleetMatrixView extends ItemView {
       hr.createEl("th", { text: "Theme" });
       hr.createEl("th", { text: "Row actions" });
       for (const v of vaultColumns) {
-        hr.createEl("th", {
+        const th = hr.createEl("th");
+        th.createDiv({
+          cls: "vfs-col-vault-name",
           text: v.isCurrentVault ? `${v.config.name} ★` : v.config.name,
         });
       }
@@ -867,40 +989,116 @@ export class FleetMatrixView extends ItemView {
           cls: "vfs-meta-cell",
           text: `${t.name} (v${t.bestVersion})`,
         });
+
+        const preferredSrc =
+          t.byVault[this.selectedSourceVaultPath]?.hash === t.bestHash
+            ? this.selectedSourceVaultPath
+            : t.bestVaultPath;
+        const fromName = this.vaultLabel(snapshot, preferredSrc);
+        const needing = vaultColumns.filter((v) => {
+          if (v.config.path === preferredSrc) return false;
+          if (v.config.excludedThemes.includes(t.name)) return false;
+          const inst = t.byVault[v.config.path];
+          return !inst || inst.hash !== t.bestHash;
+        });
+
         const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
         const bBtn = actTd.createEl("button", {
           cls: "vfs-mini-btn",
-          text: "Broadcast →",
+          text: "Push newest →",
         });
+        bBtn.disabled = needing.length === 0;
+        setTip(
+          bBtn,
+          needing.length === 0
+            ? `Every active vault already has the newest copy (v${t.bestVersion}).`
+            : `Copy v${t.bestVersion} from ${fromName} (newest in the fleet) to ${needing
+                .map((v) => v.config.name)
+                .join(", ")}. Vaults that already match, and excluded vaults, are skipped.`
+        );
         bBtn.addEventListener("click", () => {
           void (async () => {
             const targets = vaultColumns
               .map((v) => v.config.path)
-              .filter((p) => p !== t.bestVaultPath);
+              .filter((p) => p !== preferredSrc);
             const actions = this.plugin
               .getSyncEngine()
               .buildSingleItemActions(
                 this.plugin.getFleetState(),
                 "theme",
                 t.name,
-                t.bestVaultPath,
+                preferredSrc,
                 targets,
                 true
               );
+            if (actions.length === 0) {
+              new Notice(`${t.name} is already synced across all active vaults.`);
+              return;
+            }
             const res = await this.plugin.executeSyncActions(actions);
-            new Notice(`Broadcast theme ${t.name} to ${res.executedCount} vault(s).`);
+            new Notice(`Pushed theme ${t.name} v${t.bestVersion} from ${fromName} to ${res.executedCount} vault(s).`);
             this.render();
           })();
         });
 
         for (const v of vaultColumns) {
           const td = tr.createEl("td", { cls: "vfs-status-cell" });
+          const excluded = v.config.excludedThemes.includes(t.name);
           const inst = t.byVault[v.config.path];
-          if (!inst) {
+          if (excluded) {
+            const btn = td.createEl("button", {
+              cls: "vfs-cell-pill is-excluded",
+              text: "⊘ Excluded",
+            });
+            setTip(btn, `Excluded from ${v.config.name}. Click to remove the exclusion.`);
+            btn.addEventListener("click", () => {
+              void (async () => {
+                v.config.excludedThemes = v.config.excludedThemes.filter(
+                  (x) => x !== t.name
+                );
+                await this.plugin.saveFleetState();
+                this.render();
+              })();
+            });
+          } else if (!inst) {
             const btn = td.createEl("button", {
               cls: "vfs-cell-pill is-missing",
               text: "+ Install",
             });
+            setTip(
+              btn,
+              `Install ${t.name} v${t.bestVersion} into ${v.config.name} (copied from ${fromName})`
+            );
+            btn.addEventListener("click", () => {
+              void (async () => {
+                const actions = this.plugin
+                  .getSyncEngine()
+                  .buildSingleItemActions(
+                    this.plugin.getFleetState(),
+                    "theme",
+                    t.name,
+                    preferredSrc,
+                    [v.config.path],
+                    false
+                  );
+                await this.plugin.executeSyncActions(actions);
+                new Notice(`Installed theme ${t.name} into ${v.config.name}.`);
+                this.render();
+              })();
+            });
+          } else if (inst.hash !== t.bestHash) {
+            const label =
+              inst.version !== t.bestVersion
+                ? `↻ v${inst.version} → v${t.bestVersion}`
+                : `↻ v${inst.version} (drift)`;
+            const btn = td.createEl("button", {
+              cls: "vfs-cell-pill is-outdated",
+              text: label,
+            });
+            setTip(
+              btn,
+              `${v.config.name} has v${inst.version}. Click to replace it with the newest copy, v${t.bestVersion} from ${this.vaultLabel(snapshot, t.bestVaultPath)}.`
+            );
             btn.addEventListener("click", () => {
               void (async () => {
                 const actions = this.plugin
@@ -914,6 +1112,7 @@ export class FleetMatrixView extends ItemView {
                     false
                   );
                 await this.plugin.executeSyncActions(actions);
+                new Notice(`Updated theme ${t.name} in ${v.config.name}.`);
                 this.render();
               })();
             });
@@ -926,6 +1125,31 @@ export class FleetMatrixView extends ItemView {
             });
           }
         }
+      }
+      this.markSourceColumn(table, vaultColumns);
+    }
+  }
+
+  private vaultLabel(snapshot: FleetSnapshot, vaultPath: string): string {
+    return snapshot.vaults.find((v) => v.config.path === vaultPath)?.config.name || "another vault";
+  }
+
+  /** Outlines the source vault's column (header + cells) and tags its header. */
+  private markSourceColumn(table: HTMLTableElement, vaultColumns: DiscoveredVaultStatus[]): void {
+    const idx = vaultColumns.findIndex((v) => v.config.path === this.selectedSourceVaultPath);
+    if (idx === -1) return;
+    const cellIndex = idx + 2;
+    const headRow = table.tHead?.rows[0];
+    const th = headRow?.cells[cellIndex];
+    if (th) {
+      th.addClass("is-source-col");
+      if (!th.querySelector(".vfs-col-source-tag")) {
+        th.createDiv({ cls: "vfs-col-source-tag", text: "◆ Source" });
+      }
+    }
+    for (const body of Array.from(table.tBodies)) {
+      for (const tr of Array.from(body.rows)) {
+        tr.cells[cellIndex]?.addClass("is-source-col");
       }
     }
   }
@@ -970,6 +1194,7 @@ export class FleetMatrixView extends ItemView {
         if (this.coreSubTab === id) return;
         this.coreSubTab = id;
         this.pendingScrollReset = true;
+        this.app.workspace.requestSaveLayout();
         this.render();
       });
     };
@@ -1033,7 +1258,9 @@ export class FleetMatrixView extends ItemView {
     hr.createEl("th", { text: "Core plugin" });
     hr.createEl("th", { text: "Broadcast source state" });
     for (const v of vaultColumns) {
-      hr.createEl("th", {
+      const th = hr.createEl("th");
+      th.createDiv({
+        cls: "vfs-col-vault-name",
         text: v.isCurrentVault ? `${v.config.name} ★` : v.config.name,
       });
     }
@@ -1098,6 +1325,7 @@ export class FleetMatrixView extends ItemView {
         });
       }
     }
+    this.markSourceColumn(table, vaultColumns);
   }
 
   private resolveCommandName(commandId: string): string {
@@ -1280,8 +1508,7 @@ export class FleetMatrixView extends ItemView {
     hr.createEl("th", { text: "Command" });
     hr.createEl("th", { text: "Row actions" });
     for (const v of vaultColumns) {
-      const isSource = v.config.path === sourcePath;
-      const th = hr.createEl("th", { cls: isSource ? "is-source-col" : "" });
+      const th = hr.createEl("th");
       th.createDiv({
         cls: "vfs-col-vault-name",
         text: v.isCurrentVault ? `${v.config.name} ★` : v.config.name,
@@ -1289,7 +1516,7 @@ export class FleetMatrixView extends ItemView {
       const count = snapshot.hotkeyCountsByVault[v.config.path] || 0;
       th.createDiv({
         cls: "vfs-col-vault-sub",
-        text: isSource ? `Source · ${count} custom` : `${count} custom`,
+        text: `${count} custom`,
       });
     }
 
@@ -1301,6 +1528,7 @@ export class FleetMatrixView extends ItemView {
         isMac,
       });
     }
+    this.markSourceColumn(table, vaultColumns);
   }
 
   private renderHotkeyRow(
@@ -1846,6 +2074,10 @@ export class FleetMatrixView extends ItemView {
       });
     }
 
+    const sourceName =
+      snapshot.vaults.find((v) => v.config.path === this.selectedSourceVaultPath)
+        ?.config.name || "source";
+
     const rosterGrid = container.createDiv({ cls: "vfs-vault-cards" });
     for (const v of snapshot.vaults) {
       const card = rosterGrid.createDiv({
@@ -1903,6 +2135,24 @@ export class FleetMatrixView extends ItemView {
       });
 
       const rightBtns = cardActions.createDiv({ cls: "vfs-btn-row" });
+      if (v.config.path !== this.selectedSourceVaultPath) {
+        const matchBtn = rightBtns.createEl("button", {
+          cls: "vfs-mini-btn",
+          text: `Match ${sourceName}…`,
+        });
+        setTip(
+          matchBtn,
+          `Preview making ${v.config.name} match ${sourceName} (same plugins, snippets, themes, core toggles, and hotkeys). You can switch to safe "Add & update" mode inside the preview. Nothing is written until you confirm.`
+        );
+        matchBtn.addEventListener("click", () => {
+          this.plugin.openSyncPreview(this.selectedSourceVaultPath, {
+            targets: [v.config.path],
+            mode: "mirror",
+            onAfterSync: () => this.render(),
+          });
+        });
+      }
+
       const exclCount =
         v.config.excludedPlugins.length +
         v.config.excludedSnippets.length +

@@ -2,6 +2,30 @@
 
 All notable changes to Vault Fleet Sync are documented here.
 
+## 1.4.0 — 2026-12-19
+
+### Added
+- **Safe vs. mirror bulk sync modes** in the sync preview modal (`Sync from <Source>…`):
+  - **Add & update (safe)** (default): installs missing items and upgrades older copies, never removes extras, and leaves downgrades or more recently modified target copies unchecked by default (with an `N unchecked: target is newer` badge and per-row explanatory notes).
+  - **Mirror `<Source>` exactly**: aligns each target vault with the source (exact versions, exact enabled/disabled states, active theme in `appearance.json`, core plugin toggles, and per-command hotkey set/reset). Extras are turned off by default, or uninstalled when **Also uninstall…** is checked (with full pre-sync rollback backup, including plugin folders/settings). Vault Fleet Sync itself is protected from being disabled or removed, and per-vault exclusions remain respected.
+- **Match `<Source>`…** button on non-source vault cards in **Vault names & backups** to preview mirroring the source into a single target vault (with the mode switch available inside the preview).
+- **Source vault clarity**:
+  - Compact source strip (`◆ Source: <Name>`) under the header explaining what the Source vault dropdown controls.
+  - Persistent outlined source column with a `◆ Source` header tag across the plugins, snippets, themes, core plugins, and hotkeys tables.
+  - Saved view state (`getState`/`setState`) preserving the selected source vault, active tab, and core sub-tab across layout saves.
+- **Logo bento graphic** (`renderFleetLogoBentoSVG`) placed beside the **Vault Fleet Sync** title, matching the per-tab vector bento banners in both dark and light themes.
+- Per-target select-all checkboxes (with indeterminate state) and color-coded change-kind badges (`install`, `upgrade`, `older`, `replace`, `turn on`, `turn off`, `uninstall`, `merge`, `set`, `reset`) in the preview modal.
+- Engine exports and methods: `SELF_PLUGIN_ID`, `classifyChange`, `BulkSyncMode`, `BulkSyncOptions`, `SyncChangeKind`, `readVaultActiveTheme`, and `setActiveThemeInVault`.
+
+### Changed
+- Renamed **Refresh** to **Rescan vaults**, **Bootstrap sync plugin** to **Install in all vaults** (and updated the settings section and command palette name), **Preview & sync fleet…** to **Sync from `<Source>`…**, and per-row **Broadcast →** buttons (plugins, snippets, themes) to **Push newest →**—all with descriptive tooltips naming the source and target vaults.
+- **Push newest →** disables automatically when every active vault already has the newest copy, and `buildSingleItemActions` skips targets whose files are already identical (emitting only an enable action when needed).
+- Hot-reloading the open vault now also disables plugins when they are turned off or removed by a sync.
+
+### Fixed
+- Theme matrix cells whose hash differs from the fleet's newest copy now render as clickable `↻ vX → vY` / `↻ vX (drift)` update buttons instead of showing a green `✓`.
+- Path-traversal guard (`assertSafeEntryName`) before plugin, snippet, or theme removal/copy operations.
+
 ## 1.3.0 — 2026-12-19
 
 ### Added

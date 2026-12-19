@@ -28,9 +28,11 @@ await esbuild.build({
 });
 
 const {
+  SELF_PLUGIN_ID,
   SyncEngine,
   bindingsEqual,
   buildHotkeyMatrix,
+  classifyChange,
   compareVersions,
   formatHotkeyChord,
   normalizeHotkeyBindings,
@@ -38,9 +40,11 @@ const {
   scrubSecretsFromJson,
 } = require(path.join(tmpBuildDir, "syncEngine.js"));
 const { VaultRegistry } = require(path.join(tmpBuildDir, "vaultRegistry.js"));
-const { FLEET_TAB_BANNERS, renderFleetTabBentoSVG } = require(
-  path.join(tmpBuildDir, "bentoBanners.js")
-);
+const {
+  FLEET_TAB_BANNERS,
+  renderFleetLogoBentoSVG,
+  renderFleetTabBentoSVG,
+} = require(path.join(tmpBuildDir, "bentoBanners.js"));
 const {
   buildSecretMatrixRows,
   computeVaultWatchDelayMs,
@@ -63,9 +67,13 @@ function createMockVault(rootDir, name, opts = {}) {
     path.join(obsDir, "community-plugins.json"),
     JSON.stringify(opts.enabledPlugins || [], null, 2)
   );
+  const appearance = { enabledCssSnippets: opts.enabledSnippets || [] };
+  if (opts.activeTheme !== undefined) {
+    appearance.cssTheme = opts.activeTheme;
+  }
   fs.writeFileSync(
     path.join(obsDir, "appearance.json"),
-    JSON.stringify({ enabledCssSnippets: opts.enabledSnippets || [] }, null, 2)
+    JSON.stringify(appearance, null, 2)
   );
   fs.writeFileSync(
     path.join(obsDir, "core-plugins.json"),
@@ -75,8 +83,10 @@ function createMockVault(rootDir, name, opts = {}) {
   for (const p of opts.plugins || []) {
     const pDir = path.join(obsDir, "plugins", p.id);
     fs.mkdirSync(pDir, { recursive: true });
+    const mfPath = path.join(pDir, "manifest.json");
+    const mainPath = path.join(pDir, "main.js");
     fs.writeFileSync(
-      path.join(pDir, "manifest.json"),
+      mfPath,
       JSON.stringify({
         id: p.id,
         name: p.name || p.id,
@@ -84,14 +94,45 @@ function createMockVault(rootDir, name, opts = {}) {
         author: "Tester",
       })
     );
-    fs.writeFileSync(path.join(pDir, "main.js"), p.code || "module.exports = {};");
+    fs.writeFileSync(mainPath, p.code || "module.exports = {};");
     if (p.data) {
       fs.writeFileSync(path.join(pDir, "data.json"), JSON.stringify(p.data, null, 2));
+    }
+    if (p.mtimeMs) {
+      const t = new Date(p.mtimeMs);
+      fs.utimesSync(mfPath, t, t);
+      fs.utimesSync(mainPath, t, t);
     }
   }
 
   for (const s of opts.snippets || []) {
-    fs.writeFileSync(path.join(obsDir, "snippets", `${s.name}.css`), s.css);
+    const sPath = path.join(obsDir, "snippets", `${s.name}.css`);
+    fs.writeFileSync(sPath, s.css);
+    if (s.mtimeMs) {
+      const t = new Date(s.mtimeMs);
+      fs.utimesSync(sPath, t, t);
+    }
+  }
+
+  for (const t of opts.themes || []) {
+    const tDir = path.join(obsDir, "themes", t.name);
+    fs.mkdirSync(tDir, { recursive: true });
+    const mfPath = path.join(tDir, "manifest.json");
+    const cssPath = path.join(tDir, "theme.css");
+    fs.writeFileSync(
+      mfPath,
+      JSON.stringify({
+        name: t.name,
+        version: t.version || "1.0.0",
+        author: t.author || "Tester",
+      })
+    );
+    fs.writeFileSync(cssPath, t.css || "body {}");
+    if (t.mtimeMs) {
+      const d = new Date(t.mtimeMs);
+      fs.utimesSync(mfPath, d, d);
+      fs.utimesSync(cssPath, d, d);
+    }
   }
 
   if (opts.hotkeys) {
@@ -708,5 +749,384 @@ test("renderFleetTabBentoSVG renders valid pure-vector dark and light SVGs for a
       assert.ok(svg.includes('viewBox="0 0 144 62"'), `${tabId}/${theme} has 144x62 viewBox`);
       assert.ok(!/NaN|undefined|\u{1F338}/u.test(svg), `${tabId}/${theme} contains no invalid tokens`);
     }
+  }
+});
+
+test("renderFleetLogoBentoSVG produces valid SVG for dark and light themes", () => {
+  const svgs = {};
+  for (const theme of ["dark", "light"]) {
+    const svg = renderFleetLogoBentoSVG(theme);
+    svgs[theme] = svg;
+    assert.ok(svg.startsWith("<svg "), `logo/${theme} starts with <svg`);
+    assert.ok(svg.endsWith("</svg>"), `logo/${theme} ends with </svg>`);
+    assert.ok(svg.includes('viewBox="0 0 76 46"'), `logo/${theme} has 76x46 viewBox`);
+    assert.ok(svg.includes(`vfs-logo-hub-${theme}`), `logo/${theme} has themed gradient id`);
+    assert.ok(!/NaN|undefined|\u{1F338}/u.test(svg), `logo/${theme} contains no invalid tokens`);
+  }
+  assert.notEqual(svgs.dark, svgs.light);
+});
+
+test("Update mode installs missing, upgrades older, leaves newer target unchecked, and keeps extras", () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-update-mode-"));
+  try {
+    const olderTs = 1700000000000;
+    const newerTs = 1700001000000;
+
+    const alpha = createMockVault(sandbox, "Alpha", {
+      enabledPlugins: ["missing-plug", "upgrade-plug", "downgrade-plug", "drift-plug"],
+      enabledSnippets: ["shared-style"],
+      plugins: [
+        { id: "missing-plug", name: "Missing Plug", version: "1.0.0", code: "// missing" },
+        { id: "upgrade-plug", name: "Upgrade Plug", version: "2.0.0", code: "// v2" },
+        { id: "downgrade-plug", name: "Downgrade Plug", version: "1.0.0", code: "// old v1" },
+        {
+          id: "drift-plug",
+          name: "Drift Plug",
+          version: "1.5.0",
+          code: "// alpha copy",
+          mtimeMs: olderTs,
+        },
+      ],
+      snippets: [
+        { name: "shared-style", css: ".a { color: red; }", mtimeMs: olderTs },
+      ],
+    });
+
+    const beta = createMockVault(sandbox, "Beta", {
+      enabledPlugins: ["upgrade-plug", "downgrade-plug", "drift-plug", "beta-only-plug"],
+      enabledSnippets: ["shared-style", "beta-only-snippet"],
+      plugins: [
+        { id: "upgrade-plug", name: "Upgrade Plug", version: "1.1.0", code: "// v1.1" },
+        { id: "downgrade-plug", name: "Downgrade Plug", version: "2.5.0", code: "// newer v2.5" },
+        {
+          id: "drift-plug",
+          name: "Drift Plug",
+          version: "1.5.0",
+          code: "// beta newer edit",
+          mtimeMs: newerTs,
+        },
+        { id: "beta-only-plug", name: "Beta Only", version: "1.0.0", code: "// extra" },
+      ],
+      snippets: [
+        { name: "shared-style", css: ".a { color: blue; }", mtimeMs: newerTs },
+        { name: "beta-only-snippet", css: ".b { color: green; }" },
+      ],
+    });
+
+    const obsJsonPath = path.join(sandbox, "obsidian.json");
+    fs.writeFileSync(
+      obsJsonPath,
+      JSON.stringify({ vaults: { v1: { path: alpha, open: true }, v2: { path: beta } } })
+    );
+    const registry = new VaultRegistry({
+      currentVaultPath: alpha,
+      customObsidianJsonPaths: [obsJsonPath],
+      customSharedStatePath: path.join(sandbox, "vault-fleet-sync.json"),
+    });
+    const engine = new SyncEngine(registry);
+    const state = registry.loadState();
+
+    // classifyChange unit check
+    assert.equal(classifyChange(1, olderTs, newerTs, false).kind, "upgrade");
+    assert.equal(classifyChange(-1, newerTs, olderTs, false).selected, false);
+    assert.equal(classifyChange(-1, newerTs, olderTs, true).selected, true);
+
+    const plan = engine.buildBulkSyncPlan(state, alpha, undefined, { mode: "update" });
+    assert.equal(plan.mode, "update");
+    assert.equal(plan.uncheckedOlderCount, 3, "downgrade-plug, drift-plug, and newer snippet are unchecked");
+
+    const byId = Object.fromEntries(plan.actions.map((a) => [`${a.category}:${a.itemId}`, a]));
+    assert.equal(byId["plugin:missing-plug"].changeKind, "install");
+    assert.equal(byId["plugin:missing-plug"].selected, true);
+
+    assert.equal(byId["plugin:upgrade-plug"].changeKind, "upgrade");
+    assert.equal(byId["plugin:upgrade-plug"].selected, true);
+
+    assert.equal(byId["plugin:downgrade-plug"].changeKind, "downgrade");
+    assert.equal(byId["plugin:downgrade-plug"].selected, false);
+
+    assert.equal(byId["plugin:drift-plug"].changeKind, "replace");
+    assert.equal(byId["plugin:drift-plug"].selected, false);
+
+    assert.equal(byId["snippet:shared-style"].changeKind, "replace");
+    assert.equal(byId["snippet:shared-style"].selected, false);
+
+    // Target-only extras are untouched
+    assert.equal(byId["plugin:beta-only-plug"], undefined);
+    assert.equal(byId["snippet:beta-only-snippet"], undefined);
+
+    // Executing the plan with default selection installs missing + upgrades older,
+    // without touching newer targets or target-only extras.
+    const res = engine.executeActions(state, plan.actions);
+    assert.equal(res.executedCount, 2);
+    assert.equal(
+      fs.existsSync(path.join(beta, ".obsidian", "plugins", "missing-plug", "main.js")),
+      true
+    );
+    assert.equal(
+      JSON.parse(
+        fs.readFileSync(path.join(beta, ".obsidian", "plugins", "upgrade-plug", "manifest.json"), "utf8")
+      ).version,
+      "2.0.0"
+    );
+    assert.equal(
+      JSON.parse(
+        fs.readFileSync(path.join(beta, ".obsidian", "plugins", "downgrade-plug", "manifest.json"), "utf8")
+      ).version,
+      "2.5.0"
+    );
+    assert.equal(
+      fs.readFileSync(path.join(beta, ".obsidian", "snippets", "shared-style.css"), "utf8"),
+      ".a { color: blue; }"
+    );
+    const commB = JSON.parse(
+      fs.readFileSync(path.join(beta, ".obsidian", "community-plugins.json"), "utf8")
+    );
+    assert.ok(commB.includes("beta-only-plug"));
+    assert.ok(commB.includes("missing-plug"));
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test("Mirror mode matches versions, exact enable states, active theme, core plugins, hotkeys, protects self, and backs up removals", () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-mirror-mode-"));
+  try {
+    const alpha = createMockVault(sandbox, "Alpha", {
+      enabledPlugins: ["shared-on"],
+      enabledSnippets: ["snip-on"],
+      activeTheme: "Nordic",
+      corePlugins: { bases: true, canvas: false },
+      plugins: [
+        { id: "shared-on", name: "Shared On", version: "1.0.0", code: "// v1" },
+        { id: "shared-off", name: "Shared Off", version: "1.0.0", code: "// off" },
+      ],
+      snippets: [
+        { name: "snip-on", css: ".on { display: block; }" },
+        { name: "snip-off", css: ".off { display: none; }" },
+      ],
+      themes: [{ name: "Nordic", version: "1.2.0", css: "body { color: #111; }" }],
+      hotkeys: {
+        "app:reload": [{ modifiers: ["Mod"], key: "R" }],
+        "editor:toggle-bold": [{ modifiers: ["Mod"], key: "B" }],
+      },
+    });
+
+    const beta = createMockVault(sandbox, "Beta", {
+      enabledPlugins: [SELF_PLUGIN_ID, "shared-on", "shared-off", "extra-plug"],
+      enabledSnippets: ["snip-off", "extra-snip"],
+      activeTheme: "OldTheme",
+      corePlugins: { bases: false, canvas: true },
+      plugins: [
+        { id: SELF_PLUGIN_ID, name: "Vault Fleet Sync", version: "1.4.0", code: "// self" },
+        { id: "shared-on", name: "Shared On", version: "2.0.0", code: "// newer v2" },
+        { id: "shared-off", name: "Shared Off", version: "1.0.0", code: "// off" },
+        {
+          id: "extra-plug",
+          name: "Extra Plug",
+          version: "1.0.0",
+          code: "// extra",
+          data: { setting: "keep-in-backup" },
+        },
+      ],
+      snippets: [
+        { name: "snip-on", css: ".on { display: block; }" },
+        { name: "snip-off", css: ".off { display: none; }" },
+        { name: "extra-snip", css: ".extra { color: pink; }" },
+      ],
+      themes: [{ name: "OldTheme", version: "1.0.0", css: "body { color: #999; }" }],
+      hotkeys: {
+        "app:reload": [{ modifiers: ["Alt"], key: "R" }],
+        "app:toggle-left-sidebar": [{ modifiers: ["Mod"], key: "L" }],
+      },
+    });
+
+    const obsJsonPath = path.join(sandbox, "obsidian.json");
+    fs.writeFileSync(
+      obsJsonPath,
+      JSON.stringify({ vaults: { v1: { path: alpha, open: true }, v2: { path: beta } } })
+    );
+    const registry = new VaultRegistry({
+      currentVaultPath: alpha,
+      customObsidianJsonPaths: [obsJsonPath],
+      customSharedStatePath: path.join(sandbox, "vault-fleet-sync.json"),
+    });
+    const engine = new SyncEngine(registry);
+    const state = registry.loadState();
+    // Turn off category toggles to verify mirror mode ignores them
+    state.syncCategories.corePlugins = false;
+    state.syncCategories.hotkeysAdditive = false;
+    state.syncCategories.themes = false;
+
+    const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(beta, ".obsidian", rel), "utf8"));
+
+    // 1. Default mirror (uninstallExtras: false) turns extras off without deleting files
+    const planSoft = engine.buildBulkSyncPlan(state, alpha, [beta], {
+      mode: "mirror",
+      uninstallExtras: false,
+    });
+    assert.equal(planSoft.mode, "mirror");
+    assert.equal(planSoft.uncheckedOlderCount, 0);
+    assert.ok(planSoft.actions.every((a) => a.selected), "all mirror actions start selected");
+
+    const softByKey = Object.fromEntries(planSoft.actions.map((a) => [a.id, a]));
+    const normB = fs.realpathSync(beta);
+    assert.equal(softByKey[`plugin:shared-on:${normB}`].changeKind, "downgrade");
+    assert.equal(softByKey[`plugin-enable:shared-off:${normB}`].changeKind, "disable");
+    assert.equal(softByKey[`plugin-enable:extra-plug:${normB}`].changeKind, "disable");
+    assert.equal(softByKey[`plugin-enable:${SELF_PLUGIN_ID}:${normB}`], undefined, "self plugin is protected");
+    assert.equal(softByKey[`plugin-remove:${SELF_PLUGIN_ID}:${normB}`], undefined);
+    assert.equal(softByKey[`snippet-enable:snip-on:${normB}`].changeKind, "enable");
+    assert.equal(softByKey[`snippet-enable:snip-off:${normB}`].changeKind, "disable");
+    assert.equal(softByKey[`snippet-enable:extra-snip:${normB}`].changeKind, "disable");
+    assert.equal(softByKey[`theme:Nordic:${normB}`].changeKind, "install");
+    assert.equal(softByKey[`theme-active:${normB}`].toDetail, "Nordic");
+    assert.equal(softByKey[`theme-remove:OldTheme:${normB}`], undefined);
+    assert.equal(softByKey[`core:bases:${normB}`].enableInTarget, true);
+    assert.equal(softByKey[`core:canvas:${normB}`].enableInTarget, false);
+    assert.equal(softByKey[`hotkey:set-command:app:reload:${normB}`].changeKind, "set");
+    assert.equal(softByKey[`hotkey:set-command:editor:toggle-bold:${normB}`].changeKind, "set");
+    assert.equal(softByKey[`hotkey:remove-command:app:toggle-left-sidebar:${normB}`].changeKind, "unset");
+
+    const softRes = engine.executeActions(state, planSoft.actions);
+    assert.equal(softRes.failedActions.length, 0);
+    assert.equal(
+      JSON.parse(fs.readFileSync(path.join(beta, ".obsidian", "plugins", "shared-on", "manifest.json"), "utf8")).version,
+      "1.0.0"
+    );
+    assert.deepEqual(readJson("community-plugins.json").sort(), ["shared-on", SELF_PLUGIN_ID].sort());
+    assert.equal(fs.existsSync(path.join(beta, ".obsidian", "plugins", "extra-plug")), true);
+    assert.deepEqual(readJson("appearance.json").enabledCssSnippets, ["snip-on"]);
+    assert.equal(readJson("appearance.json").cssTheme, "Nordic");
+    assert.equal(fs.existsSync(path.join(beta, ".obsidian", "snippets", "extra-snip.css")), true);
+    assert.deepEqual(readJson("core-plugins.json"), { bases: true, canvas: false });
+    assert.deepEqual(readJson("hotkeys.json"), {
+      "app:reload": [{ modifiers: ["Mod"], key: "R" }],
+      "editor:toggle-bold": [{ modifiers: ["Mod"], key: "B" }],
+    });
+
+    // 2. Mirror with uninstallExtras: true removes extra plugin, snippet, and theme, and backup restores them
+    const planHard = engine.buildBulkSyncPlan(state, alpha, [beta], {
+      mode: "mirror",
+      uninstallExtras: true,
+    });
+    const hardIds = planHard.actions.map((a) => `${a.category}:${a.operation}:${a.itemId}`);
+    assert.ok(hardIds.includes("plugin:remove:extra-plug"));
+    assert.ok(hardIds.includes("snippet:remove:extra-snip"));
+    assert.ok(hardIds.includes("theme:remove:OldTheme"));
+    assert.ok(!hardIds.some((id) => id.includes(SELF_PLUGIN_ID)), "self plugin never uninstalled");
+
+    const hardRes = engine.executeActions(state, planHard.actions);
+    assert.equal(hardRes.failedActions.length, 0);
+    assert.equal(fs.existsSync(path.join(beta, ".obsidian", "plugins", "extra-plug")), false);
+    assert.equal(fs.existsSync(path.join(beta, ".obsidian", "snippets", "extra-snip.css")), false);
+    assert.equal(fs.existsSync(path.join(beta, ".obsidian", "themes", "OldTheme")), false);
+
+    // Restoring the removal backup brings back extra-plug (with its data.json), extra-snip, and OldTheme
+    engine.restoreVaultBackup(beta, hardRes.createdBackups[0].backupId);
+    assert.equal(
+      JSON.parse(fs.readFileSync(path.join(beta, ".obsidian", "plugins", "extra-plug", "data.json"), "utf8")).setting,
+      "keep-in-backup"
+    );
+    assert.equal(
+      fs.readFileSync(path.join(beta, ".obsidian", "snippets", "extra-snip.css"), "utf8"),
+      ".extra { color: pink; }"
+    );
+    assert.equal(
+      fs.existsSync(path.join(beta, ".obsidian", "themes", "OldTheme", "theme.css")),
+      true
+    );
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test("buildSingleItemActions skips identical targets and emits only enable when needed", () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-single-item-"));
+  try {
+    const research = createMockVault(sandbox, "Research", {
+      enabledPlugins: ["tool-a"],
+      enabledSnippets: ["snip-a"],
+      plugins: [{ id: "tool-a", name: "Tool A", version: "1.2.0", code: "// same" }],
+      snippets: [{ name: "snip-a", css: ".x { color: red; }" }],
+      themes: [{ name: "Prism", version: "2.0.0", css: "body { margin: 0; }" }],
+    });
+    const archive = createMockVault(sandbox, "Archive", {
+      enabledPlugins: ["tool-a"],
+      enabledSnippets: ["snip-a"],
+      plugins: [{ id: "tool-a", name: "Tool A", version: "1.2.0", code: "// same" }],
+      snippets: [{ name: "snip-a", css: ".x { color: red; }" }],
+      themes: [{ name: "Prism", version: "2.0.0", css: "body { margin: 0; }" }],
+    });
+    const beta = createMockVault(sandbox, "Beta", {
+      enabledPlugins: [],
+      enabledSnippets: [],
+      plugins: [{ id: "tool-a", name: "Tool A", version: "1.2.0", code: "// same" }],
+      snippets: [{ name: "snip-a", css: ".x { color: red; }" }],
+      themes: [{ name: "Prism", version: "1.0.0", css: "body { margin: 4px; }" }],
+    });
+
+    const obsJsonPath = path.join(sandbox, "obsidian.json");
+    fs.writeFileSync(
+      obsJsonPath,
+      JSON.stringify({
+        vaults: {
+          v1: { path: research, open: true },
+          v2: { path: archive },
+          v3: { path: beta },
+        },
+      })
+    );
+    const registry = new VaultRegistry({
+      currentVaultPath: research,
+      customObsidianJsonPaths: [obsJsonPath],
+      customSharedStatePath: path.join(sandbox, "vault-fleet-sync.json"),
+    });
+    const engine = new SyncEngine(registry);
+    const state = registry.loadState();
+    const normBeta = fs.realpathSync(beta);
+
+    // Archive is identical + enabled -> skipped; Beta has identical code but is off -> enable-state only
+    const plugActions = engine.buildSingleItemActions(
+      state,
+      "plugin",
+      "tool-a",
+      research,
+      [archive, beta],
+      true
+    );
+    assert.equal(plugActions.length, 1);
+    assert.equal(plugActions[0].targetVaultPath, normBeta);
+    assert.equal(plugActions[0].operation, "enable-state");
+    assert.equal(plugActions[0].changeKind, "enable");
+
+    const snipActions = engine.buildSingleItemActions(
+      state,
+      "snippet",
+      "snip-a",
+      research,
+      [archive, beta],
+      true
+    );
+    assert.equal(snipActions.length, 1);
+    assert.equal(snipActions[0].targetVaultPath, normBeta);
+    assert.equal(snipActions[0].operation, "enable-state");
+    assert.equal(snipActions[0].changeKind, "enable");
+
+    // Archive has identical theme hash -> skipped; Beta has v1.0.0 -> upgrade
+    const themeActions = engine.buildSingleItemActions(
+      state,
+      "theme",
+      "Prism",
+      research,
+      [archive, beta],
+      true
+    );
+    assert.equal(themeActions.length, 1);
+    assert.equal(themeActions[0].targetVaultPath, normBeta);
+    assert.equal(themeActions[0].operation, "update");
+    assert.equal(themeActions[0].changeKind, "upgrade");
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
   }
 });

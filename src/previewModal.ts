@@ -1,27 +1,61 @@
 import { App, ButtonComponent, Modal, Notice, Setting } from "obsidian";
 import {
+  BulkSyncMode,
   FleetSnapshot,
   SyncAction,
+  SyncChangeKind,
   SyncExecutionResult,
   SyncPlan,
   TrackedVaultConfig,
 } from "./types";
 
+export type SyncPlanRebuilder = (opts: {
+  mode: BulkSyncMode;
+  uninstallExtras: boolean;
+}) => SyncPlan;
+
+const CHANGE_KIND_LABELS: Record<SyncChangeKind, string> = {
+  install: "install",
+  upgrade: "upgrade",
+  downgrade: "older",
+  replace: "replace",
+  enable: "turn on",
+  disable: "turn off",
+  remove: "uninstall",
+  merge: "merge",
+  set: "set",
+  unset: "reset",
+};
+
+function kindOf(action: SyncAction): SyncChangeKind {
+  if (action.changeKind) return action.changeKind;
+  if (action.operation === "install") return "install";
+  if (action.operation === "remove") return "remove";
+  if (action.operation === "merge") return "merge";
+  if (action.operation === "enable-state") {
+    return action.enableInTarget === false ? "disable" : "enable";
+  }
+  return "replace";
+}
+
 export class SyncPreviewModal extends Modal {
   private plan: SyncPlan;
   private onConfirm: (selectedActions: SyncAction[]) => Promise<SyncExecutionResult>;
   private onAfterSync?: () => void;
+  private rebuild?: SyncPlanRebuilder;
 
   constructor(
     app: App,
     plan: SyncPlan,
     onConfirm: (selectedActions: SyncAction[]) => Promise<SyncExecutionResult>,
-    onAfterSync?: () => void
+    onAfterSync?: () => void,
+    rebuild?: SyncPlanRebuilder
   ) {
     super(app);
     this.plan = plan;
     this.onConfirm = onConfirm;
     this.onAfterSync = onAfterSync;
+    this.rebuild = rebuild;
   }
 
   public onOpen(): void {
@@ -33,17 +67,119 @@ export class SyncPreviewModal extends Modal {
     this.contentEl.empty();
   }
 
+  private switchPlan(mode: BulkSyncMode, uninstallExtras: boolean): void {
+    if (!this.rebuild) return;
+    try {
+      this.plan = this.rebuild({ mode, uninstallExtras });
+    } catch (err) {
+      new Notice(
+        `Vault Fleet Sync: could not build the plan. ${err instanceof Error ? err.message : String(err)}`,
+        8000
+      );
+    }
+    this.render();
+  }
+
+  private renderModeControls(container: HTMLElement): void {
+    const mode = this.plan.mode || "update";
+    const src = this.plan.sourceVaultName;
+    const wrap = container.createDiv({ cls: "vfs-sync-mode" });
+    const seg = wrap.createDiv({
+      cls: "vfs-segmented",
+      attr: { role: "radiogroup", "aria-label": "Sync mode" },
+    });
+    const options: Array<{ id: BulkSyncMode; label: string; tip: string }> = [
+      {
+        id: "update",
+        label: "Add & update (safe)",
+        tip: `Install what ${src} has that targets are missing, and upgrade older copies. Never removes anything or downgrades a newer copy.`,
+      },
+      {
+        id: "mirror",
+        label: `Mirror ${src} exactly`,
+        tip: `Make each target match ${src}: same versions, enabled items, active theme, core plugins, and custom hotkeys.`,
+      },
+    ];
+    for (const opt of options) {
+      const active = mode === opt.id;
+      const btn = seg.createEl("button", {
+        cls: `vfs-segment${active ? " is-active" : ""}`,
+        text: opt.label,
+        attr: {
+          role: "radio",
+          "aria-checked": active ? "true" : "false",
+          "aria-label": opt.tip,
+          "data-tooltip-position": "bottom",
+        },
+      });
+      btn.addEventListener("click", () => {
+        if (!active) this.switchPlan(opt.id, false);
+      });
+    }
+
+    if (mode === "mirror") {
+      const label = wrap.createEl("label", { cls: "vfs-inline-toggle" });
+      const cb = label.createEl("input", { type: "checkbox" });
+      cb.checked = Boolean(this.plan.uninstallExtras);
+      cb.addEventListener("change", () => this.switchPlan("mirror", cb.checked));
+      label.createSpan({
+        text: `Also uninstall plugins, snippets, and themes that ${src} doesn't have (otherwise they are only turned off)`,
+      });
+    }
+  }
+
+  private renderExplainer(container: HTMLElement): void {
+    const src = this.plan.sourceVaultName;
+    const mode = this.plan.mode;
+    if (!mode) return;
+    const box = container.createDiv({
+      cls: mode === "mirror" ? "vfs-callout vfs-callout-warn" : "vfs-callout",
+    });
+    if (mode === "update") {
+      box.createEl("strong", { text: `${src} is the source. Targets only gain or upgrade.` });
+      box.createDiv({
+        cls: "vfs-muted",
+        text: `Installs what ${src} has and a target is missing, and upgrades older copies. Items that only a target has are left alone. If a target already has a newer copy, that change is listed but unchecked, so nothing is downgraded unless you tick it.`,
+      });
+    } else {
+      box.createEl("strong", { text: `Targets will be made to match ${src}.` });
+      box.createDiv({
+        cls: "vfs-muted",
+        text: `Same plugin, snippet, and theme versions (including older ones), same enabled items, same active theme, same core plugins, and same custom hotkeys. Items ${src} doesn't have are ${
+          this.plan.uninstallExtras ? "uninstalled" : "turned off"
+        }. Per-vault exclusions still apply, and every change is saved to a rollback snapshot first.`,
+      });
+    }
+  }
+
   private render(): void {
     const { contentEl } = this;
     contentEl.empty();
+    const src = this.plan.sourceVaultName;
 
     contentEl.createEl("h2", {
-      text: `Preview fleet sync from "${this.plan.sourceVaultName}"`,
+      text: this.rebuild ? `Sync from ${src}` : `Review changes from ${src}`,
     });
+
+    if (this.rebuild) {
+      this.renderModeControls(contentEl);
+    }
+    this.renderExplainer(contentEl);
 
     if (this.plan.actions.length === 0) {
       const emptyBox = contentEl.createDiv({ cls: "vfs-callout vfs-callout-ok" });
-      emptyBox.createEl("strong", { text: "All target vaults are already in sync." });
+      emptyBox.createEl("strong", {
+        text:
+          this.plan.mode === "mirror"
+            ? `Every target already matches ${src}.`
+            : `Nothing to add or upgrade: every target already has what ${src} has.`,
+      });
+      if (this.plan.mode === "update") {
+        emptyBox.createDiv({
+          cls: "vfs-muted",
+          text: `Targets may still have extra items or newer copies. Choose "Mirror ${src} exactly" to see those differences.`,
+        });
+      }
       if (this.plan.skippedExcludedCount > 0) {
         emptyBox.createDiv({
           cls: "vfs-muted",
@@ -51,6 +187,7 @@ export class SyncPreviewModal extends Modal {
         });
       }
       const footer = contentEl.createDiv({ cls: "vfs-modal-footer" });
+      footer.createSpan();
       new ButtonComponent(footer).setButtonText("Close").onClick(() => this.close());
       return;
     }
@@ -64,22 +201,29 @@ export class SyncPreviewModal extends Modal {
       );
       const warnBox = contentEl.createDiv({ cls: "vfs-callout vfs-callout-warn" });
       warnBox.createEl("strong", {
-        text: `Active window notice: ${openTargets.join(", ")}`,
+        text: `Open in another window: ${openTargets.join(", ")}`,
       });
       warnBox.createDiv({
-        text: "One or more target vaults appear open in another Obsidian window. Plugin binaries copy safely, and reloading that vault window (Ctrl/Cmd+R) applies updated plugin lists.",
+        text: "Files copy safely, but reload that vault window (Ctrl/Cmd+R) afterwards so it picks up the changes.",
       });
     }
 
     const toolbar = contentEl.createDiv({ cls: "vfs-preview-toolbar" });
-    const selectedCount = this.plan.actions.filter((a) => a.selected).length;
-    const summaryText = toolbar.createSpan({
-      cls: "vfs-summary-pill",
-      text: `${selectedCount} of ${this.plan.actions.length} action(s) selected`,
-    });
-
+    const summaryText = toolbar.createSpan({ cls: "vfs-summary-pill" });
+    const badges = toolbar.createDiv({ cls: "vfs-btn-row" });
+    if ((this.plan.uncheckedOlderCount || 0) > 0) {
+      const b = badges.createSpan({
+        cls: "vfs-badge vfs-badge-warn",
+        text: `${this.plan.uncheckedOlderCount} unchecked: target is newer`,
+      });
+      b.setAttribute(
+        "aria-label",
+        "These changes would replace a newer copy in the target with an older copy from the source. Tick them only if you want that."
+      );
+      b.setAttribute("data-tooltip-position", "top");
+    }
     if (this.plan.skippedExcludedCount > 0) {
-      toolbar.createSpan({
+      badges.createSpan({
         cls: "vfs-badge vfs-badge-muted",
         text: `${this.plan.skippedExcludedCount} excluded skipped`,
       });
@@ -94,7 +238,6 @@ export class SyncPreviewModal extends Modal {
       for (const a of this.plan.actions) a.selected = true;
       this.render();
     });
-
     const clearAllBtn = btnGroup.createEl("button", {
       cls: "vfs-mini-btn",
       text: "Clear all",
@@ -113,37 +256,55 @@ export class SyncPreviewModal extends Modal {
 
     const listWrap = contentEl.createDiv({ cls: "vfs-preview-list" });
     let execBtnRef: ButtonComponent | null = null;
+    const groupSyncers: Array<() => void> = [];
 
     const updateCounts = () => {
       const count = this.plan.actions.filter((a) => a.selected).length;
-      summaryText.setText(`${count} of ${this.plan.actions.length} action(s) selected`);
+      summaryText.setText(`${count} of ${this.plan.actions.length} change(s) selected`);
       if (execBtnRef) {
-        execBtnRef.setButtonText(`Execute sync (${count})`);
+        execBtnRef.setButtonText(`Sync ${count} change${count === 1 ? "" : "s"}`);
         execBtnRef.setDisabled(count === 0);
       }
+      for (const sync of groupSyncers) sync();
     };
 
     for (const [targetName, actions] of byTarget.entries()) {
       const group = listWrap.createDiv({ cls: "vfs-preview-group" });
-      const header = group.createDiv({ cls: "vfs-preview-group-header" });
-      header.createEl("strong", { text: `Target vault: ${targetName}` });
-      header.createSpan({
-        cls: "vfs-badge",
-        text: `${actions.length} change(s)`,
+      const header = group.createEl("label", { cls: "vfs-preview-group-header" });
+      const headLeft = header.createDiv({ cls: "vfs-btn-row" });
+      const groupCb = headLeft.createEl("input", { type: "checkbox" });
+      groupCb.setAttribute("aria-label", `Select all changes for ${targetName}`);
+      headLeft.createEl("strong", { text: `${src} → ${targetName}` });
+      const countBadge = header.createSpan({ cls: "vfs-badge" });
+
+      const checkboxes: HTMLInputElement[] = [];
+      const syncGroup = () => {
+        const sel = actions.filter((a) => a.selected).length;
+        groupCb.checked = sel === actions.length;
+        groupCb.indeterminate = sel > 0 && sel < actions.length;
+        countBadge.setText(`${sel}/${actions.length} selected`);
+      };
+      groupSyncers.push(syncGroup);
+      groupCb.addEventListener("change", () => {
+        for (const a of actions) a.selected = groupCb.checked;
+        for (const cb of checkboxes) cb.checked = groupCb.checked;
+        updateCounts();
       });
 
       for (const act of actions) {
+        const kind = kindOf(act);
         const row = group.createEl("label", { cls: "vfs-preview-row" });
         const cb = row.createEl("input", { type: "checkbox" });
         cb.checked = act.selected;
+        checkboxes.push(cb);
         cb.addEventListener("change", () => {
           act.selected = cb.checked;
           updateCounts();
         });
 
         row.createSpan({
-          cls: `vfs-op-tag vfs-op-${act.operation}`,
-          text: act.operation,
+          cls: `vfs-op-tag vfs-op-${kind}`,
+          text: CHANGE_KIND_LABELS[kind],
         });
 
         const mainInfo = row.createDiv({ cls: "vfs-preview-row-main" });
@@ -152,13 +313,16 @@ export class SyncPreviewModal extends Modal {
           cls: "vfs-item-diff",
           text: `${act.fromDetail}  →  ${act.toDetail}`,
         });
+        if (act.note) {
+          mainInfo.createSpan({ cls: "vfs-item-note", text: act.note });
+        }
       }
     }
 
     const footer = contentEl.createDiv({ cls: "vfs-modal-footer" });
     footer.createSpan({
       cls: "vfs-muted",
-      text: "Automatic rollback snapshot will be saved in each target vault before writing.",
+      text: "A rollback snapshot is saved in each target vault before anything is written.",
     });
 
     const footerBtns = footer.createDiv({ cls: "vfs-btn-row" });
@@ -167,9 +331,8 @@ export class SyncPreviewModal extends Modal {
       .onClick(() => this.close());
 
     execBtnRef = new ButtonComponent(footerBtns)
-      .setButtonText(`Execute sync (${selectedCount})`)
+      .setButtonText("Sync")
       .setCta()
-      .setDisabled(selectedCount === 0)
       .onClick(async () => {
         execBtnRef?.setDisabled(true);
         execBtnRef?.setButtonText("Syncing...");
@@ -188,7 +351,8 @@ export class SyncPreviewModal extends Modal {
         }
 
         const scrubbedCount = Object.keys(res.scrubbedKeysByTarget).length;
-        let msg = `Synced ${res.executedCount} item(s) across ${byTarget.size} vault(s).`;
+        const vaultCount = new Set(chosen.map((a) => a.targetVaultPath)).size;
+        let msg = `Synced ${res.executedCount} change(s) from ${src} into ${vaultCount} vault(s).`;
         if (scrubbedCount > 0) {
           msg += ` Protected sensitive keys in ${scrubbedCount} data.json file(s).`;
         }
@@ -199,6 +363,8 @@ export class SyncPreviewModal extends Modal {
         this.close();
         this.onAfterSync?.();
       });
+
+    updateCounts();
   }
 }
 

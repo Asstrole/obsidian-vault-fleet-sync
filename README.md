@@ -14,10 +14,10 @@ Vault Fleet Sync treats your local vaults as a managed fleet while respecting ea
 
 - **Auto-Discovered "Vault Names" Roster**: Automatically reads Obsidian's `obsidian.json` registry across Linux (native XDG, Flatpak `md.obsidian.Obsidian`, Snap), macOS, and Windows. Easily toggle vaults active/paused, scan sibling vault folders in one click, add custom vault paths, or remove retired vaults.
 - **Shared Fleet Registry**: Vault roster customizations and per-vault exclusion rules persist in a shared `vault-fleet-sync.json` inside Obsidian's global config directory so every vault in your fleet sees the same configuration immediately.
-- **Interactive Fleet Matrix View**:
+- **Interactive Fleet Matrix View** (with a theme-aware vector logo bento beside the **Vault Fleet Sync** title matching the per-tab bento banners):
   - **1-Click Cell Push / Pull / Toggle**: Click `+ Install` on any missing cell, `↻` on any outdated or code-drifted cell (verified via SHA-256 content hashes, not just `manifest.json` version strings), or `✓` to toggle enabled state.
-  - **1-Click Row Broadcast**: Push a single newly installed plugin (such as `bases-utilities`) or an updated CSS snippet across all active vaults without running a full bulk sync.
-  - **Live Hot-Reload on Pull**: Pulling or updating a plugin into your currently open vault reloads plugin manifests immediately without restarting Obsidian.
+  - **1-Click Push Newest**: Push the newest fleet copy of a single plugin, CSS snippet, or theme across all active vaults that need it—skipping already-matching and excluded vaults.
+  - **Live Hot-Reload on Pull**: Pulling, updating, disabling, or removing a plugin in your currently open vault updates plugin state immediately without restarting Obsidian.
 - **Beyond Community Plugins**:
   - **CSS Snippets** (`.obsidian/snippets/*.css` + additive `appearance.json` merge that preserves target-only snippets).
   - **Installed Themes** (`.obsidian/themes/*`).
@@ -26,7 +26,17 @@ Vault Fleet Sync treats your local vaults as a managed fleet while respecting ea
 - **Per-Vault Exclusions**: Pin plugins or snippets that should never be pushed to a lightweight vault (including a one-click *"Exclude plugins not currently in this vault"* preset).
 - **Secret-Safe `data.json` Policy & Opt-In Local SecretStorage Relay**: Per-vault `data.json` files remain isolated by default (with automatic secret-key scrubbing when settings sync is invoked). For modern plugins using Obsidian 1.11.4+ `SecretStorage` (such as API keys for Gemini, Anthropic, OpenAI, or Zotero), the **Secrets & keys** tab provides an optional, disabled-by-default device-local relay (`vault-fleet-secrets.json`, owner-only `0600`, strictly outside all vault folders) with one-click Push/Pull, automatic pull on vault open/focus, per-vault exclusions, and one-click relay wiping.
 - **Atomic Writes & Automatic Rollback Snapshots**: Every write uses temporary staging files + atomic rename, and records a timestamped pre-sync backup in `.obsidian/.vault-fleet-backups/` with one-click snapshot restore.
-- **1-Click Self-Bootstrap**: Propagate Vault Fleet Sync itself to all active vaults from Settings or the Fleet Matrix toolbar.
+- **1-Click Install in All Vaults**: Install or update Vault Fleet Sync itself across every active vault (and turn it on there) from Settings or the Fleet Matrix toolbar without touching your other plugins, settings, or notes.
+
+## Source vault, sync modes & push newest
+
+- **Source vault**: Pick the reference vault from the **Source vault** dropdown in the matrix header (persisted across sessions). Its column is outlined with a `◆ Source` tag across every table, and a compact source strip under the header summarizes what it controls. Changing the source only updates the view—nothing is written until you confirm a sync.
+- **Sync from `<Source>`… (two modes in the preview modal)**:
+  - **Add & update (safe)** *(default)*: Installs items the source has that targets are missing, and upgrades older copies. Target-only extras are never removed or turned off. If a target already has a newer version or more recently modified files, that row is listed but **unchecked** by default (highlighted by an `N unchecked: target is newer` badge) so nothing up to date is downgraded unless you explicitly check it.
+  - **Mirror `<Source>` exactly**: Brings each target into exact alignment with the source—same plugin, snippet, and theme versions, same enabled/disabled sets, same active theme, same core plugin toggles, and same custom hotkeys. Target-only extras are turned off by default, or uninstalled if you check **Also uninstall plugins, snippets, and themes that `<Source>` doesn't have**. Vault Fleet Sync itself is protected from being disabled or uninstalled, per-vault exclusions still apply, `data.json` follows your configured settings policy, and every modified or removed item is saved in a rollback snapshot first.
+- **Match `<Source>`… (single-vault mirror)**: On any non-source card in the **Vault names & backups** tab, click **Match `<Source>`…** to preview mirroring the source into that vault alone (you can still switch back to safe **Add & update** mode inside the preview).
+- **Push newest → (per-row button)**: On plugin, snippet, and theme rows, **Push newest →** always copies the newest copy anywhere in the fleet—regardless of which vault is picked as Source—into active vaults that are missing or behind. Its tooltip names the exact source and target vaults, and the button disables automatically when every active vault already matches.
+- **Rescan vaults**: Re-reads all fleet vaults from disk and redraws the tables without writing anything.
 
 ## Matrix Cell States & Safe Bulk Sync
 
@@ -63,7 +73,7 @@ Open **⚙️ Core & hotkeys → ⌨️ Hotkeys** to see each custom command bin
 
 1. Click the **Layers** ribbon icon (or run **Vault Fleet Sync: Open fleet matrix** from the Command Palette).
 2. Review your auto-discovered vaults under **Settings → Vault Fleet Sync → Vault names** (or the **Vault names & backups** tab in the matrix).
-3. Use **Broadcast →** on any individual plugin row, click individual matrix cells, or click **Preview & sync fleet...** to review a dry-run diff before executing a bulk sync.
+3. Use **Push newest →** on any individual plugin, snippet, or theme row, click individual matrix cells, click **Match `<Source>`…** on a vault card, or click **Sync from `<Source>`…** to review a dry-run diff (in safe **Add & update** or **Mirror exactly** mode) before executing a bulk sync.
 
 ## Building from Source
 
@@ -85,7 +95,7 @@ npm test
 
 1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest GitHub Release](https://github.com/Asstrole/obsidian-vault-fleet-sync/releases).
 2. Place them inside `<your-vault>/.obsidian/plugins/vault-fleet-sync/`.
-3. Reload Obsidian and enable **Vault Fleet Sync** (then click **Bootstrap to all vaults** to install it across the rest of your local vaults in one click).
+3. Reload Obsidian and enable **Vault Fleet Sync** (then click **Install in all vaults** to install it across the rest of your local vaults in one click).
 
 ## Network, Filesystem & Privacy Disclosure
 

@@ -4,6 +4,9 @@ import * as path from "path";
 import {
   BackupEntryRecord,
   BackupManifest,
+  BulkSyncMode,
+  BulkSyncOptions,
+  DiscoveredVaultStatus,
   FleetCorePluginRow,
   FleetPluginRow,
   FleetSnapshot,
@@ -16,6 +19,7 @@ import {
   SecretScrubResult,
   SharedFleetState,
   SyncAction,
+  SyncChangeKind,
   SyncExecutionResult,
   SyncPlan,
   VaultPluginInstance,
@@ -80,6 +84,20 @@ function readJsonArrayForWrite(filePath: string): unknown[] {
     throw new Error(`Refusing to overwrite ${path.basename(filePath)}: expected a JSON array`);
   }
   return parsed;
+}
+
+/** Guards filesystem deletes/copies against path traversal in item IDs. */
+function assertSafeEntryName(name: string): void {
+  if (
+    !name ||
+    name === "." ||
+    name === ".." ||
+    name.includes("/") ||
+    name.includes("\\") ||
+    name.includes("\0")
+  ) {
+    throw new Error(`Refusing unsafe item name: ${JSON.stringify(name)}`);
+  }
 }
 
 function deepCopyJson<T>(value: T): T {
@@ -562,6 +580,61 @@ export function buildHotkeyMatrix(
   return { rows, chordIndexByVault };
 }
 
+/** This plugin's own ID: never disabled or uninstalled by mirror mode. */
+export const SELF_PLUGIN_ID = "vault-fleet-sync";
+
+interface ChangeVerdict {
+  kind: SyncChangeKind;
+  selected: boolean;
+  reason: "" | "target-newer-version" | "target-newer-files";
+}
+
+/**
+ * Classifies replacing a target copy with the source copy.
+ * `versionCmp` = compareVersions(source, target) (0 for unversioned items).
+ * Update mode leaves anything that would overwrite a newer target copy unchecked.
+ */
+export function classifyChange(
+  versionCmp: number,
+  sourceMtimeMs: number,
+  targetMtimeMs: number,
+  mirror: boolean
+): ChangeVerdict {
+  if (versionCmp > 0) return { kind: "upgrade", selected: true, reason: "" };
+  if (versionCmp < 0) {
+    return { kind: "downgrade", selected: mirror, reason: "target-newer-version" };
+  }
+  if (targetMtimeMs > sourceMtimeMs) {
+    return { kind: "replace", selected: mirror, reason: "target-newer-files" };
+  }
+  return { kind: "replace", selected: true, reason: "" };
+}
+
+const INSTALL_VERDICT: ChangeVerdict = { kind: "install", selected: true, reason: "" };
+
+function describeVerdict(
+  verdict: ChangeVerdict,
+  sourceName: string,
+  targetName: string,
+  targetLabel: string,
+  versioned: boolean
+): string | undefined {
+  if (verdict.reason === "target-newer-version") {
+    return verdict.selected
+      ? `Mirror: replaces ${targetName}'s newer ${targetLabel} with ${sourceName}'s older copy.`
+      : `${targetName} already has a newer version (${targetLabel}). Unchecked so it is not downgraded.`;
+  }
+  if (verdict.reason === "target-newer-files") {
+    return verdict.selected
+      ? `Mirror: replaces ${targetName}'s more recently modified copy with ${sourceName}'s.`
+      : `${targetName}'s copy was modified more recently. Unchecked so it is not overwritten.`;
+  }
+  if (verdict.kind === "replace") {
+    return versioned ? "Same version, different files." : "Contents differ.";
+  }
+  return undefined;
+}
+
 export class SyncEngine {
   private registry: VaultRegistry;
   private configDirName: string;
@@ -872,6 +945,7 @@ export class SyncEngine {
         itemLabel: `Hotkey: ${commandId}`,
         hotkeyCommandId: commandId,
         hotkeyMode,
+        changeKind: hotkeyMode === "remove-command" ? "unset" : "set",
         sourceVaultPath: normSource,
         sourceVaultName: srcName,
         targetVaultPath: normTgt,
@@ -920,6 +994,7 @@ export class SyncEngine {
         itemId: "hotkeys.json",
         itemLabel: `Hotkeys (+${missing.length} missing binding${missing.length === 1 ? "" : "s"})`,
         hotkeyMode: "merge-all",
+        changeKind: "merge",
         sourceVaultPath: normSource,
         sourceVaultName: srcName,
         targetVaultPath: normTgt,
@@ -933,248 +1008,435 @@ export class SyncEngine {
     return actions;
   }
 
+  /**
+   * Builds the bulk "sync from source" plan.
+   *
+   * - `update` mode (default, safe): installs what the source has and the target is
+   *   missing, and upgrades older copies. Never removes anything. Changes that would
+   *   replace a newer target copy with an older source copy are planned but unchecked.
+   * - `mirror` mode: makes each target match the source exactly (same versions, same
+   *   enabled set, same active theme, same custom hotkeys). Items the source does not
+   *   have are turned off, or uninstalled when `uninstallExtras` is set.
+   *
+   * Per-vault exclusions are always respected, and data.json follows `dataJsonMode`.
+   */
   public buildBulkSyncPlan(
     state: SharedFleetState,
     sourceVaultPath: string,
-    explicitTargetPaths?: string[]
+    explicitTargetPaths?: string[],
+    options: BulkSyncOptions = {}
   ): SyncPlan {
+    const mode: BulkSyncMode = options.mode || "update";
+    const mirror = mode === "mirror";
+    const uninstall = mirror && Boolean(options.uninstallExtras);
+    const protectedIds = new Set(options.protectedPluginIds || [SELF_PLUGIN_ID]);
+    const isMac = process.platform === "darwin";
+
     const normSource = normalizeVaultPath(sourceVaultPath);
     const snapshot = this.buildFleetSnapshot(state);
     const sourceStatus = snapshot.vaults.find((v) => v.config.path === normSource);
     const sourceName = sourceStatus?.config.name || path.basename(normSource);
+    const explicit = explicitTargetPaths?.map(normalizeVaultPath);
 
     const targets = snapshot.vaults.filter((v) => {
       if (v.config.path === normSource) return false;
-      if (!v.exists) return false;
-      if (explicitTargetPaths) {
-        return explicitTargetPaths.map(normalizeVaultPath).includes(v.config.path);
-      }
+      if (!v.exists || !v.hasObsidianDir) return false;
+      if (explicit) return explicit.includes(v.config.path);
       return v.config.enabledInFleet;
     });
 
+    const cats = state.syncCategories;
     const actions: SyncAction[] = [];
     let skippedExcludedCount = 0;
+    let uncheckedOlderCount = 0;
 
-    if (state.syncCategories.communityPlugins) {
-      for (const row of snapshot.plugins) {
-        const srcInst = row.byVault[normSource];
-        if (!srcInst) continue;
+    const base = (tgt: DiscoveredVaultStatus) => ({
+      sourceVaultPath: normSource,
+      sourceVaultName: sourceName,
+      targetVaultPath: tgt.config.path,
+      targetVaultName: tgt.config.name,
+      targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
+    });
 
-        for (const tgt of targets) {
+    for (const tgt of targets) {
+      const tName = tgt.config.name;
+
+      /* ---------------- Community plugins ---------------- */
+      if (mirror || cats.communityPlugins) {
+        for (const row of snapshot.plugins) {
+          const srcInst = row.byVault[normSource];
+          const tgtInst = row.byVault[tgt.config.path];
+          if (!srcInst && !tgtInst) continue;
           if (tgt.config.excludedPlugins.includes(row.id)) {
-            skippedExcludedCount++;
+            if (srcInst) skippedExcludedCount++;
             continue;
           }
-          const tgtInst = row.byVault[tgt.config.path];
-          const shouldEnable =
-            state.syncCategories.enableSyncedPlugins && srcInst.enabled;
+          const label = `${row.name} (${row.id})`;
 
-          if (!tgtInst) {
-            actions.push({
-              id: `plugin:${row.id}:${tgt.config.path}`,
-              category: "plugin",
-              operation: "install",
-              itemId: row.id,
-              itemLabel: `${row.name} (${row.id})`,
-              sourceVaultPath: normSource,
-              sourceVaultName: sourceName,
-              targetVaultPath: tgt.config.path,
-              targetVaultName: tgt.config.name,
-              enableInTarget: shouldEnable,
-              fromDetail: "Not installed",
-              toDetail: `v${srcInst.version}${shouldEnable ? " (enabled)" : " (installed off)"}`,
-              targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
-              selected: true,
-            });
-          } else if (tgtInst.codeHash !== srcInst.codeHash) {
-            actions.push({
-              id: `plugin:${row.id}:${tgt.config.path}`,
-              category: "plugin",
-              operation: "update",
-              itemId: row.id,
-              itemLabel: `${row.name} (${row.id})`,
-              sourceVaultPath: normSource,
-              sourceVaultName: sourceName,
-              targetVaultPath: tgt.config.path,
-              targetVaultName: tgt.config.name,
-              enableInTarget: tgtInst.enabled || shouldEnable,
-              fromDetail: `v${tgtInst.version} [${tgtInst.codeHash.slice(0, 7)}]`,
-              toDetail: `v${srcInst.version} [${srcInst.codeHash.slice(0, 7)}]`,
-              targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
-              selected: true,
-            });
-          } else if (shouldEnable && !tgtInst.enabled) {
-            actions.push({
-              id: `plugin-enable:${row.id}:${tgt.config.path}`,
-              category: "plugin",
-              operation: "enable-state",
-              itemId: row.id,
-              itemLabel: `${row.name} (${row.id})`,
-              sourceVaultPath: normSource,
-              sourceVaultName: sourceName,
-              targetVaultPath: tgt.config.path,
-              targetVaultName: tgt.config.name,
-              enableInTarget: true,
-              fromDetail: `v${tgtInst.version} (disabled)`,
-              toDetail: `v${tgtInst.version} (enabled)`,
-              targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
-              selected: true,
-            });
-          }
+          if (srcInst) {
+            const wantEnabled = mirror
+              ? srcInst.enabled
+              : cats.enableSyncedPlugins && srcInst.enabled;
 
-          if (srcInst.hasDataJson && state.syncCategories.dataJsonMode !== "never") {
-            const needData =
-              state.syncCategories.dataJsonMode === "overwrite-scrubbed" ||
-              (state.syncCategories.dataJsonMode === "seed-missing-scrubbed" &&
-                (!tgtInst || !tgtInst.hasDataJson));
-            if (needData) {
+            if (!tgtInst) {
               actions.push({
-                id: `plugin-data:${row.id}:${tgt.config.path}`,
-                category: "plugin-data",
-                operation: tgtInst?.hasDataJson ? "update" : "install",
+                ...base(tgt),
+                id: `plugin:${row.id}:${tgt.config.path}`,
+                category: "plugin",
+                operation: "install",
+                changeKind: "install",
                 itemId: row.id,
-                itemLabel: `${row.name} settings (secret-scrubbed data.json)`,
-                sourceVaultPath: normSource,
-                sourceVaultName: sourceName,
-                targetVaultPath: tgt.config.path,
-                targetVaultName: tgt.config.name,
-                fromDetail: tgtInst?.hasDataJson ? "Existing data.json" : "No data.json",
-                toDetail: "Secret-scrubbed data.json",
-                targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
+                itemLabel: label,
+                enableInTarget: wantEnabled,
+                exactEnableState: mirror,
+                fromDetail: "Not installed",
+                toDetail: `v${srcInst.version}${wantEnabled ? " (enabled)" : " (installed, off)"}`,
+                selected: true,
+              });
+            } else if (tgtInst.codeHash !== srcInst.codeHash) {
+              const verdict = classifyChange(
+                compareVersions(srcInst.version, tgtInst.version),
+                srcInst.mtimeMs,
+                tgtInst.mtimeMs,
+                mirror
+              );
+              if (!verdict.selected) uncheckedOlderCount++;
+              actions.push({
+                ...base(tgt),
+                id: `plugin:${row.id}:${tgt.config.path}`,
+                category: "plugin",
+                operation: "update",
+                changeKind: verdict.kind,
+                note: describeVerdict(verdict, sourceName, tName, `v${tgtInst.version}`, true),
+                itemId: row.id,
+                itemLabel: label,
+                enableInTarget: mirror ? srcInst.enabled : tgtInst.enabled || wantEnabled,
+                exactEnableState: mirror,
+                fromDetail: `v${tgtInst.version} [${tgtInst.codeHash.slice(0, 7)}]`,
+                toDetail: `v${srcInst.version} [${srcInst.codeHash.slice(0, 7)}]`,
+                selected: verdict.selected,
+              });
+            } else if (
+              mirror ? srcInst.enabled !== tgtInst.enabled : wantEnabled && !tgtInst.enabled
+            ) {
+              const enable = mirror ? srcInst.enabled : true;
+              actions.push({
+                ...base(tgt),
+                id: `plugin-enable:${row.id}:${tgt.config.path}`,
+                category: "plugin",
+                operation: "enable-state",
+                changeKind: enable ? "enable" : "disable",
+                itemId: row.id,
+                itemLabel: label,
+                enableInTarget: enable,
+                fromDetail: `v${tgtInst.version} (${tgtInst.enabled ? "enabled" : "off"})`,
+                toDetail: `v${tgtInst.version} (${enable ? "enabled" : "off"})`,
+                selected: true,
+              });
+            }
+
+            if (srcInst.hasDataJson && cats.dataJsonMode !== "never") {
+              const needData =
+                cats.dataJsonMode === "overwrite-scrubbed" ||
+                (cats.dataJsonMode === "seed-missing-scrubbed" &&
+                  (!tgtInst || !tgtInst.hasDataJson));
+              if (needData) {
+                actions.push({
+                  ...base(tgt),
+                  id: `plugin-data:${row.id}:${tgt.config.path}`,
+                  category: "plugin-data",
+                  operation: tgtInst?.hasDataJson ? "update" : "install",
+                  changeKind: tgtInst?.hasDataJson ? "replace" : "install",
+                  itemId: row.id,
+                  itemLabel: `${row.name} settings (secret-scrubbed data.json)`,
+                  fromDetail: tgtInst?.hasDataJson ? "Existing data.json" : "No data.json",
+                  toDetail: "Secret-scrubbed data.json",
+                  selected: true,
+                });
+              }
+            }
+          } else if (mirror && tgtInst && !protectedIds.has(row.id)) {
+            if (uninstall) {
+              actions.push({
+                ...base(tgt),
+                id: `plugin-remove:${row.id}:${tgt.config.path}`,
+                category: "plugin",
+                operation: "remove",
+                changeKind: "remove",
+                note: `${sourceName} does not have this plugin. Its folder (including settings) is saved in the rollback snapshot.`,
+                itemId: row.id,
+                itemLabel: label,
+                fromDetail: `v${tgtInst.version}${tgtInst.enabled ? " (enabled)" : " (off)"}`,
+                toDetail: "Uninstalled",
+                selected: true,
+              });
+            } else if (tgtInst.enabled) {
+              actions.push({
+                ...base(tgt),
+                id: `plugin-enable:${row.id}:${tgt.config.path}`,
+                category: "plugin",
+                operation: "enable-state",
+                changeKind: "disable",
+                note: `${sourceName} does not have this plugin. It stays installed in ${tName} but is turned off.`,
+                itemId: row.id,
+                itemLabel: label,
+                enableInTarget: false,
+                fromDetail: `v${tgtInst.version} (enabled)`,
+                toDetail: `v${tgtInst.version} (off)`,
                 selected: true,
               });
             }
           }
         }
       }
-    }
 
-    if (state.syncCategories.cssSnippets) {
-      for (const row of snapshot.snippets) {
-        const srcInst = row.byVault[normSource];
-        if (!srcInst) continue;
-
-        for (const tgt of targets) {
+      /* ---------------- CSS snippets ---------------- */
+      if (mirror || cats.cssSnippets) {
+        for (const row of snapshot.snippets) {
+          const srcInst = row.byVault[normSource];
+          const tgtInst = row.byVault[tgt.config.path];
+          if (!srcInst && !tgtInst) continue;
           if (tgt.config.excludedSnippets.includes(row.name)) {
-            skippedExcludedCount++;
+            if (srcInst) skippedExcludedCount++;
             continue;
           }
-          const tgtInst = row.byVault[tgt.config.path];
-          const shouldEnable =
-            state.syncCategories.enableSyncedSnippets && srcInst.enabled;
+          const label = `${row.name}.css`;
 
-          if (!tgtInst || tgtInst.hash !== srcInst.hash) {
-            actions.push({
-              id: `snippet:${row.name}:${tgt.config.path}`,
-              category: "snippet",
-              operation: tgtInst ? "update" : "install",
-              itemId: row.name,
-              itemLabel: `${row.name}.css`,
-              sourceVaultPath: normSource,
-              sourceVaultName: sourceName,
-              targetVaultPath: tgt.config.path,
-              targetVaultName: tgt.config.name,
-              enableInTarget: tgtInst ? tgtInst.enabled || shouldEnable : shouldEnable,
-              fromDetail: tgtInst ? `Hash ${tgtInst.hash.slice(0, 7)}` : "Not installed",
-              toDetail: `Hash ${srcInst.hash.slice(0, 7)}${shouldEnable ? " (enabled)" : ""}`,
-              targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
-              selected: true,
-            });
-          } else if (shouldEnable && !tgtInst.enabled) {
-            actions.push({
-              id: `snippet-enable:${row.name}:${tgt.config.path}`,
-              category: "snippet",
-              operation: "enable-state",
-              itemId: row.name,
-              itemLabel: `${row.name}.css`,
-              sourceVaultPath: normSource,
-              sourceVaultName: sourceName,
-              targetVaultPath: tgt.config.path,
-              targetVaultName: tgt.config.name,
-              enableInTarget: true,
-              fromDetail: "Disabled",
-              toDetail: "Enabled",
-              targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
-              selected: true,
-            });
+          if (srcInst) {
+            const wantEnabled = mirror
+              ? srcInst.enabled
+              : cats.enableSyncedSnippets && srcInst.enabled;
+            if (!tgtInst || tgtInst.hash !== srcInst.hash) {
+              const verdict = tgtInst
+                ? classifyChange(0, srcInst.mtimeMs, tgtInst.mtimeMs, mirror)
+                : INSTALL_VERDICT;
+              if (!verdict.selected) uncheckedOlderCount++;
+              actions.push({
+                ...base(tgt),
+                id: `snippet:${row.name}:${tgt.config.path}`,
+                category: "snippet",
+                operation: tgtInst ? "update" : "install",
+                changeKind: verdict.kind,
+                note: tgtInst
+                  ? describeVerdict(verdict, sourceName, tName, "its copy", false)
+                  : undefined,
+                itemId: row.name,
+                itemLabel: label,
+                enableInTarget: mirror
+                  ? srcInst.enabled
+                  : tgtInst
+                  ? tgtInst.enabled || wantEnabled
+                  : wantEnabled,
+                exactEnableState: mirror,
+                fromDetail: tgtInst ? `Hash ${tgtInst.hash.slice(0, 7)}` : "Not installed",
+                toDetail: `Hash ${srcInst.hash.slice(0, 7)}${wantEnabled ? " (enabled)" : ""}`,
+                selected: verdict.selected,
+              });
+            } else if (
+              mirror ? srcInst.enabled !== tgtInst.enabled : wantEnabled && !tgtInst.enabled
+            ) {
+              const enable = mirror ? srcInst.enabled : true;
+              actions.push({
+                ...base(tgt),
+                id: `snippet-enable:${row.name}:${tgt.config.path}`,
+                category: "snippet",
+                operation: "enable-state",
+                changeKind: enable ? "enable" : "disable",
+                itemId: row.name,
+                itemLabel: label,
+                enableInTarget: enable,
+                fromDetail: tgtInst.enabled ? "Enabled" : "Off",
+                toDetail: enable ? "Enabled" : "Off",
+                selected: true,
+              });
+            }
+          } else if (mirror && tgtInst) {
+            if (uninstall) {
+              actions.push({
+                ...base(tgt),
+                id: `snippet-remove:${row.name}:${tgt.config.path}`,
+                category: "snippet",
+                operation: "remove",
+                changeKind: "remove",
+                note: `${sourceName} does not have this snippet. The file is saved in the rollback snapshot.`,
+                itemId: row.name,
+                itemLabel: label,
+                fromDetail: tgtInst.enabled ? "Enabled" : "Off",
+                toDetail: "Deleted",
+                selected: true,
+              });
+            } else if (tgtInst.enabled) {
+              actions.push({
+                ...base(tgt),
+                id: `snippet-enable:${row.name}:${tgt.config.path}`,
+                category: "snippet",
+                operation: "enable-state",
+                changeKind: "disable",
+                note: `${sourceName} does not have this snippet. The file stays in ${tName} but is turned off.`,
+                itemId: row.name,
+                itemLabel: label,
+                enableInTarget: false,
+                fromDetail: "Enabled",
+                toDetail: "Off",
+                selected: true,
+              });
+            }
           }
         }
       }
-    }
 
-    if (state.syncCategories.themes) {
-      for (const row of snapshot.themes) {
-        const srcInst = row.byVault[normSource];
-        if (!srcInst) continue;
-
-        for (const tgt of targets) {
+      /* ---------------- Themes ---------------- */
+      if (mirror || cats.themes) {
+        for (const row of snapshot.themes) {
+          const srcInst = row.byVault[normSource];
+          const tgtInst = row.byVault[tgt.config.path];
+          if (!srcInst && !tgtInst) continue;
           if (tgt.config.excludedThemes.includes(row.name)) {
-            skippedExcludedCount++;
+            if (srcInst) skippedExcludedCount++;
             continue;
           }
-          const tgtInst = row.byVault[tgt.config.path];
-          if (!tgtInst || tgtInst.hash !== srcInst.hash) {
+          if (srcInst) {
+            if (!tgtInst || tgtInst.hash !== srcInst.hash) {
+              const verdict = tgtInst
+                ? classifyChange(
+                    compareVersions(srcInst.version, tgtInst.version),
+                    srcInst.mtimeMs,
+                    tgtInst.mtimeMs,
+                    mirror
+                  )
+                : INSTALL_VERDICT;
+              if (!verdict.selected) uncheckedOlderCount++;
+              actions.push({
+                ...base(tgt),
+                id: `theme:${row.name}:${tgt.config.path}`,
+                category: "theme",
+                operation: tgtInst ? "update" : "install",
+                changeKind: verdict.kind,
+                note: tgtInst
+                  ? describeVerdict(verdict, sourceName, tName, `v${tgtInst.version}`, true)
+                  : undefined,
+                itemId: row.name,
+                itemLabel: `Theme: ${row.name}`,
+                fromDetail: tgtInst ? `v${tgtInst.version}` : "Not installed",
+                toDetail: `v${srcInst.version}`,
+                targetIsOpenWarning: false,
+                selected: verdict.selected,
+              });
+            }
+          } else if (mirror && uninstall && tgtInst) {
             actions.push({
-              id: `theme:${row.name}:${tgt.config.path}`,
+              ...base(tgt),
+              id: `theme-remove:${row.name}:${tgt.config.path}`,
               category: "theme",
-              operation: tgtInst ? "update" : "install",
+              operation: "remove",
+              changeKind: "remove",
+              note: `${sourceName} does not have this theme. Its folder is saved in the rollback snapshot.`,
               itemId: row.name,
               itemLabel: `Theme: ${row.name}`,
-              sourceVaultPath: normSource,
-              sourceVaultName: sourceName,
-              targetVaultPath: tgt.config.path,
-              targetVaultName: tgt.config.name,
-              fromDetail: tgtInst ? `v${tgtInst.version}` : "Not installed",
-              toDetail: `v${srcInst.version}`,
-              targetIsOpenWarning: false,
+              fromDetail: `v${tgtInst.version}${tgtInst.isActiveTheme ? " (active)" : ""}`,
+              toDetail: "Uninstalled",
+              selected: true,
+            });
+          }
+        }
+
+        if (mirror) {
+          const srcActive = this.readVaultActiveTheme(normSource);
+          const tgtActive = this.readVaultActiveTheme(tgt.config.path);
+          if (srcActive !== tgtActive && !tgt.config.excludedThemes.includes(srcActive)) {
+            actions.push({
+              ...base(tgt),
+              id: `theme-active:${tgt.config.path}`,
+              category: "theme",
+              operation: "enable-state",
+              changeKind: "set",
+              itemId: srcActive,
+              itemLabel: "Active theme",
+              fromDetail: tgtActive || "Default",
+              toDetail: srcActive || "Default",
               selected: true,
             });
           }
         }
       }
-    }
 
-    if (state.syncCategories.corePlugins) {
-      for (const row of snapshot.corePlugins) {
-        const srcVal = row.byVault[normSource];
-        if (typeof srcVal !== "boolean") continue;
-
-        for (const tgt of targets) {
+      /* ---------------- Core plugins ---------------- */
+      if (mirror || cats.corePlugins) {
+        for (const row of snapshot.corePlugins) {
+          const srcVal = row.byVault[normSource];
+          if (typeof srcVal !== "boolean") continue;
           if (tgt.config.excludedCorePlugins.includes(row.id)) {
             skippedExcludedCount++;
             continue;
           }
           const tgtVal = row.byVault[tgt.config.path];
-          if (tgtVal !== srcVal) {
-            actions.push({
-              id: `core:${row.id}:${tgt.config.path}`,
-              category: "core-plugin",
-              operation: "enable-state",
-              itemId: row.id,
-              itemLabel: `Core plugin: ${row.id}`,
-              sourceVaultPath: normSource,
-              sourceVaultName: sourceName,
-              targetVaultPath: tgt.config.path,
-              targetVaultName: tgt.config.name,
-              enableInTarget: srcVal,
-              fromDetail: tgtVal === undefined ? "unset" : tgtVal ? "enabled" : "disabled",
-              toDetail: srcVal ? "enabled" : "disabled",
-              targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
-              selected: true,
-            });
-          }
+          if (tgtVal === srcVal) continue;
+          actions.push({
+            ...base(tgt),
+            id: `core:${row.id}:${tgt.config.path}`,
+            category: "core-plugin",
+            operation: "enable-state",
+            changeKind: srcVal ? "enable" : "disable",
+            itemId: row.id,
+            itemLabel: `Core plugin: ${row.id}`,
+            enableInTarget: srcVal,
+            fromDetail: tgtVal === undefined ? "unset" : tgtVal ? "enabled" : "off",
+            toDetail: srcVal ? "enabled" : "off",
+            selected: true,
+          });
         }
       }
-    }
 
-    if (state.syncCategories.hotkeysAdditive) {
-      actions.push(
-        ...this.buildHotkeyMergeActions(
-          state,
-          normSource,
-          targets.map((t) => t.config.path)
-        )
-      );
+      /* ---------------- Hotkeys ---------------- */
+      if (mirror) {
+        const srcRaw = this.readVaultHotkeys(normSource);
+        const tgtRaw = this.readVaultHotkeys(tgt.config.path);
+        for (const commandId of Object.keys(srcRaw).sort()) {
+          const sb = normalizeHotkeyBindings(srcRaw[commandId]);
+          if (sb === null) continue;
+          const tb = normalizeHotkeyBindings(tgtRaw[commandId]);
+          if (bindingsEqual(sb, tb)) continue;
+          actions.push({
+            ...base(tgt),
+            id: `hotkey:set-command:${commandId}:${tgt.config.path}`,
+            category: "hotkeys",
+            operation: tb === null ? "install" : "update",
+            changeKind: "set",
+            itemId: commandId,
+            itemLabel: `Hotkey: ${commandId}`,
+            hotkeyCommandId: commandId,
+            hotkeyMode: "set-command",
+            fromDetail: describeHotkeyBindings(tb, isMac),
+            toDetail: describeHotkeyBindings(sb, isMac),
+            selected: true,
+          });
+        }
+        for (const commandId of Object.keys(tgtRaw).sort()) {
+          if (hasOwn(srcRaw, commandId)) continue;
+          actions.push({
+            ...base(tgt),
+            id: `hotkey:remove-command:${commandId}:${tgt.config.path}`,
+            category: "hotkeys",
+            operation: "remove",
+            changeKind: "unset",
+            note: `${sourceName} has no custom hotkey for this command, so Obsidian's default applies.`,
+            itemId: commandId,
+            itemLabel: `Hotkey: ${commandId}`,
+            hotkeyCommandId: commandId,
+            hotkeyMode: "remove-command",
+            fromDetail: describeHotkeyBindings(
+              normalizeHotkeyBindings(tgtRaw[commandId]),
+              isMac
+            ),
+            toDetail: "Not set (Obsidian default)",
+            selected: true,
+          });
+        }
+      } else if (cats.hotkeysAdditive) {
+        actions.push(
+          ...this.buildHotkeyMergeActions(state, normSource, [tgt.config.path])
+        );
+      }
     }
 
     return {
@@ -1182,6 +1444,9 @@ export class SyncEngine {
       sourceVaultName: sourceName,
       actions,
       skippedExcludedCount,
+      mode,
+      uninstallExtras: uninstall,
+      uncheckedOlderCount,
     };
   }
 
@@ -1225,10 +1490,42 @@ export class SyncEngine {
         const tgtInst = row.byVault[normTgt];
         const enable = tgtInst ? tgtInst.enabled || srcInst.enabled : srcInst.enabled;
 
+        if (tgtInst && tgtInst.codeHash === srcInst.codeHash) {
+          // Identical files: only an enable may be needed (never re-copy).
+          if (enable && !tgtInst.enabled) {
+            actions.push({
+              id: `plugin-enable:${itemId}:${normTgt}`,
+              category: "plugin",
+              operation: "enable-state",
+              changeKind: "enable",
+              itemId,
+              itemLabel: `${row.name} (${itemId})`,
+              sourceVaultPath: normSource,
+              sourceVaultName: srcName,
+              targetVaultPath: normTgt,
+              targetVaultName: tgtVault.config.name,
+              enableInTarget: true,
+              fromDetail: `v${tgtInst.version} (off)`,
+              toDetail: `v${tgtInst.version} (enabled)`,
+              targetIsOpenWarning: tgtVault.isOpenInObsidian && !tgtVault.isCurrentVault,
+              selected: true,
+            });
+          }
+          continue;
+        }
+
         actions.push({
           id: `plugin:${itemId}:${normTgt}`,
           category: "plugin",
           operation: tgtInst ? "update" : "install",
+          changeKind: tgtInst
+            ? classifyChange(
+                compareVersions(srcInst.version, tgtInst.version),
+                srcInst.mtimeMs,
+                tgtInst.mtimeMs,
+                true
+              ).kind
+            : "install",
           itemId,
           itemLabel: `${row.name} (${itemId})`,
           sourceVaultPath: normSource,
@@ -1270,10 +1567,33 @@ export class SyncEngine {
         if (!row || !srcInst) continue;
         const tgtInst = row.byVault[normTgt];
         const enable = tgtInst ? tgtInst.enabled || srcInst.enabled : srcInst.enabled;
+        if (tgtInst && tgtInst.hash === srcInst.hash) {
+          if (enable && !tgtInst.enabled) {
+            actions.push({
+              id: `snippet-enable:${itemId}:${normTgt}`,
+              category: "snippet",
+              operation: "enable-state",
+              changeKind: "enable",
+              itemId,
+              itemLabel: `${itemId}.css`,
+              sourceVaultPath: normSource,
+              sourceVaultName: srcName,
+              targetVaultPath: normTgt,
+              targetVaultName: tgtVault.config.name,
+              enableInTarget: true,
+              fromDetail: "Off",
+              toDetail: "Enabled",
+              targetIsOpenWarning: tgtVault.isOpenInObsidian && !tgtVault.isCurrentVault,
+              selected: true,
+            });
+          }
+          continue;
+        }
         actions.push({
           id: `snippet:${itemId}:${normTgt}`,
           category: "snippet",
           operation: tgtInst ? "update" : "install",
+          changeKind: tgtInst ? "replace" : "install",
           itemId,
           itemLabel: `${itemId}.css`,
           sourceVaultPath: normSource,
@@ -1294,10 +1614,19 @@ export class SyncEngine {
         const srcInst = row?.byVault[normSource];
         if (!row || !srcInst) continue;
         const tgtInst = row.byVault[normTgt];
+        if (tgtInst && tgtInst.hash === srcInst.hash) continue;
         actions.push({
           id: `theme:${itemId}:${normTgt}`,
           category: "theme",
           operation: tgtInst ? "update" : "install",
+          changeKind: tgtInst
+            ? classifyChange(
+                compareVersions(srcInst.version, tgtInst.version),
+                srcInst.mtimeMs,
+                tgtInst.mtimeMs,
+                true
+              ).kind
+            : "install",
           itemId,
           itemLabel: `Theme: ${itemId}`,
           sourceVaultPath: normSource,
@@ -1571,12 +1900,24 @@ export class SyncEngine {
     const tgtObs = this.getObsidianDir(action.targetVaultPath);
 
     if (action.category === "plugin") {
+      assertSafeEntryName(action.itemId);
+      const tgtPluginDir = path.join(tgtObs, "plugins", action.itemId);
+      if (action.operation === "remove") {
+        this.togglePluginEnabledInVault(action.targetVaultPath, action.itemId, false);
+        fs.rmSync(tgtPluginDir, { recursive: true, force: true });
+        return;
+      }
       if (action.operation === "install" || action.operation === "update") {
         const srcPluginDir = path.join(srcObs, "plugins", action.itemId);
-        const tgtPluginDir = path.join(tgtObs, "plugins", action.itemId);
         this.syncPluginDirectoryCode(srcPluginDir, tgtPluginDir);
       }
-      if (action.enableInTarget) {
+      if (action.operation === "enable-state" || action.exactEnableState) {
+        this.togglePluginEnabledInVault(
+          action.targetVaultPath,
+          action.itemId,
+          Boolean(action.enableInTarget)
+        );
+      } else if (action.enableInTarget) {
         this.togglePluginEnabledInVault(action.targetVaultPath, action.itemId, true);
       }
     } else if (action.category === "plugin-data") {
@@ -1608,17 +1949,38 @@ export class SyncEngine {
         JSON.stringify(scrub.scrubbedData, null, 2) + "\n"
       );
     } else if (action.category === "snippet") {
+      assertSafeEntryName(action.itemId);
+      const tgtCss = path.join(tgtObs, "snippets", `${action.itemId}.css`);
+      if (action.operation === "remove") {
+        this.toggleSnippetEnabledInVault(action.targetVaultPath, action.itemId, false);
+        fs.rmSync(tgtCss, { force: true });
+        return;
+      }
       if (action.operation === "install" || action.operation === "update") {
         const srcCss = path.join(srcObs, "snippets", `${action.itemId}.css`);
-        const tgtCss = path.join(tgtObs, "snippets", `${action.itemId}.css`);
         atomicWriteFile(tgtCss, fs.readFileSync(srcCss));
       }
-      if (action.enableInTarget) {
+      if (action.operation === "enable-state" || action.exactEnableState) {
+        this.toggleSnippetEnabledInVault(
+          action.targetVaultPath,
+          action.itemId,
+          Boolean(action.enableInTarget)
+        );
+      } else if (action.enableInTarget) {
         this.toggleSnippetEnabledInVault(action.targetVaultPath, action.itemId, true);
       }
     } else if (action.category === "theme") {
-      const srcThemeDir = path.join(srcObs, "themes", action.itemId);
+      if (action.operation === "enable-state") {
+        this.setActiveThemeInVault(action.targetVaultPath, action.itemId);
+        return;
+      }
+      assertSafeEntryName(action.itemId);
       const tgtThemeDir = path.join(tgtObs, "themes", action.itemId);
+      if (action.operation === "remove") {
+        fs.rmSync(tgtThemeDir, { recursive: true, force: true });
+        return;
+      }
+      const srcThemeDir = path.join(srcObs, "themes", action.itemId);
       this.copyDirectoryRecursive(
         srcThemeDir,
         tgtThemeDir,
@@ -1731,19 +2093,31 @@ export class SyncEngine {
     const relPathsToTrack = new Map<string, boolean>();
     for (const act of actions) {
       if (act.category === "plugin") {
-        if (act.operation === "install" || act.operation === "update") {
+        if (
+          act.operation === "install" ||
+          act.operation === "update" ||
+          act.operation === "remove"
+        ) {
           relPathsToTrack.set(path.join("plugins", act.itemId), true);
         }
         relPathsToTrack.set("community-plugins.json", false);
       } else if (act.category === "plugin-data") {
         relPathsToTrack.set(path.join("plugins", act.itemId, "data.json"), false);
       } else if (act.category === "snippet") {
-        if (act.operation === "install" || act.operation === "update") {
+        if (
+          act.operation === "install" ||
+          act.operation === "update" ||
+          act.operation === "remove"
+        ) {
           relPathsToTrack.set(path.join("snippets", `${act.itemId}.css`), false);
         }
         relPathsToTrack.set("appearance.json", false);
       } else if (act.category === "theme") {
-        relPathsToTrack.set(path.join("themes", act.itemId), true);
+        if (act.operation === "enable-state") {
+          relPathsToTrack.set("appearance.json", false);
+        } else {
+          relPathsToTrack.set(path.join("themes", act.itemId), true);
+        }
       } else if (act.category === "core-plugin") {
         relPathsToTrack.set("core-plugins.json", false);
       } else if (act.category === "hotkeys") {
@@ -2001,6 +2375,29 @@ export class SyncEngine {
       // Ignore malformed JSON
     }
     return {};
+  }
+
+  /** Active community theme name from appearance.json (`""` = Obsidian default theme). */
+  public readVaultActiveTheme(vaultPath: string): string {
+    const appPath = path.join(this.getObsidianDir(vaultPath), "appearance.json");
+    if (!fs.existsSync(appPath)) return "";
+    try {
+      const parsed = parseJsonUnknown(fs.readFileSync(appPath, "utf8"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const val = (parsed as { cssTheme?: unknown }).cssTheme;
+        return typeof val === "string" ? val : "";
+      }
+    } catch {
+      // Ignore malformed JSON
+    }
+    return "";
+  }
+
+  public setActiveThemeInVault(vaultPath: string, themeName: string): void {
+    const appPath = path.join(this.getObsidianDir(vaultPath), "appearance.json");
+    const obj = readJsonObjectForWrite(appPath);
+    obj.cssTheme = themeName;
+    atomicWriteFile(appPath, JSON.stringify(obj, null, 2) + "\n");
   }
 
   private readVaultHotkeys(vaultPath: string): Record<string, unknown> {

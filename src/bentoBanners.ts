@@ -234,6 +234,59 @@ export function renderFleetTabBentoSVG(
   return parts.join("");
 }
 
+/**
+ * Pure-vector 76x46 "logo" bento for the Vault Fleet Sync title: a violet source hub
+ * (the plugin's layers glyph) beaming into a 2x2 fleet of synced vault tiles, each
+ * tile tinted with one of the tab accents.
+ */
+export function renderFleetLogoBentoSVG(theme: "dark" | "light" = "dark"): string {
+  const isLight = theme === "light";
+  const bg = isLight ? "#f8fafc" : "#0b101b";
+  const cell = isLight ? "#ffffff" : "#111827";
+  const stroke = isLight ? "#cbd5e1" : "#24324a";
+  const muted = isLight ? "#64748b" : "#94a3b8";
+  const beam = isLight ? "#7c3aed" : "#a78bfa";
+  const ok = isLight ? "#059669" : "#34d399";
+  const gradId = `vfs-logo-hub-${theme}`;
+  const hubTop = isLight ? "#8b5cf6" : "#a78bfa";
+  const hubBottom = isLight ? "#5b21b6" : "#6d28d9";
+
+  const tiles: Array<{ x: number; y: number; color: string }> = [
+    { x: 40, y: 5, color: isLight ? "#db2777" : "#ec4899" },
+    { x: 56, y: 5, color: isLight ? "#0284c7" : "#38bdf8" },
+    { x: 40, y: 25, color: isLight ? "#b45309" : "#f59e0b" },
+    { x: 56, y: 25, color: isLight ? "#059669" : "#34d399" },
+  ];
+
+  const parts: string[] = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 46" width="76" height="46" role="img" aria-label="Vault Fleet Sync logo">`,
+    `<defs><linearGradient id="${gradId}" x1="0" y1="0" x2="1" y2="1">`,
+    `<stop offset="0" stop-color="${hubTop}"/><stop offset="1" stop-color="${hubBottom}"/>`,
+    `</linearGradient></defs>`,
+    `<rect x="0.5" y="0.5" width="75" height="45" rx="10" fill="${bg}" stroke="${stroke}" stroke-width="1"/>`,
+    // Source hub tile with the layers glyph
+    `<rect x="5" y="5" width="28" height="36" rx="7" fill="url(#${gradId})"/>`,
+    `<path d="M19 12.5 L28 17.5 L19 22.5 L10 17.5 Z" fill="#ffffff" opacity="0.95"/>`,
+    `<path d="M10 22.5 L19 27.5 L28 22.5" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>`,
+    `<path d="M10 27.5 L19 32.5 L28 27.5" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>`,
+    // Sync beams into the fleet grid
+    `<path d="M33 17 C36.5 17 36.5 12.5 40 12.5 M33 29 C36.5 29 36.5 33.5 40 33.5" fill="none" stroke="${beam}" stroke-width="1.3" stroke-linecap="round" opacity="0.85"/>`,
+    `<circle cx="36.5" cy="23" r="1.6" fill="${beam}"/>`,
+  ];
+
+  for (const t of tiles) {
+    parts.push(
+      `<rect x="${t.x}" y="${t.y}" width="15" height="16" rx="4" fill="${cell}" stroke="${t.color}" stroke-opacity="0.55"/>`,
+      `<rect x="${t.x + 3}" y="${t.y + 3.5}" width="8" height="2.4" rx="1.2" fill="${t.color}"/>`,
+      `<rect x="${t.x + 3}" y="${t.y + 8.5}" width="5.5" height="2" rx="1" fill="${muted}" opacity="0.6"/>`,
+      `<circle cx="${t.x + 11}" cy="${t.y + 11.5}" r="2" fill="${ok}"/>`
+    );
+  }
+
+  parts.push("</svg>");
+  return parts.join("");
+}
+
 export function appendSafeSvg(host: HTMLElement, svgMarkup: string): void {
   if (!host || !svgMarkup || typeof DOMParser !== "function") return;
   try {

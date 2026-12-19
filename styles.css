@@ -35,6 +35,58 @@
   font-size: 1.25rem;
 }
 
+.vfs-logo-graphic {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.vfs-logo-graphic svg {
+  width: 61px;
+  height: 37px;
+  display: block;
+}
+
+.vfs-source-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  flex-shrink: 0;
+}
+
+.vfs-source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--interactive-accent);
+  background: rgba(167, 139, 250, 0.14);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  border: 1px solid var(--interactive-accent);
+}
+
+.theme-light .vfs-source-chip {
+  background: rgba(124, 58, 237, 0.1);
+  background: color-mix(in srgb, var(--interactive-accent) 11%, transparent);
+}
+
+.vfs-source-strip-text {
+  font-size: var(--font-ui-smaller);
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
 .vfs-btn-row {
   display: inline-flex;
   align-items: center;
@@ -373,6 +425,46 @@
   background: var(--background-secondary);
 }
 
+.vfs-table thead th.is-source-col {
+  background: rgba(167, 139, 250, 0.1);
+  background: color-mix(in srgb, var(--interactive-accent) 11%, var(--background-secondary));
+  box-shadow:
+    inset 1.5px 0 0 color-mix(in srgb, var(--interactive-accent) 55%, transparent),
+    inset -1.5px 0 0 color-mix(in srgb, var(--interactive-accent) 55%, transparent),
+    inset 0 -2px 0 var(--interactive-accent);
+}
+
+.vfs-table tbody td.is-source-col {
+  background: rgba(167, 139, 250, 0.05);
+  background: color-mix(in srgb, var(--interactive-accent) 6%, var(--background-primary));
+  box-shadow:
+    inset 1.5px 0 0 color-mix(in srgb, var(--interactive-accent) 42%, transparent),
+    inset -1.5px 0 0 color-mix(in srgb, var(--interactive-accent) 42%, transparent);
+}
+
+.vfs-table tbody tr:hover td.is-source-col {
+  background: rgba(167, 139, 250, 0.1);
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-secondary));
+}
+
+.theme-light .vfs-table thead th.is-source-col {
+  background: rgba(124, 58, 237, 0.08);
+  background: color-mix(in srgb, var(--interactive-accent) 9%, var(--background-secondary));
+}
+
+.theme-light .vfs-table tbody td.is-source-col {
+  background: rgba(124, 58, 237, 0.04);
+  background: color-mix(in srgb, var(--interactive-accent) 5%, var(--background-primary));
+}
+
+.vfs-col-source-tag {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--interactive-accent);
+}
+
 @media (max-width: 520px) {
   .vfs-table tbody td:first-child {
     position: static;
@@ -675,6 +767,22 @@ button.vfs-btn-danger:not(.clickable-icon) {
   font-weight: 600;
 }
 
+label.vfs-preview-group-header {
+  cursor: pointer;
+}
+
+.vfs-sync-mode {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vfs-sync-mode .vfs-segmented {
+  margin-bottom: 0;
+}
+
 .vfs-preview-row {
   display: flex;
   align-items: center;
@@ -711,6 +819,13 @@ button.vfs-btn-danger:not(.clickable-icon) {
   color: var(--text-muted);
 }
 
+.vfs-item-note {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
 .vfs-op-tag {
   font-family: var(--font-monospace);
   font-size: 10.5px;
@@ -719,6 +834,8 @@ button.vfs-btn-danger:not(.clickable-icon) {
   border-radius: 4px;
   background: var(--background-secondary);
   color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .vfs-op-install {
@@ -729,6 +846,52 @@ button.vfs-btn-danger:not(.clickable-icon) {
 .vfs-op-update {
   color: var(--color-orange, #f59e0b);
   background: rgba(245, 158, 11, 0.15);
+}
+
+.vfs-op-upgrade {
+  color: var(--color-blue, #38bdf8);
+  background: rgba(56, 189, 248, 0.15);
+}
+
+.theme-light .vfs-op-upgrade {
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.12);
+}
+
+.vfs-op-downgrade {
+  color: var(--color-orange, #f59e0b);
+  background: rgba(245, 158, 11, 0.18);
+}
+
+.vfs-op-replace {
+  color: var(--color-yellow, #eab308);
+  background: rgba(234, 179, 8, 0.15);
+}
+
+.theme-light .vfs-op-replace {
+  color: var(--color-orange, #b45309);
+  background: rgba(180, 83, 9, 0.12);
+}
+
+.vfs-op-enable {
+  color: var(--color-green, #10b981);
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.vfs-op-disable {
+  color: var(--text-muted);
+  background: var(--background-modifier-hover);
+}
+
+.vfs-op-set {
+  color: var(--interactive-accent);
+  background: rgba(167, 139, 250, 0.14);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+
+.vfs-op-unset {
+  color: var(--color-red, #ef4444);
+  background: rgba(239, 68, 68, 0.13);
 }
 
 .vfs-modal-footer {
@@ -876,7 +1039,8 @@ button.vfs-btn-danger:not(.clickable-icon) {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-.vfs-matrix-root .vfs-segmented button.vfs-segment {
+.vfs-matrix-root .vfs-segmented button.vfs-segment,
+.modal.vfs-modal-wide .vfs-segmented button.vfs-segment {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -894,11 +1058,13 @@ button.vfs-btn-danger:not(.clickable-icon) {
   transition: color 0.12s ease, background 0.12s ease;
 }
 
-.vfs-matrix-root .vfs-segmented button.vfs-segment:hover {
+.vfs-matrix-root .vfs-segmented button.vfs-segment:hover,
+.modal.vfs-modal-wide .vfs-segmented button.vfs-segment:hover {
   color: var(--text-normal);
 }
 
-.vfs-matrix-root .vfs-segmented button.vfs-segment.is-active {
+.vfs-matrix-root .vfs-segmented button.vfs-segment.is-active,
+.modal.vfs-modal-wide .vfs-segmented button.vfs-segment.is-active {
   background: var(--background-primary);
   color: var(--text-normal);
   border-color: var(--background-modifier-border);
@@ -992,14 +1158,6 @@ button.vfs-btn-danger:not(.clickable-icon) {
 
 .vfs-dot-drift.is-conflict {
   background: var(--color-red, #ef4444);
-}
-
-.vfs-hotkey-table thead th.is-source-col {
-  box-shadow: inset 0 -2px 0 var(--interactive-accent);
-}
-
-.vfs-hotkey-table thead th.is-source-col .vfs-col-vault-sub {
-  color: var(--interactive-accent);
 }
 
 /* Tactile keycaps */

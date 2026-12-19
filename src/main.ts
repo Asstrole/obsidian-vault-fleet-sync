@@ -17,7 +17,12 @@ import {
 } from "./secretRelay";
 import { VaultFleetSyncSettingTab } from "./settingsTab";
 import { SyncEngine } from "./syncEngine";
-import { SharedFleetState, SyncAction, SyncExecutionResult } from "./types";
+import {
+  BulkSyncMode,
+  SharedFleetState,
+  SyncAction,
+  SyncExecutionResult,
+} from "./types";
 import { normalizeVaultPath, VaultRegistry } from "./vaultRegistry";
 
 interface InternalPluginsManager {
@@ -88,25 +93,15 @@ export default class VaultFleetSyncPlugin extends Plugin {
 
     this.addCommand({
       id: "preview-and-sync-fleet",
-      name: "Preview and sync plugins across vaults",
+      name: "Sync from this vault to the fleet (preview first)",
       callback: () => {
-        this.reloadStateFromDisk();
-        const plan = this.syncEngine.buildBulkSyncPlan(
-          this.fleetState,
-          this.currentVaultPath
-        );
-        new SyncPreviewModal(
-          this.app,
-          plan,
-          async (actions) => this.executeSyncActions(actions),
-          () => this.refreshOpenViews()
-        ).open();
+        this.openSyncPreview(this.currentVaultPath);
       },
     });
 
     this.addCommand({
       id: "bootstrap-self-across-fleet",
-      name: "Bootstrap sync extension across all vaults",
+      name: "Install or update this plugin in all active vaults",
       callback: async () => {
         await this.bootstrapSelfAcrossFleet();
       },
@@ -241,6 +236,40 @@ export default class VaultFleetSyncPlugin extends Plugin {
     return res;
   }
 
+  /**
+   * Opens the bulk sync preview from `sourceVaultPath`, with a mode switch between
+   * safe "Add & update" and "Mirror exactly". Nothing is written until confirmed.
+   */
+  public openSyncPreview(
+    sourceVaultPath: string,
+    opts: { targets?: string[]; mode?: BulkSyncMode; onAfterSync?: () => void } = {}
+  ): void {
+    this.reloadStateFromDisk();
+    const build = (o: { mode: BulkSyncMode; uninstallExtras: boolean }) =>
+      this.syncEngine.buildBulkSyncPlan(this.fleetState, sourceVaultPath, opts.targets, {
+        mode: o.mode,
+        uninstallExtras: o.uninstallExtras,
+        protectedPluginIds: [this.manifest.id],
+      });
+    let plan;
+    try {
+      plan = build({ mode: opts.mode || "update", uninstallExtras: false });
+    } catch (err) {
+      new Notice(
+        `Vault Fleet Sync: could not build the sync plan. ${err instanceof Error ? err.message : String(err)}`,
+        8000
+      );
+      return;
+    }
+    new SyncPreviewModal(
+      this.app,
+      plan,
+      async (actions) => this.executeSyncActions(actions),
+      opts.onAfterSync || (() => this.refreshOpenViews()),
+      build
+    ).open();
+  }
+
   public async togglePluginInVault(
     vaultPath: string,
     pluginId: string,
@@ -279,7 +308,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
       new Notice("Vault Fleet Sync is already up to date in all active vaults.");
     } else {
       new Notice(
-        `Bootstrapped Vault Fleet Sync to ${res.executedCount} vault(s).`
+        `Installed or updated Vault Fleet Sync in ${res.executedCount} vault(s).`
       );
     }
   }
@@ -688,6 +717,15 @@ export default class VaultFleetSyncPlugin extends Plugin {
         await mgr.loadManifests();
       }
       for (const act of actions) {
+        const turnsOff =
+          act.operation === "remove" ||
+          ((act.operation === "enable-state" || act.exactEnableState) && !act.enableInTarget);
+        if (turnsOff) {
+          if (mgr.enabledPlugins?.has(act.itemId) && mgr.disablePluginAndSave) {
+            await mgr.disablePluginAndSave(act.itemId);
+          }
+          continue;
+        }
         if (act.enableInTarget && mgr.enablePluginAndSave) {
           if (mgr.enabledPlugins?.has(act.itemId) && mgr.disablePluginAndSave) {
             await mgr.disablePluginAndSave(act.itemId);

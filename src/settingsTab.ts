@@ -1,10 +1,6 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type VaultFleetSyncPlugin from "./main";
-import {
-  AddVaultModal,
-  SyncPreviewModal,
-  VaultExclusionsModal,
-} from "./previewModal";
+import { AddVaultModal, VaultExclusionsModal } from "./previewModal";
 import { DataJsonSyncMode } from "./types";
 
 export class VaultFleetSyncSettingTab extends PluginSettingTab {
@@ -36,18 +32,15 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
       )
       .addButton((btn) =>
         btn
-          .setButtonText("Preview & sync fleet")
+          .setButtonText("Sync from this vault…")
+          .setTooltip(
+            "Preview what this vault would copy into the other active vaults. Choose safe add and update, or mirror this vault exactly. Nothing is written until you confirm."
+          )
           .setCta()
           .onClick(() => {
-            const plan = this.plugin
-              .getSyncEngine()
-              .buildBulkSyncPlan(state, this.plugin.getCurrentVaultPath());
-            new SyncPreviewModal(
-              this.app,
-              plan,
-              async (actions) => this.plugin.executeSyncActions(actions),
-              () => this.display()
-            ).open();
+            this.plugin.openSyncPreview(this.plugin.getCurrentVaultPath(), {
+              onAfterSync: () => this.display(),
+            });
           })
       );
 
@@ -149,12 +142,12 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
     }
 
     new Setting(containerEl)
-      .setName("Bootstrap sync plugin across all active vaults")
+      .setName("Install this plugin in all active vaults")
       .setDesc(
-        "Copies and enables this extension in every active vault above so you can push or pull from whichever vault you have open."
+        "Installs or updates Vault Fleet Sync itself in every active vault above and turns it on there, so the fleet matrix opens from whichever vault you are in. Your other plugins, settings, and notes are not touched."
       )
       .addButton((btn) =>
-        btn.setButtonText("Bootstrap to all vaults").onClick(async () => {
+        btn.setButtonText("Install in all vaults").onClick(async () => {
           await this.plugin.bootstrapSelfAcrossFleet();
           this.display();
         })
