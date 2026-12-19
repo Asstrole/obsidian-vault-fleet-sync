@@ -1054,6 +1054,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
       if (this.lastSyncError) {
         this.statusBarEl.empty();
         this.statusBarEl.removeClass("is-drift");
+        this.statusBarEl.removeClass("is-synced");
         this.statusBarEl.removeClass("vfs-status-autosync-armed");
         this.statusBarEl.addClass("vfs-status-error");
         this.statusBarEl.createSpan({ cls: "vfs-status-led is-error" });
@@ -1075,6 +1076,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
         const eligible = this.getAutoSyncEligibleVaultCount();
         this.statusBarEl.empty();
         this.statusBarEl.removeClass("is-drift");
+        this.statusBarEl.removeClass("is-synced");
         this.statusBarEl.addClass("vfs-status-autosync-armed");
         this.statusBarEl.createSpan({ cls: "vfs-status-led" });
         this.statusBarEl.createSpan({
@@ -1099,9 +1101,15 @@ export default class VaultFleetSyncPlugin extends Plugin {
         snap.plugins.filter((p) => p.hasDrift).length +
         snap.snippets.filter((s) => s.hasDrift).length;
       if (driftCount === 0) {
-        this.statusBarEl.setText("Fleet: in sync");
         this.statusBarEl.removeClass("is-drift");
+        this.statusBarEl.addClass("is-synced");
+        this.statusBarEl.createSpan({ cls: "vfs-status-led is-steady" });
+        this.statusBarEl.createSpan({
+          cls: "vfs-status-autosync-label",
+          text: "Fleet: in sync",
+        });
       } else {
+        this.statusBarEl.removeClass("is-synced");
         this.statusBarEl.setText(`Fleet: ${driftCount} drift`);
         this.statusBarEl.addClass("is-drift");
       }

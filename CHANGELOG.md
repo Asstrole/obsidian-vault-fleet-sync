@@ -2,6 +2,11 @@
 
 All notable changes to Vault Fleet Sync are documented here.
 
+## 1.5.5 — 2026-12-19
+
+### Changed
+- **Status bar in-sync indicator (`src/main.ts`, `styles.css`):** Added a steady emerald green status light beside the neutral gray `Fleet: in sync` status bar text when Auto-Sync is off and all active vaults are synced (steady green = in sync, pulsing green = live auto-sync active, amber = drift, pulsing red = sync error).
+
 ## 1.5.4 — 2026-12-19
 
 ### Added

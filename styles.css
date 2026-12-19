@@ -953,6 +953,9 @@ label.vfs-preview-group-header {
 }
 
 .vfs-statusbar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
 }
 
@@ -1394,6 +1397,15 @@ label.vfs-preview-group-header {
 
 .theme-light .vfs-status-led {
   background: #059669;
+}
+
+.vfs-status-led.is-steady {
+  animation: none;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.55);
+}
+
+.theme-light .vfs-status-led.is-steady {
+  box-shadow: 0 0 5px rgba(5, 150, 105, 0.45);
 }
 
 .vfs-status-led.is-error {
