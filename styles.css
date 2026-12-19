@@ -848,3 +848,274 @@ button.vfs-btn-danger:not(.clickable-icon) {
   opacity: 0.6;
   border-style: dashed;
 }
+
+/* ==========================================================================
+   Core & hotkeys: segmented sub-switcher + hotkeys diff matrix (1.3.0)
+   ========================================================================== */
+
+.vfs-body-matrix > .vfs-segmented,
+.vfs-body-matrix > .vfs-hotkey-bar,
+.vfs-body-matrix > .vfs-empty {
+  flex-shrink: 0;
+}
+
+.vfs-segmented {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+.theme-light .vfs-segmented {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.vfs-matrix-root .vfs-segmented button.vfs-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.vfs-matrix-root .vfs-segmented button.vfs-segment:hover {
+  color: var(--text-normal);
+}
+
+.vfs-matrix-root .vfs-segmented button.vfs-segment.is-active {
+  background: var(--background-primary);
+  color: var(--text-normal);
+  border-color: var(--background-modifier-border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.vfs-segment-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.vfs-segment-badge.is-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--color-orange, #f59e0b);
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
+.vfs-segment-badge.is-drift {
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.theme-light .vfs-segment-badge.is-drift {
+  background: rgba(2, 132, 199, 0.1);
+  color: #0284c7;
+  border-color: rgba(2, 132, 199, 0.3);
+}
+
+.vfs-hotkey-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vfs-hotkey-summary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.vfs-hotkey-sep {
+  color: var(--text-faint);
+}
+
+.vfs-hotkey-stat.is-drift {
+  color: var(--interactive-accent);
+}
+
+.vfs-hotkey-stat.is-warn {
+  color: var(--color-orange, #f59e0b);
+}
+
+.vfs-hotkey-id-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.vfs-hotkey-cmd-id {
+  font-family: var(--font-monospace);
+  font-size: 10.5px;
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+
+.vfs-hotkey-badge {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--color-orange, #f59e0b);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  white-space: nowrap;
+}
+
+.vfs-dot-drift.is-conflict {
+  background: var(--color-red, #ef4444);
+}
+
+.vfs-hotkey-table thead th.is-source-col {
+  box-shadow: inset 0 -2px 0 var(--interactive-accent);
+}
+
+.vfs-hotkey-table thead th.is-source-col .vfs-col-vault-sub {
+  color: var(--interactive-accent);
+}
+
+/* Tactile keycaps */
+.vfs-matrix-root kbd.vfs-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 5px;
+  font-family: var(--font-monospace);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-normal);
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom-width: 2px;
+  border-bottom-color: rgba(0, 0, 0, 0.45);
+  background: linear-gradient(
+    180deg,
+    var(--background-modifier-hover) 0%,
+    var(--background-secondary) 100%
+  );
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.theme-light .vfs-matrix-root kbd.vfs-kbd {
+  border-color: rgba(0, 0, 0, 0.14);
+  border-bottom-color: rgba(0, 0, 0, 0.26);
+  background: linear-gradient(180deg, #ffffff 0%, var(--background-secondary) 100%);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.vfs-matrix-root .vfs-table .vfs-cell-pill {
+  gap: 4px;
+}
+
+.vfs-matrix-root .vfs-table span.vfs-cell-pill {
+  cursor: default;
+}
+
+.vfs-matrix-root .vfs-table span.vfs-cell-pill:hover {
+  transform: none;
+}
+
+.vfs-matrix-root .vfs-table .vfs-cell-pill.is-unbound {
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  border: 1px dashed var(--background-modifier-border);
+}
+
+.vfs-matrix-root .vfs-table .vfs-cell-pill.is-neutral {
+  background: var(--background-primary);
+  color: var(--text-muted);
+  border-color: var(--background-modifier-border);
+}
+
+.vfs-matrix-root .vfs-hotkey-table .vfs-cell-pill.is-missing {
+  color: #a78bfa;
+  border: 1px dashed rgba(167, 139, 250, 0.75);
+  background: rgba(167, 139, 250, 0.06);
+}
+
+.theme-light .vfs-matrix-root .vfs-hotkey-table .vfs-cell-pill.is-missing {
+  color: #7c3aed;
+  border-color: rgba(124, 58, 237, 0.6);
+  background: rgba(124, 58, 237, 0.05);
+}
+
+.vfs-hk-plus {
+  font-weight: 700;
+}
+
+.vfs-hk-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vfs-hk-unset {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.vfs-hk-unbound {
+  font-size: 11px;
+}
+
+.vfs-hk-flag {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.vfs-hk-flag.is-warn {
+  color: var(--color-orange, #f59e0b);
+}
+
+.vfs-hk-flag.is-collision {
+  color: var(--color-yellow, #eab308);
+}
+
+.vfs-matrix-root button.vfs-btn-warn {
+  color: var(--color-orange, #f59e0b);
+}
+
+.vfs-op-remove {
+  color: var(--color-red, #ef4444);
+  background: rgba(239, 68, 68, 0.13);
+}
+
+.vfs-op-merge {
+  color: var(--interactive-accent);
+}
+
+.vfs-confirm-line {
+  font-size: var(--font-ui-small);
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}

@@ -1,7 +1,8 @@
-import { ItemView, Notice, WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Notice, Platform, WorkspaceLeaf } from "obsidian";
 import type VaultFleetSyncPlugin from "./main";
 import {
   AddVaultModal,
+  ConfirmActionModal,
   SyncPreviewModal,
   VaultExclusionsModal,
 } from "./previewModal";
@@ -18,24 +19,71 @@ import {
   SecretMatrixRow,
 } from "./secretRelay";
 import {
+  bindingsEqual,
+  findChordCollisions,
+  formatHotkeyChord,
+} from "./syncEngine";
+import {
   DiscoveredVaultStatus,
   FleetPluginRow,
   FleetSnapshot,
+  HotkeyChord,
+  HotkeyMatrixRow,
+  SyncAction,
+  VaultHotkeyCell,
 } from "./types";
 
 export const VIEW_TYPE_FLEET_MATRIX = "vault-fleet-matrix-view";
 
 type MatrixTab = FleetTabId;
 type DriftFilter = "all" | "drift" | "current";
+type CoreSubTab = "hotkeys" | "core";
+type TooltipPosition = "top" | "bottom" | "left" | "right";
+
+/** Native Obsidian tooltip + accessible name (no `title` attributes). */
+function setTip(
+  el: HTMLElement,
+  text: string,
+  position: TooltipPosition = "top"
+): void {
+  el.setAttribute("aria-label", text);
+  el.setAttribute("data-tooltip-position", position);
+}
+
+/** `missing` → null, `unbound` → [], `bound` → chords (mirrors normalizeHotkeyBindings). */
+function cellBindings(cell: VaultHotkeyCell | undefined): HotkeyChord[] | null {
+  if (!cell || cell.status === "missing") return null;
+  return cell.status === "unbound" ? [] : cell.bindings;
+}
+
+function prettifyCommandId(commandId: string): string {
+  const idx = commandId.indexOf(":");
+  let rest = idx >= 0 ? commandId.slice(idx + 1) : commandId;
+  if (rest.includes("/")) {
+    rest = rest.slice(rest.lastIndexOf("/") + 1);
+  }
+  rest = rest.replace(/\.md$/i, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!rest) return commandId;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+function isTemplaterTemplateCommand(commandId: string): boolean {
+  if (!commandId.startsWith("templater-obsidian:")) return false;
+  const rest = commandId.slice("templater-obsidian:".length);
+  return rest.includes("/") || /\.md$/i.test(rest);
+}
 
 export class FleetMatrixView extends ItemView {
   private plugin: VaultFleetSyncPlugin;
   private activeTab: MatrixTab = "plugins";
+  private coreSubTab: CoreSubTab = "hotkeys";
   private driftFilter: DriftFilter = "all";
   private searchQuery = "";
   private selectedSourceVaultPath = "";
   private selectedBackupVaultPath = "";
   private pendingScrollReset = false;
+  private lastSnapshot: FleetSnapshot | null = null;
+  private searchDebounceTimer: number | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: VaultFleetSyncPlugin) {
     super(leaf);
@@ -66,6 +114,11 @@ export class FleetMatrixView extends ItemView {
 
   public async onClose(): Promise<void> {
     await Promise.resolve();
+    if (this.searchDebounceTimer !== null) {
+      window.clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = null;
+    }
+    this.lastSnapshot = null;
     this.contentEl.empty();
   }
 
@@ -96,7 +149,7 @@ export class FleetMatrixView extends ItemView {
 
     const state = this.plugin.getFleetState();
     const snapshot = this.plugin.getSyncEngine().buildFleetSnapshot(state);
-
+    this.lastSnapshot = snapshot;
     if (
       !this.selectedSourceVaultPath ||
       !snapshot.vaults.some((v) => v.config.path === this.selectedSourceVaultPath)
@@ -147,10 +200,12 @@ export class FleetMatrixView extends ItemView {
     const bootstrapBtn = headerActions.createEl("button", {
       cls: "vfs-btn",
       text: "Bootstrap sync plugin",
-      attr: {
-        title: "Install or update this extension across all active fleet vaults",
-      },
     });
+    setTip(
+      bootstrapBtn,
+      "Install or update this extension across all active fleet vaults",
+      "bottom"
+    );
     bootstrapBtn.addEventListener("click", () => {
       void (async () => {
         await this.plugin.bootstrapSelfAcrossFleet();
@@ -193,7 +248,7 @@ export class FleetMatrixView extends ItemView {
       },
       {
         id: "core",
-        label: `⚙️ Core & hotkeys (${snapshot.corePlugins.length})`,
+        label: `⚙️ Core & hotkeys (${snapshot.corePlugins.length} · ${snapshot.hotkeys.length})`,
       },
       {
         id: "secrets",
@@ -278,39 +333,26 @@ export class FleetMatrixView extends ItemView {
   }
 
   private renderFilterToolbar(container: HTMLElement): void {
+    const isHotkeys = this.activeTab === "core" && this.coreSubTab === "hotkeys";
     const bar = container.createDiv({ cls: "vfs-filter-bar" });
     const search = bar.createEl("input", {
       type: "search",
       cls: "vfs-search-input",
-      placeholder: "Filter by name or ID...",
+      placeholder: isHotkeys
+        ? "Filter by command, ID, or keys (e.g. Alt+F)..."
+        : "Filter by name or ID...",
     });
+    search.setAttribute("aria-label", "Filter matrix rows");
     search.value = this.searchQuery;
     search.addEventListener("input", () => {
       this.searchQuery = search.value;
-      const body = this.contentEl.querySelector<HTMLElement>(".vfs-body");
-      if (body) {
-        const prevLefts = Array.from(
-          body.querySelectorAll<HTMLElement>(".vfs-table-wrap")
-        ).map((el) => el.scrollLeft);
-        body.empty();
-        const state = this.plugin.getFleetState();
-        const snapshot = this.plugin.getSyncEngine().buildFleetSnapshot(state);
-        const activeVaults = snapshot.vaults.filter((v) => v.config.enabledInFleet);
-        if (this.activeTab === "plugins") {
-          this.renderPluginsMatrix(body, snapshot, activeVaults);
-        } else if (this.activeTab === "appearance") {
-          this.renderAppearanceMatrix(body, snapshot, activeVaults);
-        } else if (this.activeTab === "core") {
-          this.renderCoreMatrix(body, snapshot, activeVaults);
-        }
-        body
-          .querySelectorAll<HTMLElement>(".vfs-table-wrap")
-          .forEach((el, idx) => {
-            if (prevLefts[idx]) {
-              el.scrollLeft = prevLefts[idx];
-            }
-          });
+      if (this.searchDebounceTimer !== null) {
+        window.clearTimeout(this.searchDebounceTimer);
       }
+      this.searchDebounceTimer = window.setTimeout(() => {
+        this.searchDebounceTimer = null;
+        this.rerenderBodyForSearch();
+      }, 120);
     });
 
     const pills = bar.createDiv({ cls: "vfs-pill-group" });
@@ -334,7 +376,39 @@ export class FleetMatrixView extends ItemView {
 
     bar.createSpan({
       cls: "vfs-hint",
-      text: "Tip: Click any missing or outdated cell to push directly, or click an up-to-date cell to toggle on/off.",
+      text: isHotkeys
+        ? "Tip: Click + to push a hotkey, ⚠ to overwrite with the source binding, Shift-click to remove from one vault, or right-click a cell for more."
+        : "Tip: Click any missing or outdated cell to push directly, or click an up-to-date cell to toggle on/off.",
+    });
+  }
+
+  /** Re-renders only the matrix body from the cached snapshot (no plugin re-hashing per keystroke). */
+  private rerenderBodyForSearch(): void {
+    const body = this.contentEl.querySelector<HTMLElement>(".vfs-body");
+    if (!body) return;
+    let snapshot = this.lastSnapshot;
+    if (!snapshot) {
+      snapshot = this.plugin
+        .getSyncEngine()
+        .buildFleetSnapshot(this.plugin.getFleetState());
+      this.lastSnapshot = snapshot;
+    }
+    const prevLefts = Array.from(
+      body.querySelectorAll<HTMLElement>(".vfs-table-wrap")
+    ).map((el) => el.scrollLeft);
+    body.empty();
+    const activeVaults = snapshot.vaults.filter((v) => v.config.enabledInFleet);
+    if (this.activeTab === "plugins") {
+      this.renderPluginsMatrix(body, snapshot, activeVaults);
+    } else if (this.activeTab === "appearance") {
+      this.renderAppearanceMatrix(body, snapshot, activeVaults);
+    } else if (this.activeTab === "core") {
+      this.renderCoreMatrix(body, snapshot, activeVaults);
+    }
+    body.querySelectorAll<HTMLElement>(".vfs-table-wrap").forEach((el, idx) => {
+      if (prevLefts[idx]) {
+        el.scrollLeft = prevLefts[idx];
+      }
     });
   }
 
@@ -408,10 +482,8 @@ export class FleetMatrixView extends ItemView {
     titleLine.createSpan({ cls: "vfs-plugin-name", text: row.name });
     titleLine.createSpan({ cls: "vfs-plugin-id", text: row.id });
     if (row.hasDrift) {
-      titleLine.createSpan({
-        cls: "vfs-dot-drift",
-        attr: { title: "Fleet drift detected" },
-      });
+      const dot = titleLine.createSpan({ cls: "vfs-dot-drift" });
+      setTip(dot, "Fleet drift detected");
     }
     if (row.description) {
       metaTd.createDiv({ cls: "vfs-plugin-desc", text: row.description });
@@ -428,10 +500,11 @@ export class FleetMatrixView extends ItemView {
     const broadcastBtn = actWrap.createEl("button", {
       cls: "vfs-mini-btn",
       text: "Broadcast →",
-      attr: {
-        title: `Push ${row.name} (v${row.bestVersion}) to all active non-excluded vaults`,
-      },
     });
+    setTip(
+      broadcastBtn,
+      `Push ${row.name} (v${row.bestVersion}) to all active non-excluded vaults`
+    );
     broadcastBtn.addEventListener("click", () => {
       void (async () => {
         const targetPaths = vaultColumns
@@ -462,10 +535,11 @@ export class FleetMatrixView extends ItemView {
       const dataBtn = actWrap.createEl("button", {
         cls: "vfs-mini-btn",
         text: "Settings",
-        attr: {
-          title: `Push secret-scrubbed data.json for ${row.name} to active vaults`,
-        },
       });
+      setTip(
+        dataBtn,
+        `Push secret-scrubbed data.json for ${row.name} to active vaults`
+      );
       dataBtn.addEventListener("click", () => {
         const targetPaths = vaultColumns
           .filter(
@@ -510,8 +584,8 @@ export class FleetMatrixView extends ItemView {
         const btn = td.createEl("button", {
           cls: "vfs-cell-pill is-excluded",
           text: "⊘ Excluded",
-          attr: { title: "Click to remove exclusion for this vault" },
         });
+        setTip(btn, `Excluded from ${v.config.name}. Click to remove the exclusion.`);
         btn.addEventListener("click", () => {
           void (async () => {
             v.config.excludedPlugins = v.config.excludedPlugins.filter(
@@ -525,10 +599,8 @@ export class FleetMatrixView extends ItemView {
         const btn = td.createEl("button", {
           cls: "vfs-cell-pill is-missing",
           text: "+ Install",
-          attr: {
-            title: `Click to install ${row.name} v${row.bestVersion} into ${v.config.name}`,
-          },
         });
+        setTip(btn, `Install ${row.name} v${row.bestVersion} into ${v.config.name}`);
         btn.addEventListener("click", () => {
           void (async () => {
             const actions = this.plugin
@@ -554,10 +626,11 @@ export class FleetMatrixView extends ItemView {
         const btn = td.createEl("button", {
           cls: "vfs-cell-pill is-outdated",
           text: label,
-          attr: {
-            title: `Click to update ${v.config.name} to latest fleet copy (v${row.bestVersion})`,
-          },
         });
+        setTip(
+          btn,
+          `Update ${row.name} in ${v.config.name} to the latest fleet copy (v${row.bestVersion})`
+        );
         btn.addEventListener("click", () => {
           void (async () => {
             const actions = this.plugin
@@ -579,12 +652,13 @@ export class FleetMatrixView extends ItemView {
         const btn = td.createEl("button", {
           cls: `vfs-cell-pill ${inst.enabled ? "is-ok" : "is-disabled"}`,
           text: inst.enabled ? `✓ v${inst.version}` : `◐ v${inst.version} off`,
-          attr: {
-            title: inst.enabled
-              ? `Enabled in ${v.config.name} (click to disable)`
-              : `Disabled in ${v.config.name} (click to enable)`,
-          },
         });
+        setTip(
+          btn,
+          inst.enabled
+            ? `${row.name} is enabled in ${v.config.name} (click to disable)`
+            : `${row.name} is disabled in ${v.config.name} (click to enable)`
+        );
         btn.addEventListener("click", () => {
           void (async () => {
             await this.plugin.togglePluginInVault(
@@ -741,14 +815,24 @@ export class FleetMatrixView extends ItemView {
               cls: `vfs-cell-pill ${inst.enabled ? "is-ok" : "is-disabled"}`,
               text: inst.enabled ? "✓ Enabled" : "◐ Off",
             });
+            setTip(
+              btn,
+              inst.enabled
+                ? `${s.name}.css is enabled in ${v.config.name} (click to disable)`
+                : `${s.name}.css is disabled in ${v.config.name} (click to enable)`
+            );
             btn.addEventListener("click", () => {
-              this.plugin
-                .getSyncEngine()
-                .toggleSnippetEnabledInVault(
-                  v.config.path,
-                  s.name,
-                  !inst.enabled
-                );
+              try {
+                this.plugin
+                  .getSyncEngine()
+                  .toggleSnippetEnabledInVault(
+                    v.config.path,
+                    s.name,
+                    !inst.enabled
+                  );
+              } catch (err) {
+                this.noticeError(`Could not toggle ${s.name}.css`, err);
+              }
               this.render();
             });
           }
@@ -846,52 +930,79 @@ export class FleetMatrixView extends ItemView {
     }
   }
 
+  private noticeError(prefix: string, err: unknown): void {
+    new Notice(
+      `Vault Fleet Sync: ${prefix}. ${err instanceof Error ? err.message : String(err)}`,
+      8000
+    );
+  }
+
   private renderCoreMatrix(
     container: HTMLElement,
     snapshot: FleetSnapshot,
     vaultColumns: DiscoveredVaultStatus[]
   ): void {
-    const hkCard = container.createDiv({ cls: "vfs-callout" });
-    const hkTop = hkCard.createDiv({ cls: "vfs-preview-toolbar" });
-    const countsText = vaultColumns
-      .map(
-        (v) =>
-          `${v.config.name}: ${snapshot.hotkeyCountsByVault[v.config.path] || 0} custom hotkey(s)`
-      )
-      .join(" · ");
-    const hkInfo = hkTop.createDiv();
-    hkInfo.createEl("strong", { text: "Additive hotkeys sync" });
-    hkInfo.createDiv({ cls: "vfs-muted", text: countsText });
+    const hotkeyDrift = snapshot.hotkeys.filter((r) => r.hasDrift).length;
+    const hotkeyConflicts = snapshot.hotkeys.filter((r) => r.hasConflict).length;
+    const coreDrift = snapshot.corePlugins.filter((c) => c.hasDrift).length;
 
-    const hkBtn = hkTop.createEl("button", {
-      cls: "vfs-btn",
-      text: "Merge source hotkeys → fleet",
+    const switcher = container.createDiv({
+      cls: "vfs-segmented",
+      attr: { role: "tablist", "aria-label": "Core and hotkeys sections" },
     });
-    hkBtn.addEventListener("click", () => {
-      void (async () => {
-        const targets = vaultColumns
-          .map((v) => v.config.path)
-          .filter((p) => p !== this.selectedSourceVaultPath);
-        const actions = this.plugin
-          .getSyncEngine()
-          .buildSingleItemActions(
-            this.plugin.getFleetState(),
-            "hotkeys",
-            "hotkeys.json",
-            this.selectedSourceVaultPath,
-            targets,
-            false
-          );
-        if (actions.length === 0) {
-          new Notice("All target vaults already contain source hotkey commands.");
-          return;
-        }
-        const res = await this.plugin.executeSyncActions(actions);
-        new Notice(`Merged missing hotkeys into ${res.executedCount} vault(s).`);
+
+    const makeSegment = (
+      id: CoreSubTab,
+      label: string,
+      badgeText: string,
+      badgeCls: string
+    ): void => {
+      const isActive = this.coreSubTab === id;
+      const seg = switcher.createEl("button", {
+        cls: `vfs-segment${isActive ? " is-active" : ""}`,
+        attr: { role: "tab", "aria-selected": isActive ? "true" : "false" },
+      });
+      seg.createSpan({ text: label });
+      if (badgeText) {
+        seg.createSpan({ cls: `vfs-segment-badge ${badgeCls}`, text: badgeText });
+      }
+      seg.addEventListener("click", () => {
+        if (this.coreSubTab === id) return;
+        this.coreSubTab = id;
+        this.pendingScrollReset = true;
         this.render();
-      })();
-    });
+      });
+    };
 
+    makeSegment(
+      "hotkeys",
+      `⌨️ Hotkeys (${snapshot.hotkeys.length})`,
+      hotkeyConflicts > 0
+        ? `${hotkeyConflicts} conflict${hotkeyConflicts === 1 ? "" : "s"}`
+        : hotkeyDrift > 0
+        ? `${hotkeyDrift} drifted`
+        : "",
+      hotkeyConflicts > 0 ? "is-warn" : "is-drift"
+    );
+    makeSegment(
+      "core",
+      `⚙️ Core plugins (${snapshot.corePlugins.length})`,
+      coreDrift > 0 ? `${coreDrift} drifted` : "",
+      "is-drift"
+    );
+
+    if (this.coreSubTab === "hotkeys") {
+      this.renderHotkeysMatrix(container, snapshot, vaultColumns);
+    } else {
+      this.renderCorePluginsTable(container, snapshot, vaultColumns);
+    }
+  }
+
+  private renderCorePluginsTable(
+    container: HTMLElement,
+    snapshot: FleetSnapshot,
+    vaultColumns: DiscoveredVaultStatus[]
+  ): void {
     const q = this.searchQuery.trim().toLowerCase();
     const coreRows = snapshot.corePlugins.filter((c) => {
       if (q && !c.id.toLowerCase().includes(q)) return false;
@@ -905,7 +1016,18 @@ export class FleetMatrixView extends ItemView {
       return true;
     });
 
-    const wrap = container.createDiv({ cls: "vfs-table-wrap vfs-mt-12" });
+    if (coreRows.length === 0) {
+      container.createDiv({
+        cls: "vfs-empty",
+        text:
+          snapshot.corePlugins.length === 0
+            ? "No core-plugins.json found in any active vault."
+            : "No core plugins match the current filter.",
+      });
+      return;
+    }
+
+    const wrap = container.createDiv({ cls: "vfs-table-wrap" });
     const table = wrap.createEl("table", { cls: "vfs-table" });
     const hr = table.createEl("thead").createEl("tr");
     hr.createEl("th", { text: "Core plugin" });
@@ -928,6 +1050,7 @@ export class FleetMatrixView extends ItemView {
         cls: "vfs-mini-btn",
         text: "Match source →",
       });
+      setTip(bBtn, `Set "${c.id}" in every active vault to match the source vault`);
       bBtn.addEventListener("click", () => {
         void (async () => {
           const targets = vaultColumns
@@ -947,7 +1070,6 @@ export class FleetMatrixView extends ItemView {
           new Notice(
             `Matched core plugin "${c.id}" across ${res.executedCount} vault(s).`
           );
-          this.render();
         })();
       });
 
@@ -958,14 +1080,708 @@ export class FleetMatrixView extends ItemView {
           cls: `vfs-cell-pill ${val ? "is-ok" : "is-disabled"}`,
           text: val === undefined ? "— unset" : val ? "✓ On" : "◐ Off",
         });
+        setTip(
+          btn,
+          val
+            ? `"${c.id}" is on in ${v.config.name} (click to turn off)`
+            : `"${c.id}" is off in ${v.config.name} (click to turn on)`
+        );
         btn.addEventListener("click", () => {
-          this.plugin
-            .getSyncEngine()
-            .setCorePluginInVault(v.config.path, c.id, !val);
+          try {
+            this.plugin
+              .getSyncEngine()
+              .setCorePluginInVault(v.config.path, c.id, !val);
+          } catch (err) {
+            this.noticeError(`Could not toggle core plugin "${c.id}"`, err);
+          }
           this.render();
         });
       }
     }
+  }
+
+  private resolveCommandName(commandId: string): string {
+    const registry = (
+      this.app as unknown as {
+        commands?: { commands?: Record<string, { name?: unknown } | undefined> };
+      }
+    ).commands?.commands;
+    const name = registry?.[commandId]?.name;
+    if (typeof name === "string" && name.trim()) return name;
+    return prettifyCommandId(commandId);
+  }
+
+  private renderKeycaps(
+    parent: HTMLElement,
+    bindings: HotkeyChord[] | null,
+    isMac: boolean
+  ): void {
+    if (bindings === null) {
+      parent.createSpan({ cls: "vfs-hk-unset", text: "— Not set" });
+      return;
+    }
+    if (bindings.length === 0) {
+      parent.createSpan({ cls: "vfs-hk-unbound", text: "⊘ Unbound" });
+      return;
+    }
+    for (const chord of bindings) {
+      parent.createEl("kbd", { cls: "vfs-kbd", text: formatHotkeyChord(chord, isMac) });
+    }
+  }
+
+  private describeBindings(bindings: HotkeyChord[] | null, isMac: boolean): string {
+    if (bindings === null) return "Not set";
+    if (bindings.length === 0) return "Unbound";
+    return bindings.map((c) => formatHotkeyChord(c, isMac)).join(", ");
+  }
+
+  private async runHotkeyActions(
+    actions: SyncAction[],
+    successText: (count: number) => string,
+    emptyText: string
+  ): Promise<void> {
+    if (actions.length === 0) {
+      new Notice(emptyText);
+      return;
+    }
+    try {
+      const res = await this.plugin.executeSyncActions(actions);
+      if (res.executedCount > 0) {
+        new Notice(successText(res.executedCount));
+      }
+    } catch (err) {
+      this.noticeError("Hotkey sync failed", err);
+      this.render();
+    }
+  }
+
+  private renderHotkeysMatrix(
+    container: HTMLElement,
+    snapshot: FleetSnapshot,
+    vaultColumns: DiscoveredVaultStatus[]
+  ): void {
+    const isMac = Platform.isMacOS;
+    const sourcePath = this.selectedSourceVaultPath;
+    const sourceVault = snapshot.vaults.find((v) => v.config.path === sourcePath);
+    const sourceName = sourceVault?.config.name || "source";
+    const targetColumns = vaultColumns.filter((v) => v.config.path !== sourcePath);
+
+    const total = snapshot.hotkeys.length;
+    const drifted = snapshot.hotkeys.filter((r) => r.hasDrift).length;
+    const conflicts = snapshot.hotkeys.filter((r) => r.hasConflict).length;
+
+    let missingPushCount = 0;
+    for (const row of snapshot.hotkeys) {
+      if (cellBindings(row.byVault[sourcePath]) === null) continue;
+      missingPushCount += targetColumns.filter(
+        (v) => row.byVault[v.config.path]?.status === "missing"
+      ).length;
+    }
+
+    const bar = container.createDiv({ cls: "vfs-hotkey-bar" });
+    const summary = bar.createDiv({ cls: "vfs-hotkey-summary" });
+    summary.createSpan({
+      text: `${total} custom hotkey${total === 1 ? "" : "s"}`,
+    });
+    summary.createSpan({ cls: "vfs-hotkey-sep", text: "·" });
+    summary.createSpan({
+      cls: drifted > 0 ? "vfs-hotkey-stat is-drift" : "vfs-hotkey-stat",
+      text: `${drifted} drifted`,
+    });
+    summary.createSpan({ cls: "vfs-hotkey-sep", text: "·" });
+    summary.createSpan({
+      cls: conflicts > 0 ? "vfs-hotkey-stat is-warn" : "vfs-hotkey-stat",
+      text: `${conflicts} conflict${conflicts === 1 ? "" : "s"}`,
+    });
+
+    const mergeBtn = bar.createEl("button", {
+      cls: "vfs-btn",
+      text: `Merge missing from ${sourceName} → fleet`,
+    });
+    mergeBtn.disabled = missingPushCount === 0;
+    setTip(
+      mergeBtn,
+      missingPushCount === 0
+        ? `Every active vault already has all of ${sourceName}'s custom hotkeys`
+        : `Additively copy ${missingPushCount} missing binding(s) from ${sourceName}. Existing bindings in target vaults are never overwritten.`,
+      "bottom"
+    );
+    mergeBtn.addEventListener("click", () => {
+      void (async () => {
+        const actions = this.plugin
+          .getSyncEngine()
+          .buildSingleItemActions(
+            this.plugin.getFleetState(),
+            "hotkeys",
+            "hotkeys.json",
+            sourcePath,
+            targetColumns.map((v) => v.config.path),
+            false
+          );
+        await this.runHotkeyActions(
+          actions,
+          (n) => `Merged missing hotkeys from ${sourceName} into ${n} vault(s).`,
+          `All target vaults already contain ${sourceName}'s hotkey commands.`
+        );
+      })();
+    });
+
+    if (total === 0) {
+      container.createDiv({
+        cls: "vfs-empty",
+        text: "No custom hotkeys found in any vault's hotkeys.json. Hotkeys you customize under Settings → Hotkeys appear here.",
+      });
+      return;
+    }
+
+    const q = this.searchQuery.trim().toLowerCase();
+    const qCompact = q.replace(/\s+/g, "");
+    const rows = snapshot.hotkeys.filter((row) => {
+      if (q) {
+        const name = this.resolveCommandName(row.commandId).toLowerCase();
+        const id = row.commandId.toLowerCase();
+        let keyText = "";
+        for (const cell of Object.values(row.byVault)) {
+          for (const chord of cell.bindings) {
+            keyText += ` ${formatHotkeyChord(chord, false)} ${formatHotkeyChord(chord, true)} ${[
+              ...chord.modifiers,
+              chord.key,
+            ].join("+")}`;
+          }
+          if (cell.status === "unbound") keyText += " unbound";
+        }
+        const keyCompact = keyText.toLowerCase().replace(/\s+/g, " ");
+        const keyMatch =
+          qCompact.length > 0 &&
+          keyCompact.split(" ").some((token) => token.includes(qCompact));
+        if (!name.includes(q) && !id.includes(q) && !keyMatch) return false;
+      }
+      if (this.driftFilter === "drift" && !row.hasDrift) return false;
+      if (
+        this.driftFilter === "current" &&
+        (row.byVault[snapshot.currentVaultPath]?.status ?? "missing") === "missing"
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (rows.length === 0) {
+      container.createDiv({
+        cls: "vfs-empty",
+        text: "No hotkeys match the current filter.",
+      });
+      return;
+    }
+
+    const tableWrap = container.createDiv({ cls: "vfs-table-wrap" });
+    const table = tableWrap.createEl("table", { cls: "vfs-table vfs-hotkey-table" });
+    const hr = table.createEl("thead").createEl("tr");
+    hr.createEl("th", { text: "Command" });
+    hr.createEl("th", { text: "Row actions" });
+    for (const v of vaultColumns) {
+      const isSource = v.config.path === sourcePath;
+      const th = hr.createEl("th", { cls: isSource ? "is-source-col" : "" });
+      th.createDiv({
+        cls: "vfs-col-vault-name",
+        text: v.isCurrentVault ? `${v.config.name} ★` : v.config.name,
+      });
+      const count = snapshot.hotkeyCountsByVault[v.config.path] || 0;
+      th.createDiv({
+        cls: "vfs-col-vault-sub",
+        text: isSource ? `Source · ${count} custom` : `${count} custom`,
+      });
+    }
+
+    const tbody = table.createEl("tbody");
+    for (const row of rows) {
+      this.renderHotkeyRow(tbody, row, snapshot, vaultColumns, {
+        sourcePath,
+        sourceName,
+        isMac,
+      });
+    }
+  }
+
+  private renderHotkeyRow(
+    tbody: HTMLElement,
+    row: HotkeyMatrixRow,
+    snapshot: FleetSnapshot,
+    vaultColumns: DiscoveredVaultStatus[],
+    ctx: { sourcePath: string; sourceName: string; isMac: boolean }
+  ): void {
+    const { sourcePath, sourceName, isMac } = ctx;
+    const tr = tbody.createEl("tr");
+    const srcBindings = cellBindings(row.byVault[sourcePath]);
+    const targetColumns = vaultColumns.filter((v) => v.config.path !== sourcePath);
+
+    // Command cell
+    const meta = tr.createEl("td", { cls: "vfs-meta-cell" });
+    const titleLine = meta.createDiv({ cls: "vfs-plugin-title-line" });
+    titleLine.createSpan({
+      cls: "vfs-plugin-name",
+      text: this.resolveCommandName(row.commandId),
+    });
+    if (row.hasConflict) {
+      const dot = titleLine.createSpan({ cls: "vfs-dot-drift is-conflict" });
+      setTip(dot, "Conflicting bindings across vaults");
+    } else if (row.hasDrift) {
+      const dot = titleLine.createSpan({ cls: "vfs-dot-drift" });
+      setTip(dot, "Missing in one or more vaults");
+    }
+    const idLine = meta.createDiv({ cls: "vfs-hotkey-id-line" });
+    idLine.createSpan({ cls: "vfs-hotkey-cmd-id", text: row.commandId });
+
+    if (isTemplaterTemplateCommand(row.commandId)) {
+      const badge = idLine.createSpan({
+        cls: "vfs-hotkey-badge",
+        text: "Template path",
+      });
+      setTip(
+        badge,
+        "Templater template hotkey: the template file must exist at the same path in every vault that receives this binding."
+      );
+    }
+    if (row.ownerPluginId) {
+      const missingIn = vaultColumns.filter(
+        (v) => row.byVault[v.config.path] && !row.byVault[v.config.path].pluginInstalled
+      );
+      if (missingIn.length > 0) {
+        const badge = idLine.createSpan({
+          cls: "vfs-hotkey-badge",
+          text: `Plugin missing in ${missingIn.length}`,
+        });
+        setTip(
+          badge,
+          `${row.ownerPluginId} is not installed in: ${missingIn
+            .map((v) => v.config.name)
+            .join(", ")}`
+        );
+      }
+    }
+
+    // Row actions
+    const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
+    const actWrap = actTd.createDiv({ cls: "vfs-btn-row" });
+    const missingTargets =
+      srcBindings === null
+        ? []
+        : targetColumns.filter((v) => row.byVault[v.config.path]?.status === "missing");
+    const differingTargets =
+      srcBindings === null
+        ? []
+        : targetColumns.filter((v) => {
+            const tgt = cellBindings(row.byVault[v.config.path]);
+            return tgt !== null && !bindingsEqual(srcBindings, tgt);
+          });
+
+    const pushBtn = actWrap.createEl("button", {
+      cls: "vfs-mini-btn",
+      text: "Push →",
+    });
+    pushBtn.disabled = srcBindings === null || missingTargets.length === 0;
+    setTip(
+      pushBtn,
+      srcBindings === null
+        ? `${sourceName} has no custom binding for this command`
+        : missingTargets.length === 0
+        ? "No active vault is missing this hotkey"
+        : `Push ${this.describeBindings(srcBindings, isMac)} from ${sourceName} to ${missingTargets
+            .map((v) => v.config.name)
+            .join(", ")}`
+    );
+    pushBtn.addEventListener("click", () => {
+      void (async () => {
+        const actions = this.plugin
+          .getSyncEngine()
+          .buildHotkeyCommandActions(
+            this.plugin.getFleetState(),
+            row.commandId,
+            sourcePath,
+            missingTargets.map((v) => v.config.path),
+            "push-missing"
+          );
+        await this.runHotkeyActions(
+          actions,
+          (n) => `Pushed hotkey to ${n} vault(s).`,
+          "No vault is missing this hotkey."
+        );
+      })();
+    });
+
+    if (row.hasConflict && srcBindings !== null && differingTargets.length > 0) {
+      const overwriteBtn = actWrap.createEl("button", {
+        cls: "vfs-mini-btn vfs-btn-warn",
+        text: "Overwrite →",
+      });
+      setTip(
+        overwriteBtn,
+        `Review and overwrite differing bindings with ${sourceName}'s ${this.describeBindings(
+          srcBindings,
+          isMac
+        )}`
+      );
+      overwriteBtn.addEventListener("click", () => {
+        const actions = this.plugin
+          .getSyncEngine()
+          .buildHotkeyCommandActions(
+            this.plugin.getFleetState(),
+            row.commandId,
+            sourcePath,
+            targetColumns.map((v) => v.config.path),
+            "overwrite"
+          );
+        new SyncPreviewModal(
+          this.app,
+          {
+            sourceVaultPath: sourcePath,
+            sourceVaultName: sourceName,
+            actions,
+            skippedExcludedCount: 0,
+          },
+          async (chosen) => this.plugin.executeSyncActions(chosen),
+          () => this.render()
+        ).open();
+      });
+    }
+
+    const vaultsWithBinding = vaultColumns.filter(
+      (v) => (row.byVault[v.config.path]?.status ?? "missing") !== "missing"
+    );
+    if (vaultsWithBinding.length > 0) {
+      const removeBtn = actWrap.createEl("button", {
+        cls: "vfs-mini-btn vfs-btn-danger",
+        text: "✕",
+      });
+      setTip(
+        removeBtn,
+        `Review removing this custom hotkey from fleet vaults (${sourceName} stays unchecked by default). Shift-click a cell to remove it from one vault.`
+      );
+      removeBtn.addEventListener("click", () => {
+        const engine = this.plugin.getSyncEngine();
+        const state = this.plugin.getFleetState();
+        const actions = engine
+          .buildHotkeyCommandActions(
+            state,
+            row.commandId,
+            sourcePath,
+            vaultsWithBinding.map((v) => v.config.path),
+            "remove"
+          )
+          .map((a) => ({
+            ...a,
+            selected: a.targetVaultPath !== sourcePath,
+          }));
+        new SyncPreviewModal(
+          this.app,
+          {
+            sourceVaultPath: sourcePath,
+            sourceVaultName: sourceName,
+            actions,
+            skippedExcludedCount: 0,
+          },
+          async (chosen) => this.plugin.executeSyncActions(chosen),
+          () => this.render()
+        ).open();
+      });
+    }
+
+    for (const v of vaultColumns) {
+      this.renderHotkeyCell(tr, row, v, snapshot, ctx);
+    }
+  }
+
+  private confirmRemoveHotkey(
+    row: HotkeyMatrixRow,
+    vault: DiscoveredVaultStatus,
+    ctx: { sourcePath: string; sourceName: string; isMac: boolean }
+  ): void {
+    const bindings = cellBindings(row.byVault[vault.config.path]);
+    new ConfirmActionModal(this.app, {
+      title: `Remove hotkey from ${vault.config.name}?`,
+      lines: [
+        `Command: ${this.resolveCommandName(row.commandId)} (${row.commandId})`,
+        `Current binding: ${this.describeBindings(bindings, ctx.isMac)}`,
+        "Removing the custom binding restores Obsidian's default for this command in that vault.",
+      ],
+      confirmText: "Remove binding",
+      danger: true,
+      onConfirm: async () => {
+        const actions = this.plugin
+          .getSyncEngine()
+          .buildHotkeyCommandActions(
+            this.plugin.getFleetState(),
+            row.commandId,
+            ctx.sourcePath,
+            [vault.config.path],
+            "remove"
+          );
+        await this.runHotkeyActions(
+          actions,
+          () => `Removed hotkey from ${vault.config.name}.`,
+          `${vault.config.name} has no custom binding for this command.`
+        );
+      },
+    }).open();
+  }
+
+  private confirmOverwriteHotkey(
+    row: HotkeyMatrixRow,
+    vault: DiscoveredVaultStatus,
+    fromVaultPath: string,
+    fromVaultName: string,
+    ctx: { sourcePath: string; sourceName: string; isMac: boolean }
+  ): void {
+    const fromBindings = cellBindings(row.byVault[fromVaultPath]);
+    const toBindings = cellBindings(row.byVault[vault.config.path]);
+    new ConfirmActionModal(this.app, {
+      title: `Overwrite hotkey in ${vault.config.name}?`,
+      lines: [
+        `Command: ${this.resolveCommandName(row.commandId)} (${row.commandId})`,
+        `${fromVaultName}: ${this.describeBindings(fromBindings, ctx.isMac)}`,
+        `${vault.config.name}: ${this.describeBindings(toBindings, ctx.isMac)}`,
+      ],
+      confirmText: `Use ${fromVaultName} binding`,
+      onConfirm: async () => {
+        const actions = this.plugin
+          .getSyncEngine()
+          .buildHotkeyCommandActions(
+            this.plugin.getFleetState(),
+            row.commandId,
+            fromVaultPath,
+            [vault.config.path],
+            "overwrite"
+          );
+        await this.runHotkeyActions(
+          actions,
+          () => `Updated hotkey in ${vault.config.name}.`,
+          `${vault.config.name} already matches ${fromVaultName}.`
+        );
+      },
+    }).open();
+  }
+
+  private renderHotkeyCell(
+    tr: HTMLElement,
+    row: HotkeyMatrixRow,
+    v: DiscoveredVaultStatus,
+    snapshot: FleetSnapshot,
+    ctx: { sourcePath: string; sourceName: string; isMac: boolean }
+  ): void {
+    const { sourcePath, sourceName, isMac } = ctx;
+    const td = tr.createEl("td", { cls: "vfs-status-cell vfs-hotkey-cell" });
+    const cell = row.byVault[v.config.path];
+    const isSource = v.config.path === sourcePath;
+    const srcBindings = cellBindings(row.byVault[sourcePath]);
+    const tgtBindings = cellBindings(cell);
+    const vName = v.config.name;
+    const engine = this.plugin.getSyncEngine();
+
+    // Collisions: existing in-vault clashes plus clashes the source chord would create here.
+    const collisions = new Set<string>(cell?.chordCollisions || []);
+    const wouldReceiveSource =
+      !isSource && srcBindings !== null && !bindingsEqual(srcBindings, tgtBindings);
+    if (wouldReceiveSource && srcBindings.length > 0) {
+      for (const id of findChordCollisions(
+        snapshot.hotkeyChordIndexByVault[v.config.path],
+        srcBindings,
+        row.commandId
+      )) {
+        collisions.add(id);
+      }
+    }
+    const collisionList = Array.from(collisions).sort();
+    const collisionText =
+      collisionList.length > 0
+        ? ` Chord collision in ${vName} with: ${collisionList.join(", ")}.`
+        : "";
+    const pluginMissing = Boolean(cell && !cell.pluginInstalled && row.ownerPluginId);
+    const pluginText = pluginMissing
+      ? ` ${row.ownerPluginId ?? "Owner plugin"} is not installed in ${vName}.`
+      : "";
+
+    const addFlags = (host: HTMLElement): void => {
+      if (pluginMissing && wouldReceiveSource) {
+        host.createSpan({ cls: "vfs-hk-flag is-warn", text: "⚠" });
+      }
+      if (collisionList.length > 0) {
+        host.createSpan({ cls: "vfs-hk-flag is-collision", text: "⚡" });
+      }
+    };
+
+    const pushHere = (mode: "push-missing" | "overwrite"): void => {
+      void (async () => {
+        const actions = engine.buildHotkeyCommandActions(
+          this.plugin.getFleetState(),
+          row.commandId,
+          sourcePath,
+          [v.config.path],
+          mode
+        );
+        await this.runHotkeyActions(
+          actions,
+          () => `Pushed hotkey from ${sourceName} to ${vName}.`,
+          `${vName} already matches ${sourceName}.`
+        );
+      })();
+    };
+
+    const pullIntoSource = (): void => {
+      void (async () => {
+        const actions = engine.buildHotkeyCommandActions(
+          this.plugin.getFleetState(),
+          row.commandId,
+          v.config.path,
+          [sourcePath],
+          "push-missing"
+        );
+        await this.runHotkeyActions(
+          actions,
+          () => `Pulled hotkey from ${vName} into ${sourceName}.`,
+          `${sourceName} already has a binding for this command.`
+        );
+      })();
+    };
+
+    if (isSource) {
+      const span = td.createSpan({
+        cls:
+          tgtBindings === null
+            ? "vfs-hk-cell is-unset"
+            : tgtBindings.length === 0
+            ? "vfs-cell-pill is-unbound"
+            : "vfs-hk-cell is-source",
+      });
+      this.renderKeycaps(span, tgtBindings, isMac);
+      addFlags(span);
+      setTip(
+        span,
+        tgtBindings === null
+          ? `No custom binding in ${sourceName} (source). Obsidian's default applies.`
+          : `Source binding in ${sourceName}: ${this.describeBindings(tgtBindings, isMac)}.${collisionText}`
+      );
+    } else if (srcBindings === null) {
+      if (tgtBindings === null) {
+        const span = td.createSpan({ cls: "vfs-hk-cell is-unset" });
+        this.renderKeycaps(span, null, isMac);
+        setTip(span, `No custom binding in ${vName}`);
+      } else {
+        const btn = td.createEl("button", {
+          cls:
+            tgtBindings.length === 0
+              ? "vfs-cell-pill is-unbound"
+              : "vfs-cell-pill is-neutral",
+        });
+        this.renderKeycaps(btn, tgtBindings, isMac);
+        addFlags(btn);
+        setTip(
+          btn,
+          `${vName}: ${this.describeBindings(tgtBindings, isMac)}. Click to pull into ${sourceName}.${collisionText}`
+        );
+        btn.addEventListener("click", pullIntoSource);
+      }
+    } else if (tgtBindings === null) {
+      const btn = td.createEl("button", { cls: "vfs-cell-pill is-missing" });
+      btn.createSpan({ cls: "vfs-hk-plus", text: "+" });
+      this.renderKeycaps(btn, srcBindings, isMac);
+      addFlags(btn);
+      setTip(
+        btn,
+        `Push ${this.describeBindings(srcBindings, isMac)} from ${sourceName} to ${vName} only.${pluginText}${collisionText}`
+      );
+      btn.addEventListener("click", () => pushHere("push-missing"));
+    } else if (bindingsEqual(srcBindings, tgtBindings)) {
+      const span = td.createSpan({ cls: "vfs-cell-pill is-ok" });
+      if (tgtBindings.length === 0) {
+        span.createSpan({ text: "✓" });
+      }
+      this.renderKeycaps(span, tgtBindings, isMac);
+      addFlags(span);
+      setTip(span, `${vName} matches ${sourceName}.${collisionText}`);
+    } else {
+      const btn = td.createEl("button", { cls: "vfs-cell-pill is-outdated" });
+      btn.createSpan({ text: "⚠" });
+      this.renderKeycaps(btn, tgtBindings, isMac);
+      addFlags(btn);
+      setTip(
+        btn,
+        `Source: ${this.describeBindings(srcBindings, isMac)} · Target: ${this.describeBindings(
+          tgtBindings,
+          isMac
+        )}. Click to overwrite ${vName} with the ${sourceName} binding.${pluginText}${collisionText}`
+      );
+      btn.addEventListener("click", () =>
+        this.confirmOverwriteHotkey(row, v, sourcePath, sourceName, ctx)
+      );
+    }
+
+    // Shift-click: remove this vault's custom binding (capture phase so it wins over cell buttons).
+    td.addEventListener(
+      "click",
+      (evt: MouseEvent) => {
+        if (!evt.shiftKey || tgtBindings === null) return;
+        evt.preventDefault();
+        evt.stopPropagation();
+        this.confirmRemoveHotkey(row, v, ctx);
+      },
+      { capture: true }
+    );
+
+    td.addEventListener("contextmenu", (evt: MouseEvent) => {
+      evt.preventDefault();
+      const menu = new Menu();
+      if (!isSource && srcBindings !== null && !bindingsEqual(srcBindings, tgtBindings)) {
+        menu.addItem((item) =>
+          item
+            .setTitle(`Use ${sourceName} binding here`)
+            .setIcon("arrow-right")
+            .onClick(() => {
+              if (tgtBindings === null) {
+                pushHere("push-missing");
+              } else {
+                this.confirmOverwriteHotkey(row, v, sourcePath, sourceName, ctx);
+              }
+            })
+        );
+      }
+      if (!isSource && tgtBindings !== null && !bindingsEqual(srcBindings, tgtBindings)) {
+        menu.addItem((item) =>
+          item
+            .setTitle(`Copy this binding into ${sourceName}`)
+            .setIcon("arrow-left")
+            .onClick(() => {
+              const sourceStatus = snapshot.vaults.find(
+                (sv) => sv.config.path === sourcePath
+              );
+              if (srcBindings === null) {
+                pullIntoSource();
+              } else if (sourceStatus) {
+                this.confirmOverwriteHotkey(row, sourceStatus, v.config.path, vName, ctx);
+              }
+            })
+        );
+      }
+      if (tgtBindings !== null) {
+        menu.addItem((item) =>
+          item
+            .setTitle(`Remove from ${vName}`)
+            .setIcon("trash-2")
+            .onClick(() => this.confirmRemoveHotkey(row, v, ctx))
+        );
+      }
+      menu.addItem((item) =>
+        item
+          .setTitle("Copy command ID")
+          .setIcon("copy")
+          .onClick(() => {
+            void navigator.clipboard
+              .writeText(row.commandId)
+              .then(() => new Notice(`Copied ${row.commandId}`))
+              .catch(() => new Notice("Clipboard is unavailable."));
+          })
+      );
+      menu.showAtMouseEvent(evt);
+    });
   }
 
   private renderVaultsAndBackups(
@@ -1041,7 +1857,7 @@ export class FleetMatrixView extends ItemView {
         type: "text",
         cls: "vfs-vault-name-input",
         value: v.config.name,
-        attr: { title: "Edit vault display name" },
+        attr: { "aria-label": "Edit vault display name", "data-tooltip-position": "top" },
       });
       nameInput.addEventListener("change", () => {
         void (async () => {
@@ -1168,11 +1984,29 @@ export class FleetMatrixView extends ItemView {
           text: "Restore snapshot",
         });
         restoreBtn.addEventListener("click", () => {
-          this.plugin
-            .getSyncEngine()
-            .restoreVaultBackup(this.selectedBackupVaultPath, bk.backupId);
-          new Notice(`Restored snapshot ${bk.backupId} for ${bk.targetVaultName}.`);
-          this.render();
+          const vaultPath = this.selectedBackupVaultPath;
+          new ConfirmActionModal(this.app, {
+            title: `Restore snapshot in ${bk.targetVaultName}?`,
+            lines: [
+              `${new Date(bk.createdAt).toLocaleString()}: ${bk.summary}`,
+              `${bk.entries.length} tracked path(s) will be reverted to their pre-sync state. Items that did not exist before that sync are removed.`,
+            ],
+            confirmText: "Restore snapshot",
+            danger: true,
+            footnote: "Only the files recorded in this snapshot are touched.",
+            onConfirm: async () => {
+              try {
+                this.plugin.getSyncEngine().restoreVaultBackup(vaultPath, bk.backupId);
+                if (vaultPath === this.plugin.getCurrentVaultPath()) {
+                  await this.plugin.reloadCurrentVaultHotkeys();
+                }
+                new Notice(`Restored snapshot ${bk.backupId} for ${bk.targetVaultName}.`);
+              } catch (err) {
+                this.noticeError("Snapshot restore failed", err);
+              }
+              this.render();
+            },
+          }).open();
         });
       }
     }
@@ -1319,8 +2153,9 @@ export class FleetMatrixView extends ItemView {
       cls: "vfs-btn vfs-btn-danger",
       text: "Wipe relay file",
       attr: {
-        title:
+        "aria-label":
           "Deletes the device-local relay file immediately without deleting keys already saved inside your vaults",
+        "data-tooltip-position": "top",
       },
     });
     wipeBtn.disabled = relayCount === 0;
@@ -1339,11 +2174,11 @@ export class FleetMatrixView extends ItemView {
     if (rows.length === 0) {
       container.createDiv({
         cls: "vfs-empty",
-        text: `No Obsidian SecretStorage keys found in ${currentVaultName} or the local relay yet. Open the vault where your API keys are saved (for example PhD), enable the relay, and click Push all → Relay.`,
+        text: `No Obsidian SecretStorage keys found in ${currentVaultName} or the local relay yet. Open the vault where your API keys are saved, enable the relay, and click Push all → Relay.`,
       });
     } else {
       const tableWrap = container.createDiv({ cls: "vfs-table-wrap vfs-secrets-table-wrap" });
-      const table = tableWrap.createEl("table", { cls: "vfs-matrix-table" });
+      const table = tableWrap.createEl("table", { cls: "vfs-table vfs-secrets-table" });
       const thead = table.createEl("thead");
       const headRow = thead.createEl("tr");
       headRow.createEl("th", { cls: "vfs-col-item", text: "Secret ID" });
@@ -1353,11 +2188,11 @@ export class FleetMatrixView extends ItemView {
       for (const v of activeVaults) {
         const th = headRow.createEl("th", { cls: "vfs-col-vault" });
         th.createDiv({
-          cls: "vfs-vault-th-name",
+          cls: "vfs-col-vault-name",
           text: v.isCurrentVault ? `${v.config.name} ★` : v.config.name,
         });
         th.createDiv({
-          cls: "vfs-vault-th-sub",
+          cls: "vfs-col-vault-sub",
           text: v.config.excludeFromSecrets
             ? "Excluded"
             : v.isCurrentVault
@@ -1370,7 +2205,7 @@ export class FleetMatrixView extends ItemView {
       for (const row of rows) {
         const tr = tbody.createEl("tr");
 
-        const tdId = tr.createEl("td", { cls: "vfs-col-item" });
+        const tdId = tr.createEl("td", { cls: "vfs-meta-cell" });
         const titleLine = tdId.createDiv({ cls: "vfs-plugin-title-line" });
         titleLine.createSpan({ cls: "vfs-secret-id-code", text: row.id });
         tdId.createDiv({ cls: "vfs-plugin-id", text: row.ownerLabel });
@@ -1405,7 +2240,7 @@ export class FleetMatrixView extends ItemView {
           });
         }
 
-        const tdAct = tr.createEl("td", { cls: "vfs-col-actions" });
+        const tdAct = tr.createEl("td", { cls: "vfs-actions-cell" });
         const actBtns = tdAct.createDiv({ cls: "vfs-btn-row" });
 
         if (row.localMeta) {
@@ -1444,7 +2279,8 @@ export class FleetMatrixView extends ItemView {
             cls: "vfs-mini-btn vfs-btn-danger",
             text: "Remove",
             attr: {
-              title: "Remove this key from the relay file (keeps local vault copies)",
+              "aria-label": "Remove this key from the relay file (keeps local vault copies)",
+              "data-tooltip-position": "top",
             },
           });
           rmBtn.addEventListener("click", () => {
@@ -1454,10 +2290,10 @@ export class FleetMatrixView extends ItemView {
         }
 
         for (const v of activeVaults) {
-          const td = tr.createEl("td", { cls: "vfs-col-vault" });
+          const td = tr.createEl("td", { cls: "vfs-status-cell" });
           if (v.config.excludeFromSecrets) {
             td.createSpan({
-              cls: "vfs-cell-pill vfs-cell-excluded",
+              cls: "vfs-cell-pill is-excluded",
               text: "⊘ Excluded",
             });
             continue;
@@ -1466,14 +2302,14 @@ export class FleetMatrixView extends ItemView {
           if (v.isCurrentVault) {
             if (row.localMatchesRelay) {
               td.createSpan({
-                cls: "vfs-cell-pill vfs-cell-ok",
+                cls: "vfs-cell-pill is-ok",
                 text: "✓ Synced",
               });
             } else if (row.localDiffersFromRelay) {
               const pill = td.createEl("button", {
-                cls: "vfs-cell-pill vfs-cell-drift",
+                cls: "vfs-cell-pill is-outdated",
                 text: "↻ Differs",
-                attr: { title: "Click to pull relay value into this vault" },
+                attr: { "aria-label": "Click to pull relay value into this vault", "data-tooltip-position": "top" },
               });
               pill.disabled = !state.secretSync.enabled;
               pill.addEventListener("click", () => {
@@ -1487,9 +2323,9 @@ export class FleetMatrixView extends ItemView {
               });
             } else if (row.localMeta) {
               const pill = td.createEl("button", {
-                cls: "vfs-cell-pill vfs-cell-drift",
+                cls: "vfs-cell-pill is-outdated",
                 text: "↑ Local only",
-                attr: { title: "Click to push this secret to the local relay" },
+                attr: { "aria-label": "Click to push this secret to the local relay", "data-tooltip-position": "top" },
               });
               pill.disabled = !state.secretSync.enabled;
               pill.addEventListener("click", () => {
@@ -1500,9 +2336,9 @@ export class FleetMatrixView extends ItemView {
               });
             } else if (row.relayEntry) {
               const pill = td.createEl("button", {
-                cls: "vfs-cell-pill vfs-cell-missing",
+                cls: "vfs-cell-pill is-missing",
                 text: "↓ Pull key",
-                attr: { title: "Click to pull this secret into this vault" },
+                attr: { "aria-label": "Click to pull this secret into this vault", "data-tooltip-position": "top" },
               });
               pill.disabled = !state.secretSync.enabled;
               pill.addEventListener("click", () => {
@@ -1520,20 +2356,21 @@ export class FleetMatrixView extends ItemView {
               td.createSpan({ cls: "vfs-muted", text: "—" });
             } else if (syncRec && syncRec.fingerprint === row.relayEntry.fingerprint) {
               td.createSpan({
-                cls: "vfs-cell-pill vfs-cell-ok",
+                cls: "vfs-cell-pill is-ok",
                 text: "✓ Synced",
               });
             } else if (syncRec) {
               td.createSpan({
-                cls: "vfs-cell-pill vfs-cell-drift",
+                cls: "vfs-cell-pill is-outdated",
                 text: "↻ Update ready",
               });
             } else {
               td.createSpan({
-                cls: "vfs-cell-pill vfs-cell-missing",
+                cls: "vfs-cell-pill is-missing",
                 text: "↓ Waiting",
                 attr: {
-                  title: `Open or focus ${v.config.name} to auto-pull this key into its SecretStorage`,
+                  "aria-label": `Open or focus ${v.config.name} to auto-pull this key into its SecretStorage`,
+                  "data-tooltip-position": "top",
                 },
               });
             }

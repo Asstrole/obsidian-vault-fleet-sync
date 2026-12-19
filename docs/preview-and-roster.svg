@@ -8,7 +8,7 @@
   <g transform="translate(18, 18)">
     <rect width="434" height="332" rx="10" fill="#1e2027" stroke="#3c4050" stroke-width="1.2"/>
     <path d="M 10 0 H 424 A 10 10 0 0 1 434 10 V 38 H 0 V 10 A 10 10 0 0 1 10 0 Z" fill="#262932"/>
-    <text x="16" y="24" font-size="12.5" font-weight="700" fill="#eceff7">Dry-Run Fleet Sync Preview (Source: Knowledge ★)</text>
+    <text x="16" y="24" font-size="12.5" font-weight="700" fill="#eceff7">Dry-Run Fleet Sync Preview (Source: Research ★)</text>
     <text x="412" y="24" font-size="13" fill="#8b92a6">✕</text>
 
     <!-- Callout -->
@@ -105,7 +105,7 @@
       <rect width="406" height="130" rx="8" fill="#191b21" stroke="#343846"/>
 
       <!-- Snapshot 1 -->
-      <text x="14" y="23" font-size="11" font-weight="600" fill="#e2e6f0">Today, 07:08 · Bulk sync from Knowledge (4 items)</text>
+      <text x="14" y="23" font-size="11" font-weight="600" fill="#e2e6f0">Today, 07:08 · Bulk sync from Research (4 items)</text>
       <text x="14" y="38" font-family="monospace" font-size="10" fill="#8b92a6">12 tracked files in .vault-fleet-backups/</text>
       <rect x="296" y="15" width="98" height="22" rx="5" fill="#282c37" stroke="#43495c"/>
       <text x="345" y="30" text-anchor="middle" font-size="10.5" font-weight="600" fill="#e2e6f0">Restore snapshot</text>

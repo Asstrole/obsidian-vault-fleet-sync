@@ -235,7 +235,7 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Include additive hotkeys merge in bulk sync")
       .setDesc(
-        "Copy missing hotkey bindings from hotkeys.json without overwriting existing bindings in target vaults."
+        "Copy missing hotkey bindings from hotkeys.json without overwriting existing bindings in target vaults. To compare, push, overwrite, or remove individual hotkeys, open the hotkeys matrix in the fleet view."
       )
       .addToggle((t) =>
         t.setValue(state.syncCategories.hotkeysAdditive).onChange(async (val) => {

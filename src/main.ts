@@ -27,6 +27,10 @@ interface InternalPluginsManager {
   enabledPlugins?: Set<string>;
 }
 
+interface InternalHotkeyManager {
+  load?: () => Promise<void> | void;
+}
+
 export default class VaultFleetSyncPlugin extends Plugin {
   private registry!: VaultRegistry;
   private syncEngine!: SyncEngine;
@@ -212,6 +216,24 @@ export default class VaultFleetSyncPlugin extends Plugin {
     );
     if (currentVaultPluginActions.length > 0) {
       await this.hotReloadCurrentVaultPlugins(currentVaultPluginActions);
+    }
+
+    const touchedCurrentHotkeys = actions.some(
+      (a) =>
+        a.selected &&
+        a.category === "hotkeys" &&
+        a.targetVaultPath === this.currentVaultPath
+    );
+    if (touchedCurrentHotkeys) {
+      await this.reloadCurrentVaultHotkeys();
+    }
+
+    if (res.failedActions.length > 0) {
+      const first = res.failedActions[0];
+      new Notice(
+        `Vault Fleet Sync: ${res.failedActions.length} action(s) failed. ${first.action.targetVaultName}: ${first.error}`,
+        9000
+      );
     }
 
     this.updateStatusBar();
@@ -675,6 +697,21 @@ export default class VaultFleetSyncPlugin extends Plugin {
       }
     } catch {
       // If internal hot-reload API changes, reload vault applies changes cleanly
+    }
+  }
+
+  /**
+   * Re-reads hotkeys.json for the open vault so pushed/removed bindings apply
+   * immediately and are not overwritten later by Obsidian's in-memory copy.
+   */
+  public async reloadCurrentVaultHotkeys(): Promise<void> {
+    const mgr = (this.app as unknown as { hotkeyManager?: InternalHotkeyManager })
+      .hotkeyManager;
+    if (!mgr?.load) return;
+    try {
+      await mgr.load();
+    } catch {
+      // Internal API changed: reloading the vault window applies the new hotkeys.
     }
   }
 

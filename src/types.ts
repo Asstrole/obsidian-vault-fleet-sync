@@ -132,6 +132,40 @@ export interface FleetCorePluginRow {
   hasDrift: boolean;
 }
 
+/** A single normalized key chord as stored in Obsidian's `hotkeys.json`. */
+export interface HotkeyChord {
+  modifiers: string[];
+  key: string;
+}
+
+/**
+ * Per-vault state of one command's custom hotkey.
+ * - `missing`: command ID absent from `hotkeys.json` (Obsidian default applies).
+ * - `unbound`: command ID present with an explicit empty array `[]`.
+ * - `bound`: command ID present with one or more chords.
+ */
+export type HotkeyCellStatus = "missing" | "bound" | "unbound";
+
+export interface VaultHotkeyCell {
+  status: HotkeyCellStatus;
+  bindings: HotkeyChord[];
+  formatted: string;
+  pluginInstalled: boolean;
+  chordCollisions: string[];
+}
+
+export interface HotkeyMatrixRow {
+  commandId: string;
+  ownerPluginId: string | null;
+  byVault: Record<string, VaultHotkeyCell>;
+  hasDrift: boolean;
+  hasConflict: boolean;
+}
+
+export type HotkeyActionMode = "merge-all" | "set-command" | "remove-command";
+
+export type HotkeyCommandBuildMode = "push-missing" | "overwrite" | "remove";
+
 export interface FleetSnapshot {
   generatedAt: number;
   currentVaultPath: string;
@@ -140,7 +174,11 @@ export interface FleetSnapshot {
   snippets: FleetSnippetRow[];
   themes: FleetThemeRow[];
   corePlugins: FleetCorePluginRow[];
+  /** Kept for backwards compatibility: number of command IDs in each vault's hotkeys.json. */
   hotkeyCountsByVault: Record<string, number>;
+  hotkeys: HotkeyMatrixRow[];
+  /** vaultPath → canonical chord key → command IDs bound to that chord in that vault. */
+  hotkeyChordIndexByVault: Record<string, Record<string, string[]>>;
 }
 
 export type SyncActionCategory =
@@ -151,7 +189,12 @@ export type SyncActionCategory =
   | "core-plugin"
   | "hotkeys";
 
-export type SyncOperationType = "install" | "update" | "enable-state" | "merge";
+export type SyncOperationType =
+  | "install"
+  | "update"
+  | "enable-state"
+  | "merge"
+  | "remove";
 
 export interface SyncAction {
   id: string;
@@ -164,6 +207,10 @@ export interface SyncAction {
   targetVaultPath: string;
   targetVaultName: string;
   enableInTarget?: boolean;
+  /** Hotkeys only: command ID targeted by `set-command` / `remove-command`. */
+  hotkeyCommandId?: string;
+  /** Hotkeys only: defaults to `merge-all` (additive merge of missing commands). */
+  hotkeyMode?: HotkeyActionMode;
   fromDetail: string;
   toDetail: string;
   targetIsOpenWarning: boolean;

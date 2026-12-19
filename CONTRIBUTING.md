@@ -25,4 +25,4 @@ Bug reports, feature suggestions, and pull requests are welcome.
 
 - Keep all filesystem writes atomic and covered by rollback snapshot tests in `test/syncEngine.test.mjs`.
 - Preserve secret scrubbing on `data.json` sync paths so credentials, tokens, and API keys are never copied across vaults silently.
-- Avoid `!important` in `styles.css`; scope selectors under `.vfs-matrix-root` or `.modal.vfs-modal-wide` and use native Obsidian CSS variables.
+- Avoid the CSS important flag in `styles.css`; scope selectors under `.vfs-matrix-root` or `.modal.vfs-modal-wide` and use native Obsidian CSS variables.

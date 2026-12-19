@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { createRequire } from "node:module";
 import esbuild from "esbuild";
 
 const require = createRequire(import.meta.url);
 
 const tmpBuildDir = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-test-build-"));
+after(() => {
+  fs.rmSync(tmpBuildDir, { recursive: true, force: true });
+});
 
 await esbuild.build({
   entryPoints: [
@@ -24,9 +27,16 @@ await esbuild.build({
   target: "es2021",
 });
 
-const { SyncEngine, compareVersions, scrubSecretsFromJson } = require(
-  path.join(tmpBuildDir, "syncEngine.js")
-);
+const {
+  SyncEngine,
+  bindingsEqual,
+  buildHotkeyMatrix,
+  compareVersions,
+  formatHotkeyChord,
+  normalizeHotkeyBindings,
+  resolveHotkeyOwnerPluginId,
+  scrubSecretsFromJson,
+} = require(path.join(tmpBuildDir, "syncEngine.js"));
 const { VaultRegistry } = require(path.join(tmpBuildDir, "vaultRegistry.js"));
 const { FLEET_TAB_BANNERS, renderFleetTabBentoSVG } = require(
   path.join(tmpBuildDir, "bentoBanners.js")
@@ -82,6 +92,13 @@ function createMockVault(rootDir, name, opts = {}) {
 
   for (const s of opts.snippets || []) {
     fs.writeFileSync(path.join(obsDir, "snippets", `${s.name}.css`), s.css);
+  }
+
+  if (opts.hotkeys) {
+    fs.writeFileSync(
+      path.join(obsDir, "hotkeys.json"),
+      JSON.stringify(opts.hotkeys, null, 2) + "\n"
+    );
   }
 
   return vDir;
@@ -140,7 +157,7 @@ test("Full lifecycle: discovery, exclusions, sync, smart merge, and snapshot rol
       snippets: [{ name: "shared-callouts", css: ".callout { border-radius: 8px; }" }],
     });
 
-    const vaultB = createMockVault(sandbox, "Personal", {
+    const vaultB = createMockVault(sandbox, "Archive", {
       enabledPlugins: ["homepage"],
       enabledSnippets: ["personal-dashboard"],
       plugins: [
@@ -235,21 +252,21 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
       };
     };
 
-    const phdApp = makeMockApp({
-      "taxonomy-pdf-triage-gemini": "AIzaSyMockKeyForTestingOnly1234567890",
-      "taxonomy-pdf-triage-zotero": "ZoteroMockKey987654321",
+    const alphaApp = makeMockApp({
+      "sample-ai-gemini": "AIzaSyMockKeyForTestingOnly1234567890",
+      "sample-ai-library": "LibraryMockKey987654321",
     });
-    const devApp = makeMockApp({});
+    const betaApp = makeMockApp({});
 
-    assert.equal(hasSecretStorage(phdApp), true);
+    assert.equal(hasSecretStorage(alphaApp), true);
     assert.equal(hasSecretStorage({}), false);
 
-    // Push from PhD to local relay
-    const pushRes = pushSecretsToRelay(phdApp, relayPath, "/vaults/PhD", "PhD");
+    // Push from Alpha to local relay
+    const pushRes = pushSecretsToRelay(alphaApp, relayPath, "/vaults/Alpha", "Alpha");
     assert.equal(pushRes.unsupported, false);
     assert.deepEqual(pushRes.pushedIds.sort(), [
-      "taxonomy-pdf-triage-gemini",
-      "taxonomy-pdf-triage-zotero",
+      "sample-ai-gemini",
+      "sample-ai-library",
     ]);
     assert.equal(fs.existsSync(relayPath), true);
     if (process.platform !== "win32") {
@@ -258,48 +275,48 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
     }
 
     // Matrix rows never expose plaintext secret values
-    const devRowsBefore = buildSecretMatrixRows(devApp, relayPath);
-    assert.equal(devRowsBefore.length, 2);
-    assert.equal(devRowsBefore[0].needsPull, true);
-    assert.equal("value" in (devRowsBefore[0].relayEntry || {}), false);
+    const betaRowsBefore = buildSecretMatrixRows(betaApp, relayPath);
+    assert.equal(betaRowsBefore.length, 2);
+    assert.equal(betaRowsBefore[0].needsPull, true);
+    assert.equal("value" in (betaRowsBefore[0].relayEntry || {}), false);
     assert.ok(
-      maskSecretSummary(devRowsBefore[0].relayEntry.charLength).startsWith("••••••••")
+      maskSecretSummary(betaRowsBefore[0].relayEntry.charLength).startsWith("••••••••")
     );
 
-    // Pull missing into Dev
-    const pullRes = pullSecretsFromRelay(devApp, relayPath, "/vaults/Dev");
+    // Pull missing into Beta
+    const pullRes = pullSecretsFromRelay(betaApp, relayPath, "/vaults/Beta");
     assert.deepEqual(pullRes.pulledIds.sort(), [
-      "taxonomy-pdf-triage-gemini",
-      "taxonomy-pdf-triage-zotero",
+      "sample-ai-gemini",
+      "sample-ai-library",
     ]);
     assert.equal(
-      devApp.secretStorage.getSecret("taxonomy-pdf-triage-gemini"),
+      betaApp.secretStorage.getSecret("sample-ai-gemini"),
       "AIzaSyMockKeyForTestingOnly1234567890"
     );
 
     // Second pull detects identical fingerprints and skips redundant writes
-    const pullAgain = pullSecretsFromRelay(devApp, relayPath, "/vaults/Dev");
+    const pullAgain = pullSecretsFromRelay(betaApp, relayPath, "/vaults/Beta");
     assert.equal(pullAgain.pulledIds.length, 0);
     assert.equal(pullAgain.alreadySyncedIds.length, 2);
 
     // Non-overwrite protects differing target values unless overwriteExisting is true
-    devApp.secretStorage.setSecret("taxonomy-pdf-triage-gemini", "CustomDevOnlyKey");
-    const pullSafe = pullSecretsFromRelay(devApp, relayPath, "/vaults/Dev", {
+    betaApp.secretStorage.setSecret("sample-ai-gemini", "CustomBetaOnlyKey");
+    const pullSafe = pullSecretsFromRelay(betaApp, relayPath, "/vaults/Beta", {
       overwriteExisting: false,
     });
-    assert.deepEqual(pullSafe.skippedExistingIds, ["taxonomy-pdf-triage-gemini"]);
+    assert.deepEqual(pullSafe.skippedExistingIds, ["sample-ai-gemini"]);
     assert.equal(
-      devApp.secretStorage.getSecret("taxonomy-pdf-triage-gemini"),
-      "CustomDevOnlyKey"
+      betaApp.secretStorage.getSecret("sample-ai-gemini"),
+      "CustomBetaOnlyKey"
     );
 
-    const pullForce = pullSecretsFromRelay(devApp, relayPath, "/vaults/Dev", {
-      onlySecretIds: ["taxonomy-pdf-triage-gemini"],
+    const pullForce = pullSecretsFromRelay(betaApp, relayPath, "/vaults/Beta", {
+      onlySecretIds: ["sample-ai-gemini"],
       overwriteExisting: true,
     });
-    assert.deepEqual(pullForce.pulledIds, ["taxonomy-pdf-triage-gemini"]);
+    assert.deepEqual(pullForce.pulledIds, ["sample-ai-gemini"]);
     assert.equal(
-      devApp.secretStorage.getSecret("taxonomy-pdf-triage-gemini"),
+      betaApp.secretStorage.getSecret("sample-ai-gemini"),
       "AIzaSyMockKeyForTestingOnly1234567890"
     );
 
@@ -310,19 +327,19 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
     assert.equal(pullSecretsFromRelay(archiveApp, relayPath, "/vaults/Archive").pulledIds.length, 2);
     const afterMulti = readSecretRelayFile(relayPath);
     const syncedKeys = Object.keys(
-      afterMulti.secrets["taxonomy-pdf-triage-gemini"].syncedVaults
+      afterMulti.secrets["sample-ai-gemini"].syncedVaults
     ).sort();
     assert.deepEqual(syncedKeys, [
+      "/vaults/Alpha",
       "/vaults/Archive",
-      "/vaults/Dev",
-      "/vaults/PhD",
+      "/vaults/Beta",
       "/vaults/Research",
     ]);
-    const delayA = computeVaultWatchDelayMs("/vaults/Dev");
+    const delayA = computeVaultWatchDelayMs("/vaults/Beta");
     assert.ok(delayA >= 350 && delayA <= 1610);
 
     // Single remove + full wipe
-    assert.equal(removeSecretFromRelay(relayPath, "taxonomy-pdf-triage-zotero"), true);
+    assert.equal(removeSecretFromRelay(relayPath, "sample-ai-library"), true);
     assert.equal(buildSecretMatrixRows(makeMockApp({}), relayPath).length, 1);
     assert.equal(wipeSecretRelayFile(relayPath), true);
     assert.equal(fs.existsSync(relayPath), false);
@@ -331,20 +348,365 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
   }
 });
 
-test("renderFleetTabBentoSVG renders valid pure-vector dark and light SVGs for all 5 tabs", () => {
+const chord = (modifiers, key) => ({ modifiers, key });
+
+test("normalizeHotkeyBindings distinguishes missing, unbound, and bound values", () => {
+  assert.equal(normalizeHotkeyBindings(undefined), null);
+  assert.equal(normalizeHotkeyBindings(null), null);
+  assert.equal(normalizeHotkeyBindings({ modifiers: [], key: "A" }), null);
+  assert.equal(normalizeHotkeyBindings([{ bogus: true }]), null);
+  assert.deepEqual(normalizeHotkeyBindings([]), []);
+  assert.deepEqual(
+    normalizeHotkeyBindings([
+      { modifiers: ["Shift", "Mod", "Shift"], key: "p" },
+      { modifiers: ["Alt"], key: "F" },
+      { modifiers: ["Mod", "Shift"], key: "P" },
+      { bogus: true },
+    ]),
+    [chord(["Alt"], "F"), chord(["Mod", "Shift"], "P")]
+  );
+});
+
+test("formatHotkeyChord maps Mod to Ctrl on Linux/Windows and to the command symbol on macOS", () => {
+  assert.equal(formatHotkeyChord(chord(["Mod"], "R")), "Ctrl+R");
+  assert.equal(formatHotkeyChord(chord(["Mod"], "R"), false), "Ctrl+R");
+  assert.equal(formatHotkeyChord(chord(["Alt"], "f")), "Alt+F");
+  assert.equal(formatHotkeyChord(chord(["Shift", "Mod"], "P")), "Ctrl+Shift+P");
+  assert.equal(formatHotkeyChord(chord(["Mod", "Ctrl"], "K")), "Ctrl+K");
+  assert.equal(formatHotkeyChord(chord(["Alt"], "ArrowUp")), "Alt+\u2191");
+  assert.equal(formatHotkeyChord(chord(["Mod"], "R"), true), "\u2318R");
+  assert.equal(formatHotkeyChord(chord(["Shift", "Mod"], "P"), true), "\u2318\u21e7P");
+});
+
+test("bindingsEqual is order-insensitive and keeps missing (null) distinct from unbound ([])", () => {
+  const a = [chord(["Shift", "Mod"], "P"), chord(["Alt"], "F")];
+  const b = [chord(["Alt"], "f"), chord(["Mod", "Shift"], "P")];
+  assert.equal(bindingsEqual(a, b), true);
+  assert.equal(bindingsEqual(null, null), true);
+  assert.equal(bindingsEqual([], []), true);
+  assert.equal(bindingsEqual(null, []), false);
+  assert.equal(bindingsEqual([], [chord(["Alt"], "F")]), false);
+  assert.equal(bindingsEqual([chord(["Alt"], "F")], [chord(["Alt"], "S")]), false);
+  assert.equal(bindingsEqual([chord(["Alt"], "F")], [chord(["Alt", "Shift"], "F")]), false);
+});
+
+test("resolveHotkeyOwnerPluginId skips built-in command namespaces", () => {
+  assert.equal(resolveHotkeyOwnerPluginId("app:reload"), null);
+  assert.equal(resolveHotkeyOwnerPluginId("editor:toggle-bold"), null);
+  assert.equal(resolveHotkeyOwnerPluginId("random-note"), null);
+  assert.equal(resolveHotkeyOwnerPluginId("sample-tools:open-panel"), "sample-tools");
+  assert.equal(
+    resolveHotkeyOwnerPluginId("custom-core:run", new Set(["custom-core"])),
+    null
+  );
+});
+
+test("buildHotkeyMatrix detects statuses, conflicts, chord collisions, and sorts rows", () => {
+  const { rows, chordIndexByVault } = buildHotkeyMatrix([
+    {
+      path: "/v/Alpha",
+      active: true,
+      installedPluginIds: new Set(["sample-tools"]),
+      hotkeys: {
+        "app:reload": [{ modifiers: ["Mod"], key: "R" }],
+        "editor:toggle-bold": [],
+        "sample-tools:open-panel": [{ modifiers: ["Alt"], key: "F" }],
+        "workspace:toggle-pin": [{ modifiers: ["Alt"], key: "F" }],
+        "app:open-help": [{ modifiers: ["Mod"], key: "H" }],
+      },
+    },
+    {
+      path: "/v/Beta",
+      active: true,
+      installedPluginIds: new Set(),
+      hotkeys: {
+        "sample-tools:open-panel": [{ modifiers: ["Alt"], key: "S" }],
+        "editor:toggle-bold": [{ modifiers: ["Mod"], key: "B" }],
+        "app:open-help": [{ modifiers: ["Mod"], key: "h" }],
+      },
+    },
+    {
+      path: "/v/Research",
+      active: true,
+      installedPluginIds: new Set(),
+      hotkeys: { "app:open-help": [{ modifiers: ["Mod"], key: "H" }] },
+    },
+    {
+      path: "/v/Archive",
+      active: false,
+      installedPluginIds: new Set(),
+      hotkeys: { "app:open-help": [{ modifiers: ["Alt"], key: "H" }] },
+    },
+  ]);
+
+  const byId = Object.fromEntries(rows.map((r) => [r.commandId, r]));
+
+  const bold = byId["editor:toggle-bold"];
+  assert.equal(bold.byVault["/v/Alpha"].status, "unbound");
+  assert.equal(bold.byVault["/v/Alpha"].formatted, "Unbound");
+  assert.equal(bold.byVault["/v/Beta"].status, "bound");
+  assert.equal(bold.byVault["/v/Research"].status, "missing");
+  assert.equal(bold.ownerPluginId, null);
+  assert.equal(bold.hasConflict, true, "unbound vs bound is a conflict");
+
+  const panel = byId["sample-tools:open-panel"];
+  assert.equal(panel.ownerPluginId, "sample-tools");
+  assert.equal(panel.hasConflict, true);
+  assert.equal(panel.byVault["/v/Alpha"].formatted, "Alt+F");
+  assert.equal(panel.byVault["/v/Beta"].formatted, "Alt+S");
+  assert.equal(panel.byVault["/v/Alpha"].pluginInstalled, true);
+  assert.equal(panel.byVault["/v/Beta"].pluginInstalled, false);
+  assert.deepEqual(panel.byVault["/v/Alpha"].chordCollisions, ["workspace:toggle-pin"]);
+  assert.deepEqual(byId["workspace:toggle-pin"].byVault["/v/Alpha"].chordCollisions, [
+    "sample-tools:open-panel",
+  ]);
+  assert.deepEqual(panel.byVault["/v/Beta"].chordCollisions, []);
+
+  assert.equal(byId["app:reload"].hasDrift, true);
+  assert.equal(byId["app:reload"].hasConflict, false, "missing elsewhere is drift, not conflict");
+
+  const help = byId["app:open-help"];
+  assert.equal(help.hasDrift, false, "inactive vaults do not create drift");
+  assert.equal(help.hasConflict, false);
+
+  assert.deepEqual(
+    rows.map((r) => r.commandId),
+    [
+      "editor:toggle-bold",
+      "sample-tools:open-panel",
+      "app:reload",
+      "workspace:toggle-pin",
+      "app:open-help",
+    ]
+  );
+  assert.deepEqual(chordIndexByVault["/v/Alpha"]["Alt+F"], [
+    "sample-tools:open-panel",
+    "workspace:toggle-pin",
+  ]);
+});
+
+test("Hotkey command actions push, overwrite, and remove single bindings with pre-write backups", () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-hotkey-sandbox-"));
   try {
-    const tabIds = ["plugins", "appearance", "core", "secrets", "vaults"];
-    for (const tabId of tabIds) {
-      assert.ok(FLEET_TAB_BANNERS[tabId], `missing metadata for ${tabId}`);
-      for (const theme of ["dark", "light"]) {
-        const svg = renderFleetTabBentoSVG(tabId, theme);
-        assert.ok(svg.startsWith("<svg "), `${tabId}/${theme} starts with <svg`);
-        assert.ok(svg.endsWith("</svg>"), `${tabId}/${theme} ends with </svg>`);
-        assert.ok(svg.includes('viewBox="0 0 144 62"'), `${tabId}/${theme} has 144x62 viewBox`);
-        assert.ok(!/NaN|undefined|🌸/.test(svg), `${tabId}/${theme} contains no invalid tokens`);
-      }
-    }
+    const alpha = createMockVault(sandbox, "Alpha", {
+      plugins: [{ id: "sample-tools", name: "Sample Tools" }],
+      enabledPlugins: ["sample-tools"],
+      hotkeys: {
+        "app:reload": [{ modifiers: ["Mod"], key: "R" }],
+        "editor:toggle-bold": [],
+        "sample-tools:open-panel": [{ modifiers: ["Alt"], key: "F" }],
+      },
+    });
+    const beta = createMockVault(sandbox, "Beta", {
+      hotkeys: {
+        "sample-tools:open-panel": [{ modifiers: ["Alt"], key: "S" }],
+        "app:toggle-left-sidebar": [{ modifiers: ["Mod"], key: "L" }],
+      },
+    });
+    const research = createMockVault(sandbox, "Research", {});
+
+    const obsJsonPath = path.join(sandbox, "obsidian.json");
+    fs.writeFileSync(
+      obsJsonPath,
+      JSON.stringify({
+        vaults: {
+          v1: { path: alpha, open: true },
+          v2: { path: beta },
+          v3: { path: research },
+        },
+      })
+    );
+    const registry = new VaultRegistry({
+      currentVaultPath: alpha,
+      customObsidianJsonPaths: [obsJsonPath],
+      customSharedStatePath: path.join(sandbox, "vault-fleet-sync.json"),
+    });
+    const engine = new SyncEngine(registry);
+    const state = registry.loadState();
+
+    const A = fs.realpathSync(alpha);
+    const B = fs.realpathSync(beta);
+    const R = fs.realpathSync(research);
+    const betaHk = path.join(B, ".obsidian", "hotkeys.json");
+    const researchHk = path.join(R, ".obsidian", "hotkeys.json");
+    const readJson = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
+
+    // Snapshot exposes the matrix while keeping legacy counts intact
+    const snap = engine.buildFleetSnapshot(state);
+    assert.equal(snap.hotkeyCountsByVault[A], 3);
+    assert.equal(snap.hotkeyCountsByVault[B], 2);
+    assert.equal(snap.hotkeyCountsByVault[R], 0);
+    const panelRow = snap.hotkeys.find((r) => r.commandId === "sample-tools:open-panel");
+    assert.equal(panelRow.hasConflict, true);
+    assert.equal(panelRow.byVault[A].pluginInstalled, true);
+    assert.equal(panelRow.byVault[B].pluginInstalled, false);
+    assert.equal(panelRow.byVault[R].status, "missing");
+    assert.equal(snap.hotkeys[0].hasConflict, true, "conflicts sort first");
+
+    // push-missing: only vaults without the command receive it; source is skipped
+    const pushActions = engine.buildHotkeyCommandActions(
+      state,
+      "app:reload",
+      A,
+      [B, R, A],
+      "push-missing"
+    );
+    assert.equal(pushActions.length, 2);
+    assert.ok(pushActions.every((a) => a.hotkeyMode === "set-command" && a.operation === "install"));
+    assert.equal(
+      engine.buildHotkeyCommandActions(state, "sample-tools:open-panel", A, [B], "push-missing")
+        .length,
+      0,
+      "push-missing never touches a conflicting target binding"
+    );
+
+    const betaBefore = fs.readFileSync(betaHk, "utf8");
+    const pushRes = engine.executeActions(state, pushActions);
+    assert.equal(pushRes.executedCount, 2);
+    assert.equal(pushRes.failedActions.length, 0);
+    assert.equal(pushRes.createdBackups.length, 2);
+
+    const betaBackup = pushRes.createdBackups.find((b) => b.targetVaultPath === B);
+    assert.deepEqual(betaBackup.entries, [
+      { relativePath: "hotkeys.json", existedBefore: true, isDirectory: false },
+    ]);
+    assert.equal(
+      fs.readFileSync(
+        path.join(B, ".obsidian", ".vault-fleet-backups", betaBackup.backupId, "files", "hotkeys.json"),
+        "utf8"
+      ),
+      betaBefore,
+      "pre-write backup holds the untouched original"
+    );
+    const researchBackup = pushRes.createdBackups.find((b) => b.targetVaultPath === R);
+    assert.equal(researchBackup.entries[0].existedBefore, false);
+
+    const betaAfterPush = readJson(betaHk);
+    assert.deepEqual(Object.keys(betaAfterPush), [
+      "sample-tools:open-panel",
+      "app:toggle-left-sidebar",
+      "app:reload",
+    ]);
+    assert.deepEqual(betaAfterPush["app:reload"], [{ modifiers: ["Mod"], key: "R" }]);
+    assert.deepEqual(betaAfterPush["sample-tools:open-panel"], [{ modifiers: ["Alt"], key: "S" }]);
+    assert.deepEqual(betaAfterPush["app:toggle-left-sidebar"], [{ modifiers: ["Mod"], key: "L" }]);
+    assert.equal(
+      fs.readFileSync(betaHk, "utf8"),
+      JSON.stringify(betaAfterPush, null, 2) + "\n",
+      "pretty-printed JSON with trailing newline"
+    );
+
+    // Explicitly unbound ([]) bindings copy as [] (distinct from missing)
+    const unboundActions = engine.buildHotkeyCommandActions(
+      state,
+      "editor:toggle-bold",
+      A,
+      [R],
+      "push-missing"
+    );
+    assert.equal(unboundActions[0].toDetail, "Unbound");
+    engine.executeActions(state, unboundActions);
+    assert.deepEqual(readJson(researchHk)["editor:toggle-bold"], []);
+
+    // overwrite: only differing targets are planned
+    const overwriteAll = engine.buildHotkeyCommandActions(
+      state,
+      "sample-tools:open-panel",
+      A,
+      [B, R],
+      "overwrite"
+    );
+    assert.deepEqual(
+      overwriteAll.map((a) => [a.targetVaultPath, a.operation]).sort(),
+      [
+        [B, "update"],
+        [R, "install"],
+      ].sort()
+    );
+    const overwriteBeta = overwriteAll.filter((a) => a.targetVaultPath === B);
+    assert.equal(overwriteBeta[0].fromDetail, "Alt+S");
+    assert.equal(overwriteBeta[0].toDetail, "Alt+F");
+    const owRes = engine.executeActions(state, overwriteBeta);
+    assert.equal(owRes.executedCount, 1);
+    assert.equal(owRes.createdBackups.length, 1);
+    const betaAfterOverwrite = readJson(betaHk);
+    assert.deepEqual(betaAfterOverwrite["sample-tools:open-panel"], [
+      { modifiers: ["Alt"], key: "F" },
+    ]);
+    assert.deepEqual(betaAfterOverwrite["app:toggle-left-sidebar"], [{ modifiers: ["Mod"], key: "L" }]);
+    assert.deepEqual(betaAfterOverwrite["app:reload"], [{ modifiers: ["Mod"], key: "R" }]);
+    assert.equal(
+      engine.buildHotkeyCommandActions(state, "sample-tools:open-panel", A, [B], "overwrite").length,
+      0,
+      "matching targets are skipped"
+    );
+
+    // remove: may target the source vault itself; execute only the Beta action
+    const removeActions = engine.buildHotkeyCommandActions(
+      state,
+      "sample-tools:open-panel",
+      A,
+      [B, A],
+      "remove"
+    );
+    assert.equal(removeActions.length, 2);
+    assert.ok(removeActions.every((a) => a.hotkeyMode === "remove-command" && a.operation === "remove"));
+    const rmRes = engine.executeActions(
+      state,
+      removeActions.filter((a) => a.targetVaultPath === B)
+    );
+    assert.equal(rmRes.executedCount, 1);
+    assert.equal(rmRes.createdBackups[0].entries[0].relativePath, "hotkeys.json");
+    const betaAfterRemove = readJson(betaHk);
+    assert.equal("sample-tools:open-panel" in betaAfterRemove, false);
+    assert.deepEqual(Object.keys(betaAfterRemove), ["app:toggle-left-sidebar", "app:reload"]);
+    assert.ok("sample-tools:open-panel" in readJson(path.join(A, ".obsidian", "hotkeys.json")));
+    assert.equal(
+      engine.buildHotkeyCommandActions(state, "sample-tools:open-panel", A, [B], "remove").length,
+      0
+    );
+
+    // Rolling back the removal snapshot restores the prior binding
+    engine.restoreVaultBackup(B, rmRes.createdBackups[0].backupId);
+    assert.deepEqual(readJson(betaHk)["sample-tools:open-panel"], [
+      { modifiers: ["Alt"], key: "F" },
+    ]);
+
+    // Malformed target hotkeys.json is never clobbered
+    fs.writeFileSync(researchHk, "{ not json");
+    const badActions = engine.buildHotkeyCommandActions(state, "app:reload", A, [R], "overwrite");
+    assert.equal(badActions.length, 1);
+    const badRes = engine.executeActions(state, badActions);
+    assert.equal(badRes.executedCount, 0);
+    assert.equal(badRes.failedActions.length, 1);
+    assert.match(badRes.failedActions[0].error, /malformed JSON/);
+    assert.equal(fs.readFileSync(researchHk, "utf8"), "{ not json");
+
+    // Legacy additive merge-all still works and never overwrites existing bindings
+    fs.writeFileSync(researchHk, JSON.stringify({ "app:reload": [{ modifiers: ["Alt"], key: "R" }] }));
+    const mergeActions = engine.buildSingleItemActions(state, "hotkeys", "hotkeys.json", A, [R], false);
+    assert.equal(mergeActions.length, 1);
+    assert.equal(mergeActions[0].hotkeyMode, "merge-all");
+    engine.executeActions(state, mergeActions);
+    const researchMerged = readJson(researchHk);
+    assert.deepEqual(researchMerged["app:reload"], [{ modifiers: ["Alt"], key: "R" }]);
+    assert.deepEqual(researchMerged["editor:toggle-bold"], []);
+    assert.deepEqual(researchMerged["sample-tools:open-panel"], [{ modifiers: ["Alt"], key: "F" }]);
   } finally {
-    fs.rmSync(tmpBuildDir, { recursive: true, force: true });
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test("renderFleetTabBentoSVG renders valid pure-vector dark and light SVGs for all 5 tabs", () => {
+  const tabIds = ["plugins", "appearance", "core", "secrets", "vaults"];
+  for (const tabId of tabIds) {
+    assert.ok(FLEET_TAB_BANNERS[tabId], `missing metadata for ${tabId}`);
+    for (const theme of ["dark", "light"]) {
+      const svg = renderFleetTabBentoSVG(tabId, theme);
+      assert.ok(svg.startsWith("<svg "), `${tabId}/${theme} starts with <svg`);
+      assert.ok(svg.endsWith("</svg>"), `${tabId}/${theme} ends with </svg>`);
+      assert.ok(svg.includes('viewBox="0 0 144 62"'), `${tabId}/${theme} has 144x62 viewBox`);
+      assert.ok(!/NaN|undefined|\u{1F338}/u.test(svg), `${tabId}/${theme} contains no invalid tokens`);
+    }
   }
 });

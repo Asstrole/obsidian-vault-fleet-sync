@@ -9,6 +9,10 @@ import {
   FleetSnapshot,
   FleetSnippetRow,
   FleetThemeRow,
+  HotkeyActionMode,
+  HotkeyChord,
+  HotkeyCommandBuildMode,
+  HotkeyMatrixRow,
   SecretScrubResult,
   SharedFleetState,
   SyncAction,
@@ -16,6 +20,7 @@ import {
   SyncPlan,
   VaultPluginInstance,
   VaultSnippetInstance,
+  VaultHotkeyCell,
   VaultThemeInstance,
 } from "./types";
 import { normalizeVaultPath, VaultRegistry } from "./vaultRegistry";
@@ -34,6 +39,55 @@ let tmpCounter = 0;
 
 function parseJsonUnknown(raw: string): unknown {
   return JSON.parse(raw) as unknown;
+}
+
+/**
+ * Reads a JSON object that is about to be modified and written back.
+ * Missing or empty files yield `{}`; malformed JSON throws instead of silently
+ * resetting the file (which would wipe the user's existing configuration).
+ */
+function readJsonObjectForWrite(filePath: string): Record<string, unknown> {
+  if (!fs.existsSync(filePath)) return {};
+  const raw = fs.readFileSync(filePath, "utf8");
+  if (!raw.trim()) return {};
+  let parsed: unknown;
+  try {
+    parsed = parseJsonUnknown(raw);
+  } catch {
+    throw new Error(
+      `Refusing to overwrite malformed JSON in ${path.basename(filePath)} (fix or delete the file first)`
+    );
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`Refusing to overwrite ${path.basename(filePath)}: expected a JSON object`);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function readJsonArrayForWrite(filePath: string): unknown[] {
+  if (!fs.existsSync(filePath)) return [];
+  const raw = fs.readFileSync(filePath, "utf8");
+  if (!raw.trim()) return [];
+  let parsed: unknown;
+  try {
+    parsed = parseJsonUnknown(raw);
+  } catch {
+    throw new Error(
+      `Refusing to overwrite malformed JSON in ${path.basename(filePath)} (fix or delete the file first)`
+    );
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error(`Refusing to overwrite ${path.basename(filePath)}: expected a JSON array`);
+  }
+  return parsed;
+}
+
+function deepCopyJson<T>(value: T): T {
+  return parseJsonUnknown(JSON.stringify(value)) as T;
+}
+
+function hasOwn(obj: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key) === true;
 }
 
 export function atomicWriteFile(destPath: string, content: string | Buffer): void {
@@ -186,6 +240,328 @@ export function scrubSecretsFromJson(
   return { scrubbedData, scrubbedKeyPaths };
 }
 
+/* --------------------------------------------------------------------------
+   Hotkeys: pure helpers (normalization, formatting, comparison, matrix build)
+   -------------------------------------------------------------------------- */
+
+/** Command ID namespaces owned by Obsidian itself (not community plugins). */
+export const BUILTIN_COMMAND_NAMESPACES: ReadonlySet<string> = new Set([
+  "app",
+  "editor",
+  "workspace",
+  "window",
+  "file-explorer",
+  "switcher",
+  "graph",
+  "backlink",
+  "canvas",
+  "bookmarks",
+  "command-palette",
+  "daily-notes",
+  "markdown",
+  "note-composer",
+  "outline",
+  "page-preview",
+  "properties",
+  "search",
+  "starred",
+  "sync",
+  "tag-pane",
+  "templates",
+  "bases",
+  "webviewer",
+  "footnotes",
+  // Additional built-in namespaces observed in Obsidian's command registry
+  "global-search",
+  "outgoing-links",
+  "outgoing-link",
+  "workspaces",
+  "random-note",
+  "slides",
+  "audio-recorder",
+  "file-recovery",
+  "publish",
+  "word-count",
+  "open-with-default-app",
+  "markdown-importer",
+  "zk-prefixer",
+  "insert-template",
+  "insert-current-date",
+  "insert-current-time",
+  "slash-command",
+  "editor-status",
+  "theme",
+]);
+
+const MODIFIER_ORDER = ["Mod", "Ctrl", "Meta", "Alt", "Shift"];
+
+const MAC_MODIFIER_LABELS: Record<string, string> = {
+  Mod: "⌘",
+  Meta: "⌘",
+  Ctrl: "⌃",
+  Alt: "⌥",
+  Shift: "⇧",
+};
+
+const PC_MODIFIER_LABELS: Record<string, string> = {
+  Mod: "Ctrl",
+  Ctrl: "Ctrl",
+  Meta: "Meta",
+  Alt: "Alt",
+  Shift: "Shift",
+};
+
+const KEY_LABELS: Record<string, string> = {
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  " ": "Space",
+  Escape: "Esc",
+  PageUp: "PgUp",
+  PageDown: "PgDn",
+  Delete: "Del",
+};
+
+function canonicalModifier(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  switch (trimmed.toLowerCase()) {
+    case "mod":
+      return "Mod";
+    case "ctrl":
+    case "control":
+      return "Ctrl";
+    case "meta":
+    case "cmd":
+    case "command":
+      return "Meta";
+    case "alt":
+    case "option":
+      return "Alt";
+    case "shift":
+      return "Shift";
+    default:
+      return trimmed;
+  }
+}
+
+function modifierRank(mod: string): number {
+  const idx = MODIFIER_ORDER.indexOf(mod);
+  return idx === -1 ? MODIFIER_ORDER.length : idx;
+}
+
+function normalizeHotkeyChord(raw: unknown): HotkeyChord | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as { modifiers?: unknown; key?: unknown };
+  if (typeof obj.key !== "string" || obj.key.length === 0) return null;
+  const mods = new Set<string>();
+  if (Array.isArray(obj.modifiers)) {
+    for (const m of obj.modifiers) {
+      if (typeof m !== "string") continue;
+      const canon = canonicalModifier(m);
+      if (canon) mods.add(canon);
+    }
+  }
+  const modifiers = Array.from(mods).sort(
+    (a, b) => modifierRank(a) - modifierRank(b) || a.localeCompare(b)
+  );
+  const key = obj.key.length === 1 ? obj.key.toUpperCase() : obj.key;
+  return { modifiers, key };
+}
+
+/** Stable identity string for a normalized chord (used for comparison and collision indexes). */
+export function hotkeyChordKey(chord: HotkeyChord): string {
+  const norm = normalizeHotkeyChord(chord) || chord;
+  return [...norm.modifiers, norm.key].join("+");
+}
+
+/**
+ * Normalizes one `hotkeys.json` value.
+ * - `null` when the command is absent (or the value is unusable),
+ * - `[]` when the command is explicitly unbound,
+ * - otherwise a de-duplicated, sorted array of `{ modifiers, key }` chords.
+ */
+export function normalizeHotkeyBindings(raw: unknown): HotkeyChord[] | null {
+  if (!Array.isArray(raw)) return null;
+  if (raw.length === 0) return [];
+  const byKey = new Map<string, HotkeyChord>();
+  for (const item of raw) {
+    const chord = normalizeHotkeyChord(item);
+    if (!chord) continue;
+    const k = hotkeyChordKey(chord);
+    if (!byKey.has(k)) byKey.set(k, chord);
+  }
+  if (byKey.size === 0) return null;
+  return Array.from(byKey.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([, chord]) => chord);
+}
+
+/** Formats a chord for display: `Ctrl+Shift+R` on Linux/Windows, `⌘⇧R` on macOS. */
+export function formatHotkeyChord(chord: HotkeyChord, isMac = false): string {
+  const norm = normalizeHotkeyChord(chord) || chord;
+  const labels = isMac ? MAC_MODIFIER_LABELS : PC_MODIFIER_LABELS;
+  const modLabels: string[] = [];
+  for (const m of norm.modifiers) {
+    const label = labels[m] || m;
+    if (!modLabels.includes(label)) modLabels.push(label);
+  }
+  const keyLabel = KEY_LABELS[norm.key] || norm.key;
+  return isMac
+    ? `${modLabels.join("")}${keyLabel}`
+    : [...modLabels, keyLabel].join("+");
+}
+
+/** Formats a bindings list for compact display (`""` = not set, `"Unbound"` = explicit `[]`). */
+export function formatHotkeyBindings(
+  bindings: HotkeyChord[] | null,
+  isMac = false
+): string {
+  if (bindings === null) return "";
+  if (bindings.length === 0) return "Unbound";
+  return bindings.map((c) => formatHotkeyChord(c, isMac)).join(", ");
+}
+
+export function describeHotkeyBindings(
+  bindings: HotkeyChord[] | null,
+  isMac = false
+): string {
+  if (bindings === null) return "Not set (Obsidian default)";
+  if (bindings.length === 0) return "Unbound";
+  return formatHotkeyBindings(bindings, isMac);
+}
+
+/** Order-insensitive comparison across chords and modifier arrays. */
+export function bindingsEqual(
+  a: HotkeyChord[] | null,
+  b: HotkeyChord[] | null
+): boolean {
+  if (a === null || b === null) return a === b;
+  const keysOf = (list: HotkeyChord[]): string[] =>
+    Array.from(new Set(list.map((c) => hotkeyChordKey(c)))).sort();
+  const ka = keysOf(a);
+  const kb = keysOf(b);
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i]);
+}
+
+/** Returns the community plugin ID owning a command, or `null` for built-in commands. */
+export function resolveHotkeyOwnerPluginId(
+  commandId: string,
+  extraBuiltinNamespaces?: ReadonlySet<string>
+): string | null {
+  const idx = commandId.indexOf(":");
+  if (idx <= 0) return null;
+  const prefix = commandId.slice(0, idx);
+  if (BUILTIN_COMMAND_NAMESPACES.has(prefix)) return null;
+  if (extraBuiltinNamespaces?.has(prefix)) return null;
+  return prefix;
+}
+
+/** Command IDs (other than `excludeCommandId`) already bound to any of `chords` in one vault. */
+export function findChordCollisions(
+  chordIndex: Record<string, string[]> | undefined,
+  chords: HotkeyChord[],
+  excludeCommandId: string
+): string[] {
+  if (!chordIndex) return [];
+  const hits = new Set<string>();
+  for (const chord of chords) {
+    for (const other of chordIndex[hotkeyChordKey(chord)] || []) {
+      if (other !== excludeCommandId) hits.add(other);
+    }
+  }
+  return Array.from(hits).sort();
+}
+
+export interface HotkeyMatrixVaultInput {
+  path: string;
+  /** Active vaults (enabled in fleet with a config dir) participate in drift/conflict detection. */
+  active: boolean;
+  hotkeys: Record<string, unknown>;
+  installedPluginIds: ReadonlySet<string>;
+}
+
+/** Pure builder for the hotkeys diff matrix (no filesystem access). */
+export function buildHotkeyMatrix(
+  vaults: HotkeyMatrixVaultInput[],
+  extraBuiltinNamespaces?: ReadonlySet<string>,
+  isMac = false
+): {
+  rows: HotkeyMatrixRow[];
+  chordIndexByVault: Record<string, Record<string, string[]>>;
+} {
+  const normByVault = new Map<string, Map<string, HotkeyChord[] | null>>();
+  const chordIndexByVault: Record<string, Record<string, string[]>> = {};
+  const allCommandIds = new Set<string>();
+
+  for (const v of vaults) {
+    const norm = new Map<string, HotkeyChord[] | null>();
+    const index: Record<string, string[]> = {};
+    for (const [commandId, raw] of Object.entries(v.hotkeys)) {
+      allCommandIds.add(commandId);
+      const bindings = normalizeHotkeyBindings(raw);
+      norm.set(commandId, bindings);
+      for (const chord of bindings || []) {
+        const k = hotkeyChordKey(chord);
+        if (!index[k]) index[k] = [];
+        if (!index[k].includes(commandId)) index[k].push(commandId);
+      }
+    }
+    for (const k of Object.keys(index)) index[k].sort();
+    normByVault.set(v.path, norm);
+    chordIndexByVault[v.path] = index;
+  }
+
+  const rows: HotkeyMatrixRow[] = [];
+  for (const commandId of allCommandIds) {
+    const ownerPluginId = resolveHotkeyOwnerPluginId(commandId, extraBuiltinNamespaces);
+    const byVault: Record<string, VaultHotkeyCell> = {};
+    let anyPresent = false;
+
+    for (const v of vaults) {
+      const bindings = normByVault.get(v.path)?.get(commandId) ?? null;
+      if (bindings !== null) anyPresent = true;
+      byVault[v.path] = {
+        status: bindings === null ? "missing" : bindings.length === 0 ? "unbound" : "bound",
+        bindings: bindings || [],
+        formatted: formatHotkeyBindings(bindings, isMac),
+        pluginInstalled:
+          ownerPluginId === null || v.installedPluginIds.has(ownerPluginId),
+        chordCollisions: findChordCollisions(
+          chordIndexByVault[v.path],
+          bindings || [],
+          commandId
+        ),
+      };
+    }
+    if (!anyPresent) continue;
+
+    const activeBindings = vaults
+      .filter((v) => v.active)
+      .map((v) => normByVault.get(v.path)?.get(commandId) ?? null);
+    let hasDrift = false;
+    let hasConflict = false;
+    for (let i = 0; i < activeBindings.length; i++) {
+      for (let j = i + 1; j < activeBindings.length; j++) {
+        const a = activeBindings[i];
+        const b = activeBindings[j];
+        if (!bindingsEqual(a, b)) {
+          hasDrift = true;
+          if (a !== null && b !== null) hasConflict = true;
+        }
+      }
+    }
+
+    rows.push({ commandId, ownerPluginId, byVault, hasDrift, hasConflict });
+  }
+
+  const rank = (r: HotkeyMatrixRow): number =>
+    r.hasConflict ? 0 : r.hasDrift ? 1 : 2;
+  rows.sort((a, b) => rank(a) - rank(b) || a.commandId.localeCompare(b.commandId));
+  return { rows, chordIndexByVault };
+}
+
 export class SyncEngine {
   private registry: VaultRegistry;
   private configDirName: string;
@@ -211,6 +587,7 @@ export class SyncEngine {
     const snippetsByVault = new Map<string, Map<string, VaultSnippetInstance>>();
     const themesByVault = new Map<string, Map<string, VaultThemeInstance>>();
     const coreByVault = new Map<string, Record<string, boolean>>();
+    const hotkeysByVault = new Map<string, Record<string, unknown>>();
     const hotkeyCountsByVault: Record<string, number> = {};
 
     const allPluginIds = new Set<string>();
@@ -230,6 +607,7 @@ export class SyncEngine {
       snippetsByVault.set(vPath, sMap);
       themesByVault.set(vPath, tMap);
       coreByVault.set(vPath, cObj);
+      hotkeysByVault.set(vPath, hkObj);
       hotkeyCountsByVault[vPath] = Object.keys(hkObj).length;
 
       for (const id of pMap.keys()) allPluginIds.add(id);
@@ -400,6 +778,19 @@ export class SyncEngine {
       });
     }
 
+    const hotkeyMatrix = buildHotkeyMatrix(
+      vaults.map((v) => ({
+        path: v.config.path,
+        active: activeVaultPaths.has(v.config.path),
+        hotkeys: hotkeysByVault.get(v.config.path) || {},
+        installedPluginIds: new Set(
+          pluginsByVault.get(v.config.path)?.keys() || []
+        ),
+      })),
+      allCoreIds,
+      process.platform === "darwin"
+    );
+
     return {
       generatedAt: Date.now(),
       currentVaultPath: this.registry.getCurrentVaultPath(),
@@ -409,7 +800,137 @@ export class SyncEngine {
       themes,
       corePlugins,
       hotkeyCountsByVault,
+      hotkeys: hotkeyMatrix.rows,
+      hotkeyChordIndexByVault: hotkeyMatrix.chordIndexByVault,
     };
+  }
+
+  /**
+   * Builds per-command hotkey actions that flow through the standard
+   * backup-then-atomic-write pipeline (`executeActions`).
+   * - `push-missing`: copy the source binding only into targets with no custom binding.
+   * - `overwrite`: copy the source binding into every target whose binding differs.
+   * - `remove`: delete the command from each target's hotkeys.json (the source vault
+   *   itself may be listed as a target for this mode).
+   */
+  public buildHotkeyCommandActions(
+    state: SharedFleetState,
+    commandId: string,
+    sourceVaultPath: string,
+    targetVaultPaths: string[],
+    mode: HotkeyCommandBuildMode
+  ): SyncAction[] {
+    const normSource = normalizeVaultPath(sourceVaultPath);
+    const vaults = this.registry.getVaultStatuses(state, false);
+    const srcVault = vaults.find((v) => v.config.path === normSource);
+    const srcName = srcVault?.config.name || path.basename(normSource);
+    const isMac = process.platform === "darwin";
+
+    const srcRaw = this.readVaultHotkeys(normSource);
+    const srcBindings = normalizeHotkeyBindings(srcRaw[commandId]);
+    if (mode !== "remove" && srcBindings === null) return [];
+
+    const actions: SyncAction[] = [];
+    const seen = new Set<string>();
+    for (const rawTgt of targetVaultPaths) {
+      const normTgt = normalizeVaultPath(rawTgt);
+      if (seen.has(normTgt)) continue;
+      seen.add(normTgt);
+      if (normTgt === normSource && mode !== "remove") continue;
+
+      const tgtVault = vaults.find((v) => v.config.path === normTgt);
+      if (!tgtVault || !tgtVault.exists || !tgtVault.hasObsidianDir) continue;
+
+      const tgtRaw = this.readVaultHotkeys(normTgt);
+      const tgtBindings = normalizeHotkeyBindings(tgtRaw[commandId]);
+
+      let hotkeyMode: HotkeyActionMode;
+      let operation: SyncAction["operation"];
+      let toDetail: string;
+      if (mode === "push-missing") {
+        if (tgtBindings !== null) continue;
+        hotkeyMode = "set-command";
+        operation = "install";
+        toDetail = describeHotkeyBindings(srcBindings, isMac);
+      } else if (mode === "overwrite") {
+        if (bindingsEqual(srcBindings, tgtBindings)) continue;
+        hotkeyMode = "set-command";
+        operation = tgtBindings === null ? "install" : "update";
+        toDetail = describeHotkeyBindings(srcBindings, isMac);
+      } else {
+        if (!hasOwn(tgtRaw, commandId)) continue;
+        hotkeyMode = "remove-command";
+        operation = "remove";
+        toDetail = "Not set (Obsidian default)";
+      }
+
+      actions.push({
+        id: `hotkey:${hotkeyMode}:${commandId}:${normTgt}`,
+        category: "hotkeys",
+        operation,
+        itemId: commandId,
+        itemLabel: `Hotkey: ${commandId}`,
+        hotkeyCommandId: commandId,
+        hotkeyMode,
+        sourceVaultPath: normSource,
+        sourceVaultName: srcName,
+        targetVaultPath: normTgt,
+        targetVaultName: tgtVault.config.name,
+        fromDetail: describeHotkeyBindings(tgtBindings, isMac),
+        toDetail,
+        targetIsOpenWarning: tgtVault.isOpenInObsidian && !tgtVault.isCurrentVault,
+        selected: true,
+      });
+    }
+
+    return actions;
+  }
+
+  /** Additive "merge all missing commands" hotkey actions (no plugin hashing required). */
+  private buildHotkeyMergeActions(
+    state: SharedFleetState,
+    sourceVaultPath: string,
+    targetVaultPaths: string[]
+  ): SyncAction[] {
+    const normSource = normalizeVaultPath(sourceVaultPath);
+    const vaults = this.registry.getVaultStatuses(state, false);
+    const srcName =
+      vaults.find((v) => v.config.path === normSource)?.config.name ||
+      path.basename(normSource);
+    const srcHotkeys = this.readVaultHotkeys(normSource);
+    const srcKeys = Object.keys(srcHotkeys);
+    const actions: SyncAction[] = [];
+    if (srcKeys.length === 0) return actions;
+
+    const seen = new Set<string>();
+    for (const rawTgt of targetVaultPaths) {
+      const normTgt = normalizeVaultPath(rawTgt);
+      if (normTgt === normSource || seen.has(normTgt)) continue;
+      seen.add(normTgt);
+      const tgtVault = vaults.find((v) => v.config.path === normTgt);
+      if (!tgtVault || !tgtVault.exists || !tgtVault.hasObsidianDir) continue;
+
+      const tgtHotkeys = this.readVaultHotkeys(normTgt);
+      const missing = srcKeys.filter((k) => !hasOwn(tgtHotkeys, k));
+      if (missing.length === 0) continue;
+      actions.push({
+        id: `hotkeys:${normTgt}`,
+        category: "hotkeys",
+        operation: "merge",
+        itemId: "hotkeys.json",
+        itemLabel: `Hotkeys (+${missing.length} missing binding${missing.length === 1 ? "" : "s"})`,
+        hotkeyMode: "merge-all",
+        sourceVaultPath: normSource,
+        sourceVaultName: srcName,
+        targetVaultPath: normTgt,
+        targetVaultName: tgtVault.config.name,
+        fromDetail: `${Object.keys(tgtHotkeys).length} custom binding(s)`,
+        toDetail: `+${missing.length} new binding(s)`,
+        targetIsOpenWarning: tgtVault.isOpenInObsidian && !tgtVault.isCurrentVault,
+        selected: true,
+      });
+    }
+    return actions;
   }
 
   public buildBulkSyncPlan(
@@ -647,31 +1168,13 @@ export class SyncEngine {
     }
 
     if (state.syncCategories.hotkeysAdditive) {
-      const srcHotkeys = this.readVaultHotkeys(normSource);
-      const srcKeys = Object.keys(srcHotkeys);
-      if (srcKeys.length > 0) {
-        for (const tgt of targets) {
-          const tgtHotkeys = this.readVaultHotkeys(tgt.config.path);
-          const missingCommands = srcKeys.filter((k) => !(k in tgtHotkeys));
-          if (missingCommands.length > 0) {
-            actions.push({
-              id: `hotkeys:${tgt.config.path}`,
-              category: "hotkeys",
-              operation: "merge",
-              itemId: "hotkeys.json",
-              itemLabel: `Hotkeys (+${missingCommands.length} missing bindings)`,
-              sourceVaultPath: normSource,
-              sourceVaultName: sourceName,
-              targetVaultPath: tgt.config.path,
-              targetVaultName: tgt.config.name,
-              fromDetail: `${Object.keys(tgtHotkeys).length} bindings`,
-              toDetail: `+${missingCommands.length} new bindings`,
-              targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
-              selected: true,
-            });
-          }
-        }
-      }
+      actions.push(
+        ...this.buildHotkeyMergeActions(
+          state,
+          normSource,
+          targets.map((t) => t.config.path)
+        )
+      );
     }
 
     return {
@@ -696,6 +1199,10 @@ export class SyncEngine {
     targetVaultPaths: string[],
     respectExclusions = true
   ): SyncAction[] {
+    if (category === "hotkeys") {
+      // Hotkey merges only read hotkeys.json; skip the expensive full fleet snapshot.
+      return this.buildHotkeyMergeActions(state, sourceVaultPath, targetVaultPaths);
+    }
     const normSource = normalizeVaultPath(sourceVaultPath);
     const snapshot = this.buildFleetSnapshot(state);
     const srcVault = snapshot.vaults.find((v) => v.config.path === normSource);
@@ -826,27 +1333,6 @@ export class SyncEngine {
           targetIsOpenWarning: tgtVault.isOpenInObsidian && !tgtVault.isCurrentVault,
           selected: true,
         });
-      } else if (category === "hotkeys") {
-        const srcHotkeys = this.readVaultHotkeys(normSource);
-        const tgtHotkeys = this.readVaultHotkeys(normTgt);
-        const missing = Object.keys(srcHotkeys).filter((k) => !(k in tgtHotkeys));
-        if (missing.length > 0) {
-          actions.push({
-            id: `hotkeys:${normTgt}`,
-            category: "hotkeys",
-            operation: "merge",
-            itemId: "hotkeys.json",
-            itemLabel: `Hotkeys (+${missing.length} bindings)`,
-            sourceVaultPath: normSource,
-            sourceVaultName: srcName,
-            targetVaultPath: normTgt,
-            targetVaultName: tgtVault.config.name,
-            fromDetail: `${Object.keys(tgtHotkeys).length} bindings`,
-            toDetail: `+${missing.length} new bindings`,
-            targetIsOpenWarning: tgtVault.isOpenInObsidian && !tgtVault.isCurrentVault,
-            selected: true,
-          });
-        }
       }
     }
 
@@ -888,8 +1374,15 @@ export class SyncEngine {
         if (backup) {
           result.createdBackups.push(backup);
         }
-      } catch {
-        // Proceed if backup prune fails
+      } catch (err) {
+        // Never write without a rollback snapshot: skip this target entirely.
+        const reason = `Pre-sync backup failed, no changes written: ${
+          err instanceof Error ? err.message : String(err)
+        }`;
+        for (const action of targetActions) {
+          result.failedActions.push({ action, error: reason });
+        }
+        continue;
       }
 
       for (const action of targetActions) {
@@ -928,17 +1421,9 @@ export class SyncEngine {
   ): void {
     const obsDir = this.getObsidianDir(vaultPath);
     const commPath = path.join(obsDir, "community-plugins.json");
-    let list: string[] = [];
-    if (fs.existsSync(commPath)) {
-      try {
-        const parsed = parseJsonUnknown(fs.readFileSync(commPath, "utf8"));
-        if (Array.isArray(parsed)) {
-          list = parsed.filter((x): x is string => typeof x === "string");
-        }
-      } catch {
-        list = [];
-      }
-    }
+    const list: string[] = readJsonArrayForWrite(commPath).filter(
+      (x): x is string => typeof x === "string"
+    );
 
     const has = list.includes(pluginId);
     if (enabled && !has) {
@@ -957,17 +1442,7 @@ export class SyncEngine {
   ): void {
     const obsDir = this.getObsidianDir(vaultPath);
     const appPath = path.join(obsDir, "appearance.json");
-    let obj: Record<string, unknown> = {};
-    if (fs.existsSync(appPath)) {
-      try {
-        const parsed = parseJsonUnknown(fs.readFileSync(appPath, "utf8"));
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          obj = parsed as Record<string, unknown>;
-        }
-      } catch {
-        obj = {};
-      }
-    }
+    const obj = readJsonObjectForWrite(appPath);
 
     const current = Array.isArray(obj.enabledCssSnippets)
       ? (obj.enabledCssSnippets as unknown[]).filter(
@@ -993,17 +1468,7 @@ export class SyncEngine {
   ): void {
     const obsDir = this.getObsidianDir(vaultPath);
     const corePath = path.join(obsDir, "core-plugins.json");
-    let obj: Record<string, boolean> = {};
-    if (fs.existsSync(corePath)) {
-      try {
-        const parsed = parseJsonUnknown(fs.readFileSync(corePath, "utf8"));
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          obj = parsed as Record<string, boolean>;
-        }
-      } catch {
-        obj = {};
-      }
-    }
+    const obj = readJsonObjectForWrite(corePath);
     obj[corePluginId] = enabled;
     atomicWriteFile(corePath, JSON.stringify(obj, null, 2) + "\n");
   }
@@ -1166,19 +1631,49 @@ export class SyncEngine {
         Boolean(action.enableInTarget)
       );
     } else if (action.category === "hotkeys") {
-      const srcHk = this.readVaultHotkeys(action.sourceVaultPath);
-      const tgtHk = this.readVaultHotkeys(action.targetVaultPath);
-      const merged: Record<string, unknown> = { ...tgtHk };
-      for (const [cmd, bindings] of Object.entries(srcHk)) {
-        if (!(cmd in merged)) {
-          merged[cmd] = bindings;
-        }
-      }
-      atomicWriteFile(
-        path.join(tgtObs, "hotkeys.json"),
-        JSON.stringify(merged, null, 2) + "\n"
-      );
+      this.applyHotkeyAction(action);
     }
+  }
+
+  private applyHotkeyAction(action: SyncAction): void {
+    const tgtHkPath = path.join(this.getObsidianDir(action.targetVaultPath), "hotkeys.json");
+    const tgtObj = readJsonObjectForWrite(tgtHkPath);
+    const mode: HotkeyActionMode = action.hotkeyMode || "merge-all";
+    const commandId = action.hotkeyCommandId || action.itemId;
+    let next: Record<string, unknown>;
+
+    if (mode === "remove-command") {
+      if (!hasOwn(tgtObj, commandId)) return;
+      next = {};
+      for (const [k, v] of Object.entries(tgtObj)) {
+        if (k !== commandId) next[k] = v;
+      }
+    } else {
+      const srcObj = readJsonObjectForWrite(
+        path.join(this.getObsidianDir(action.sourceVaultPath), "hotkeys.json")
+      );
+      next = tgtObj;
+      if (mode === "set-command") {
+        const srcVal = srcObj[commandId];
+        if (!Array.isArray(srcVal)) {
+          throw new Error(
+            `${action.sourceVaultName} no longer has a custom hotkey for ${commandId}`
+          );
+        }
+        next[commandId] = deepCopyJson(srcVal);
+      } else {
+        let changed = false;
+        for (const [cmd, bindings] of Object.entries(srcObj)) {
+          if (!hasOwn(next, cmd)) {
+            next[cmd] = deepCopyJson(bindings);
+            changed = true;
+          }
+        }
+        if (!changed) return;
+      }
+    }
+
+    atomicWriteFile(tgtHkPath, JSON.stringify(next, null, 2) + "\n");
   }
 
   private syncPluginDirectoryCode(srcDir: string, tgtDir: string): void {

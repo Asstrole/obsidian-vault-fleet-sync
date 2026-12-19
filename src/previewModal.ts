@@ -174,7 +174,18 @@ export class SyncPreviewModal extends Modal {
         execBtnRef?.setDisabled(true);
         execBtnRef?.setButtonText("Syncing...");
         const chosen = this.plan.actions.filter((a) => a.selected);
-        const res = await this.onConfirm(chosen);
+        let res: SyncExecutionResult;
+        try {
+          res = await this.onConfirm(chosen);
+        } catch (err) {
+          new Notice(
+            `Vault Fleet Sync: sync aborted. ${err instanceof Error ? err.message : String(err)}`,
+            8000
+          );
+          this.close();
+          this.onAfterSync?.();
+          return;
+        }
 
         const scrubbedCount = Object.keys(res.scrubbedKeysByTarget).length;
         let msg = `Synced ${res.executedCount} item(s) across ${byTarget.size} vault(s).`;
@@ -182,12 +193,67 @@ export class SyncPreviewModal extends Modal {
           msg += ` Protected sensitive keys in ${scrubbedCount} data.json file(s).`;
         }
         if (res.failedActions.length > 0) {
-          msg += ` (${res.failedActions.length} failed — check console.)`;
+          msg += ` ${res.failedActions.length} action(s) failed and were skipped.`;
         }
         new Notice(msg, 6000);
         this.close();
         this.onAfterSync?.();
       });
+  }
+}
+
+export interface ConfirmModalOptions {
+  title: string;
+  lines: string[];
+  confirmText: string;
+  danger?: boolean;
+  footnote?: string;
+  onConfirm: () => Promise<void> | void;
+}
+
+/** Small accessible confirmation dialog used for destructive single-cell actions. */
+export class ConfirmActionModal extends Modal {
+  private opts: ConfirmModalOptions;
+
+  constructor(app: App, opts: ConfirmModalOptions) {
+    super(app);
+    this.opts = opts;
+  }
+
+  public onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    this.setTitle(this.opts.title);
+    for (const line of this.opts.lines) {
+      contentEl.createDiv({ cls: "vfs-confirm-line", text: line });
+    }
+    contentEl.createDiv({
+      cls: "vfs-muted vfs-mt-12",
+      text:
+        this.opts.footnote ??
+        "A rollback snapshot is saved in the target vault before writing.",
+    });
+
+    const footer = contentEl.createDiv({ cls: "vfs-modal-footer" });
+    footer.createSpan();
+    const btns = footer.createDiv({ cls: "vfs-btn-row" });
+    new ButtonComponent(btns).setButtonText("Cancel").onClick(() => this.close());
+    const confirmBtn = new ButtonComponent(btns).setButtonText(this.opts.confirmText);
+    if (this.opts.danger) {
+      confirmBtn.buttonEl.addClass("mod-warning");
+    } else {
+      confirmBtn.setCta();
+    }
+    confirmBtn.onClick(async () => {
+      confirmBtn.setDisabled(true);
+      this.close();
+      await this.opts.onConfirm();
+    });
+    window.setTimeout(() => confirmBtn.buttonEl.focus(), 0);
+  }
+
+  public onClose(): void {
+    this.contentEl.empty();
   }
 }
 

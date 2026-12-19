@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to Vault Fleet Sync are documented here.
+
+## 1.3.0 — 2026-12-19
+
+### Added
+- **Hotkeys diff matrix** in the `⚙️ Core & hotkeys` tab. A recessed segmented switcher toggles between `⌨️ Hotkeys` (with a drift/conflict badge) and `⚙️ Core plugins`.
+  - Every custom hotkey from each vault's `hotkeys.json`, side by side, rendered as keycaps (`Ctrl+R` on Linux/Windows, `⌘R` on macOS).
+  - Separate states for **not set** (command absent, Obsidian default applies), **explicitly unbound** (`[]`), and **bound**.
+  - Conflict detection (`Alt+F` vs `Alt+S`, or bound vs unbound), drift detection, and `⚡` chord-collision warnings when another command in the same vault already uses the chord.
+  - `⚠` warning and a "Plugin missing in N" badge when a command's owner plugin is not installed in a vault, plus a "Template path" badge for Templater template hotkeys.
+  - One-click cells: `+ keycap` pushes one hotkey to one vault, `⚠ keycap` overwrites a conflicting binding after confirmation, clicking a target-only binding pulls it into the source vault, Shift-click removes a binding from one vault, and right-click opens a context menu.
+  - Row actions: `Push →` (missing vaults only), `Overwrite →` (reviewed in the preview modal), and `✕` (reviewed removal; the source vault starts unchecked).
+  - Search matches the command name, command ID, or keycaps (`Alt+F`). Drift filters apply.
+  - `Merge missing from <Source> → fleet` keeps the additive bulk merge.
+- Engine API: `normalizeHotkeyBindings`, `formatHotkeyChord`, `bindingsEqual`, `buildHotkeyMatrix`, `findChordCollisions`, `resolveHotkeyOwnerPluginId`, and `SyncEngine.buildHotkeyCommandActions(state, commandId, source, targets, "push-missing" | "overwrite" | "remove")`.
+- `FleetSnapshot.hotkeys` and `FleetSnapshot.hotkeyChordIndexByVault` (`hotkeyCountsByVault` kept for compatibility).
+- `SyncAction.hotkeyCommandId` and `SyncAction.hotkeyMode` (`merge-all` | `set-command` | `remove-command`), plus a `remove` operation type.
+
+### Changed
+- Pushing, overwriting, or removing hotkeys in the open vault reloads Obsidian's hotkey manager, so changes apply immediately and are not overwritten by its in-memory copy.
+- Matrix search is debounced and reuses the last snapshot, so plugin folders are no longer re-hashed on every keystroke.
+- Hotkey-only actions skip the full fleet snapshot (no plugin hashing).
+- Tooltips use `aria-label` + `data-tooltip-position` instead of `title` attributes.
+- Synthetic vault names in tests.
+
+### Fixed
+- **Data safety:** `hotkeys.json`, `core-plugins.json`, `appearance.json`, and `community-plugins.json` are no longer reset to empty when the existing file is malformed or mid-write. The write is refused and reported instead.
+- **Data safety:** if the pre-sync rollback snapshot cannot be created, no changes are written to that vault (previously the sync continued without a backup).
+- Secrets matrix table now uses the shared matrix styles (it previously referenced undefined CSS classes and rendered unstyled).
+- "Restore snapshot" now asks for confirmation and reports errors instead of failing silently.
+- Snippet and core plugin toggles report write errors with a notice.
+- Failed sync actions show the first error message instead of pointing to the console.
+
+## 1.2.1 — 2026-12-18
+- Live background SecretStorage relay sync (`fs.watch`) with merge-on-write.
+
+## 1.2.0 — 2026-12-18
+- Opt-in, device-local SecretStorage relay and Secrets tab.
+
+## 1.1.0 — 2026-12-18
+- Elevated tabs and per-tab banners.
+
+## 1.0.2 — 2026-12-17
+- Sticky matrix headers, persistent horizontal scrollbar, README privacy disclosure.
+
+## 1.0.1 — 2026-12-15
+- `minAppVersion` 1.7.2; removed CSS important-flag overrides.
+
+## 1.0.0 — 2026-12-12
+- Initial release.
