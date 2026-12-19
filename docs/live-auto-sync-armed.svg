@@ -1,0 +1,234 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="448" viewBox="0 0 920 448" role="img" aria-labelledby="vfs-as-title vfs-as-desc" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="vfs-as-title">Vault Fleet Sync — Live Fleet Auto-Sync Armed Mode</title>
+  <desc id="vfs-as-desc">Preview of Vault Fleet Sync with Live Fleet Auto-Sync armed: glowing crimson radar beacon pill in the header, sticky crimson warning banner with Disarm kill switch, full-table glowing red border around the synthetic 4-vault matrix, and crimson status bar indicator.</desc>
+
+  <defs>
+    <filter id="vfs-red-glow" x="-6%" y="-10%" width="112%" height="124%">
+      <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#ef4444" flood-opacity="0.34"/>
+    </filter>
+    <filter id="vfs-led-glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <linearGradient id="vfs-banner-bg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#b91c1c" stop-opacity="0.10"/>
+    </linearGradient>
+    <linearGradient id="vfs-cta" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#8b5cf6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Obsidian Pane Frame -->
+  <rect width="920" height="448" rx="12" fill="#16181d" stroke="#303440" stroke-width="1.2"/>
+
+  <!-- Top Header Bar -->
+  <g transform="translate(18, 16)">
+    <!-- Mini Logo Bento -->
+    <rect x="0" y="0" width="44" height="28" rx="6" fill="#1e2230" stroke="#3b4259" stroke-width="1"/>
+    <rect x="6" y="6" width="10" height="7" rx="2" fill="#8b5cf6"/>
+    <rect x="19" y="6" width="19" height="3" rx="1.5" fill="#34d399"/>
+    <rect x="19" y="11" width="14" height="2.5" rx="1.2" fill="#64748b"/>
+    <rect x="6" y="16" width="32" height="6" rx="2" fill="#282d3f" stroke="#475569" stroke-width="0.7"/>
+    <circle cx="11" cy="19" r="1.6" fill="#34d399"/>
+    <circle cx="17" cy="19" r="1.6" fill="#34d399"/>
+    <circle cx="23" cy="19" r="1.6" fill="#a78bfa"/>
+    <circle cx="29" cy="19" r="1.6" fill="#fbbf24"/>
+
+    <text x="54" y="19" font-size="16" font-weight="700" fill="#f1f5f9">Vault Fleet Sync</text>
+
+    <!-- Status Summary Pill -->
+    <rect x="192" y="4" width="190" height="21" rx="10.5" fill="#10b981" fill-opacity="0.12" stroke="#10b981" stroke-opacity="0.45"/>
+    <text x="287" y="18" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">4 active vaults · 18 plugins · 1 drift</text>
+
+    <!-- Pulsing Crimson AUTO-SYNC ARMED Beacon Pill -->
+    <g transform="translate(394, 1)">
+      <rect x="0" y="0" width="166" height="26" rx="13" fill="#ef4444" fill-opacity="0.18" stroke="#ef4444" stroke-width="1.3"/>
+      <!-- Radar Beacon Icon -->
+      <circle cx="16" cy="13" r="8" fill="none" stroke="#ef4444" stroke-opacity="0.35" stroke-width="1"/>
+      <circle cx="16" cy="13" r="5.5" fill="none" stroke="#f87171" stroke-opacity="0.65" stroke-width="1"/>
+      <circle cx="16" cy="13" r="3.1" fill="#ef4444" filter="url(#vfs-led-glow)"/>
+      <text x="31" y="17" font-size="10.5" font-weight="700" letter-spacing="0.4" fill="#fca5a5">AUTO-SYNC ARMED</text>
+    </g>
+
+    <!-- Right Action Buttons -->
+    <rect x="572" y="2" width="118" height="25" rx="6" fill="#232631" stroke="#3a3f50"/>
+    <text x="631" y="18" text-anchor="middle" font-size="11" font-weight="500" fill="#cbd5e1">Source: Research ★</text>
+
+    <rect x="698" y="2" width="76" height="25" rx="6" fill="#232631" stroke="#3a3f50"/>
+    <text x="736" y="18" text-anchor="middle" font-size="11" font-weight="500" fill="#cbd5e1">Rescan</text>
+
+    <rect x="782" y="2" width="102" height="25" rx="6" fill="url(#vfs-cta)"/>
+    <text x="833" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#ffffff">Sync fleet…</text>
+  </g>
+
+  <!-- Sticky Crimson Live Auto-Sync Warning Banner -->
+  <g transform="translate(18, 56)">
+    <rect width="884" height="58" rx="9" fill="url(#vfs-banner-bg)" stroke="#ef4444" stroke-width="1.4"/>
+    <!-- Left Vertical Crimson Accent Bar -->
+    <rect x="0" y="0" width="5" height="58" rx="2.5" fill="#ef4444"/>
+
+    <!-- Beacon LED -->
+    <circle cx="26" cy="29" r="11" fill="none" stroke="#ef4444" stroke-opacity="0.32" stroke-width="1.2"/>
+    <circle cx="26" cy="29" r="7.5" fill="none" stroke="#f87171" stroke-opacity="0.62" stroke-width="1.2"/>
+    <circle cx="26" cy="29" r="4" fill="#ef4444" filter="url(#vfs-led-glow)"/>
+
+    <!-- Warning Copy -->
+    <text x="48" y="23" font-size="12" font-weight="700" fill="#fecaca">LIVE FLEET AUTO-SYNC ACTIVE — Additive &amp; newer-only across 4 vaults</text>
+    <text x="48" y="42" font-size="10.5" fill="#fca5a5">Auto-pushes new &amp; updated plugins after 3.5s quiet · Rollback backups ON · Last: dataview@0.5.68</text>
+
+    <!-- Kill Switch & Controls -->
+    <rect x="650" y="15" width="90" height="27" rx="6" fill="#261a1e" stroke="#ef4444" stroke-opacity="0.5"/>
+    <text x="695" y="32" text-anchor="middle" font-size="10.8" font-weight="600" fill="#fecaca">Activity (3)</text>
+
+    <rect x="748" y="15" width="124" height="27" rx="6" fill="#dc2626" stroke="#f87171" stroke-width="1"/>
+    <text x="810" y="32" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">⏹ Disarm auto-sync</text>
+  </g>
+
+  <!-- Fleet Matrix Table Wrapped in Unmistakable Glowing Crimson Warning Frame -->
+  <g transform="translate(18, 128)">
+    <rect width="884" height="266" rx="10" fill="#1b1d24" stroke="#ef4444" stroke-width="2" filter="url(#vfs-red-glow)"/>
+
+    <!-- Table Header -->
+    <path d="M 10 1 H 874 A 9 9 0 0 1 883 10 V 42 H 1 V 10 A 9 9 0 0 1 10 1 Z" fill="#242733"/>
+    <line x1="1" y1="42" x2="883" y2="42" stroke="#3a3f50" stroke-width="1"/>
+
+    <text x="16" y="26" font-size="11.5" font-weight="700" fill="#cbd5e1">Community plugin</text>
+    <text x="234" y="26" font-size="11.5" font-weight="700" fill="#cbd5e1">Row action</text>
+
+    <!-- Source Column Highlight Header -->
+    <rect x="356" y="5" width="124" height="32" rx="6" fill="#8b5cf6" fill-opacity="0.14" stroke="#8b5cf6" stroke-opacity="0.45"/>
+    <text x="418" y="19" text-anchor="middle" font-size="11.5" font-weight="700" fill="#e9d5ff">Research ★</text>
+    <text x="418" y="32" text-anchor="middle" font-size="9.5" font-weight="600" fill="#c4b5fd">◆ Source</text>
+
+    <text x="550" y="26" text-anchor="middle" font-size="11.5" font-weight="700" fill="#cbd5e1">Knowledge</text>
+    <text x="680" y="26" text-anchor="middle" font-size="11.5" font-weight="700" fill="#cbd5e1">Work</text>
+    <text x="812" y="26" text-anchor="middle" font-size="11.5" font-weight="700" fill="#cbd5e1">Field Notes</text>
+
+    <!-- Row 1: Dataview (Synced across all 4) -->
+    <g transform="translate(0, 42)">
+      <line x1="1" y1="44" x2="883" y2="44" stroke="#2c303d" stroke-width="1"/>
+      <text x="16" y="20" font-size="12" font-weight="600" fill="#f1f5f9">Dataview</text>
+      <text x="16" y="35" font-size="10" fill="#8b92a6">dataview · auto-synced 1m ago</text>
+
+      <rect x="234" y="11" width="102" height="22" rx="5" fill="#222530" stroke="#343846"/>
+      <text x="285" y="25" text-anchor="middle" font-size="10.2" fill="#64748b">All synced</text>
+
+      <rect x="372" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="418" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v0.5.68</text>
+
+      <rect x="504" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="550" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v0.5.68</text>
+
+      <rect x="634" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="680" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v0.5.68</text>
+
+      <rect x="766" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="812" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v0.5.68</text>
+    </g>
+
+    <!-- Row 2: Excalidraw (Excluded in Field Notes) -->
+    <g transform="translate(0, 86)">
+      <line x1="1" y1="44" x2="883" y2="44" stroke="#2c303d" stroke-width="1"/>
+      <text x="16" y="20" font-size="12" font-weight="600" fill="#f1f5f9">Excalidraw</text>
+      <text x="16" y="35" font-size="10" fill="#8b92a6">obsidian-excalidraw-plugin</text>
+
+      <rect x="234" y="11" width="102" height="22" rx="5" fill="#222530" stroke="#343846"/>
+      <text x="285" y="25" text-anchor="middle" font-size="10.2" fill="#64748b">All synced</text>
+
+      <rect x="372" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="418" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v2.8.1</text>
+
+      <rect x="504" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="550" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v2.8.1</text>
+
+      <rect x="634" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="680" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v2.8.1</text>
+
+      <rect x="766" y="11" width="92" height="22" rx="11" fill="#64748b" fill-opacity="0.16" stroke="#64748b" stroke-opacity="0.45"/>
+      <text x="812" y="25" text-anchor="middle" font-size="10.5" font-weight="500" fill="#94a3b8">⊘ Excluded</text>
+    </g>
+
+    <!-- Row 3: Omnisearch (Pending newest update in Work) -->
+    <g transform="translate(0, 130)">
+      <line x1="1" y1="44" x2="883" y2="44" stroke="#2c303d" stroke-width="1"/>
+      <text x="16" y="20" font-size="12" font-weight="600" fill="#f1f5f9">Omnisearch</text>
+      <text x="16" y="35" font-size="10" fill="#8b92a6">omnisearch · debounce 3.5s</text>
+
+      <rect x="234" y="11" width="102" height="22" rx="5" fill="#7c3aed" fill-opacity="0.18" stroke="#a78bfa" stroke-opacity="0.65"/>
+      <text x="285" y="25" text-anchor="middle" font-size="10.2" font-weight="600" fill="#ddd6fe">Push newest →</text>
+
+      <rect x="372" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="418" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.26.0</text>
+
+      <rect x="504" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="550" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.26.0</text>
+
+      <rect x="628" y="11" width="104" height="22" rx="11" fill="#f59e0b" fill-opacity="0.15" stroke="#f59e0b" stroke-opacity="0.6"/>
+      <text x="680" y="25" text-anchor="middle" font-size="10.2" font-weight="600" fill="#fcd34d">↻ 1.25 → 1.26</text>
+
+      <rect x="766" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="812" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.26.0</text>
+    </g>
+
+    <!-- Row 4: Templater -->
+    <g transform="translate(0, 174)">
+      <line x1="1" y1="44" x2="883" y2="44" stroke="#2c303d" stroke-width="1"/>
+      <text x="16" y="20" font-size="12" font-weight="600" fill="#f1f5f9">Templater</text>
+      <text x="16" y="35" font-size="10" fill="#8b92a6">templater-obsidian</text>
+
+      <rect x="234" y="11" width="102" height="22" rx="5" fill="#222530" stroke="#343846"/>
+      <text x="285" y="25" text-anchor="middle" font-size="10.2" fill="#64748b">All synced</text>
+
+      <rect x="372" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="418" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v2.9.1</text>
+
+      <rect x="504" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="550" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v2.9.1</text>
+
+      <rect x="634" y="11" width="92" height="22" rx="11" fill="#38bdf8" fill-opacity="0.12" stroke="#38bdf8" stroke-opacity="0.45"/>
+      <text x="680" y="25" text-anchor="middle" font-size="10.5" font-weight="500" fill="#7dd3fc">◐ v2.9.1 off</text>
+
+      <rect x="766" y="11" width="92" height="22" rx="11" fill="#64748b" fill-opacity="0.16" stroke="#64748b" stroke-opacity="0.45"/>
+      <text x="812" y="25" text-anchor="middle" font-size="10.5" font-weight="500" fill="#94a3b8">⊘ Excluded</text>
+    </g>
+
+    <!-- Row 5: Vault Fleet Sync -->
+    <g transform="translate(0, 218)">
+      <text x="16" y="20" font-size="12" font-weight="600" fill="#f1f5f9">Vault Fleet Sync</text>
+      <text x="16" y="35" font-size="10" fill="#8b92a6">vault-fleet-sync · self-protected</text>
+
+      <rect x="234" y="11" width="102" height="22" rx="5" fill="#222530" stroke="#343846"/>
+      <text x="285" y="25" text-anchor="middle" font-size="10.2" fill="#64748b">All synced</text>
+
+      <rect x="372" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="418" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.5.0</text>
+
+      <rect x="504" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="550" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.5.0</text>
+
+      <rect x="634" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="680" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.5.0</text>
+
+      <rect x="766" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="812" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.5.0</text>
+    </g>
+  </g>
+
+  <!-- Bottom Obsidian Status Bar Preview -->
+  <g transform="translate(0, 412)">
+    <path d="M 1 0 H 919 V 26 A 10 10 0 0 1 909 35 H 11 A 10 10 0 0 1 1 26 Z" fill="#12141a"/>
+    <line x1="1" y1="0" x2="919" y2="0" stroke="#2c303d" stroke-width="1"/>
+    <text x="18" y="21.5" font-size="10.5" fill="#64748b">Obsidian Status Bar</text>
+    <!-- Crimson Status Bar Indicator -->
+    <g transform="translate(744, 7.5)">
+      <rect width="158" height="20" rx="10" fill="#ef4444" fill-opacity="0.16" stroke="#ef4444" stroke-opacity="0.55"/>
+      <circle cx="14" cy="10" r="3.2" fill="#ef4444" filter="url(#vfs-led-glow)"/>
+      <text x="25" y="13.5" font-size="10.5" font-weight="700" fill="#fca5a5">Fleet auto-sync on</text>
+    </g>
+  </g>
+</svg>

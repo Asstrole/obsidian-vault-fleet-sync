@@ -72,6 +72,8 @@ Open **⚙️ Core & hotkeys → ⌨️ Hotkeys** to see each custom command bin
 
 ## Live Fleet Auto-Sync (Autopilot)
 
+![Vault Fleet Sync Live Fleet Auto-Sync Armed Mode](docs/live-auto-sync-armed.svg)
+
 **Live Fleet Auto-Sync** is an optional, **disabled-by-default** background watcher that keeps your local Obsidian vaults automatically synchronized whenever you install or update an extension in any participating vault—so adding a plugin in one vault seamlessly rolls it out across your entire fleet after a configurable quiet debounce (default `3.5s`).
 
 | Safeguard | How It Protects Your Vaults |
