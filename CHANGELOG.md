@@ -2,6 +2,11 @@
 
 All notable changes to Vault Fleet Sync are documented here.
 
+## 1.7.1 — 2026-12-20
+
+### Fixed
+- **Unified Researcher Suite Registry contract (`src/main.ts`):** Bootstraps canonical `registerPlugin` / `unregisterPlugin` / `getPlugin` / `listPlugins` methods alongside legacy `register` / `unregister` / `list` aliases, and calls `registerPlugin ?? register` / `unregisterPlugin ?? unregister` when joining an existing registry.
+
 ## 1.7.0 — 2026-12-20
 
 ### Added & Improved

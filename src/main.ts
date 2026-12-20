@@ -228,31 +228,38 @@ export default class VaultFleetSyncPlugin extends Plugin {
       getActions: () => { label: string; run: () => void }[];
     }
     interface SuiteRegistry {
-      register: (entry: SuiteEntry) => SuiteEntry;
-      unregister: (id: string) => boolean;
+      registerPlugin?: (entry: SuiteEntry) => SuiteEntry;
+      unregisterPlugin?: (id: string) => boolean | void;
       getPlugin: (id: string) => SuiteEntry | null;
-      list: () => SuiteEntry[];
+      listPlugins?: () => SuiteEntry[];
+      register?: (entry: SuiteEntry) => SuiteEntry;
+      unregister?: (id: string) => boolean | void;
+      list?: () => SuiteEntry[];
     }
     const win = window as unknown as { __researcherSuiteRegistry?: SuiteRegistry };
     if (!win.__researcherSuiteRegistry) {
       const plugins = new Map<string, SuiteEntry>();
+      const registerPlugin = (entry: SuiteEntry): SuiteEntry => {
+        if (entry && entry.id) plugins.set(entry.id, entry);
+        return entry;
+      };
+      const unregisterPlugin = (id: string): boolean => plugins.delete(id);
+      const getPlugin = (id: string): SuiteEntry | null => plugins.get(id) || null;
+      const listPlugins = (): SuiteEntry[] => Array.from(plugins.values());
       win.__researcherSuiteRegistry = {
-        register(entry) {
-          if (entry && entry.id) plugins.set(entry.id, entry);
-          return entry;
-        },
-        unregister(id) {
-          return plugins.delete(id);
-        },
-        getPlugin(id) {
-          return plugins.get(id) || null;
-        },
-        list() {
-          return Array.from(plugins.values());
-        },
+        registerPlugin,
+        unregisterPlugin,
+        getPlugin,
+        listPlugins,
+        register: registerPlugin,
+        unregister: unregisterPlugin,
+        list: listPlugins,
       };
     }
-    win.__researcherSuiteRegistry.register({
+    const reg = win.__researcherSuiteRegistry;
+    const registerFn = reg.registerPlugin ?? reg.register;
+    if (!registerFn) return;
+    registerFn.call(reg, {
       id: "vault-fleet-sync",
       name: "Vault Fleet Sync",
       layer: "infra",
@@ -293,9 +300,15 @@ export default class VaultFleetSyncPlugin extends Plugin {
 
   private unregisterFromSuiteRegistry(): void {
     const win = window as unknown as {
-      __researcherSuiteRegistry?: { unregister?: (id: string) => boolean };
+      __researcherSuiteRegistry?: {
+        unregisterPlugin?: (id: string) => boolean | void;
+        unregister?: (id: string) => boolean | void;
+      };
     };
-    win.__researcherSuiteRegistry?.unregister?.("vault-fleet-sync");
+    const reg = win.__researcherSuiteRegistry;
+    if (!reg) return;
+    const unregisterFn = reg.unregisterPlugin ?? reg.unregister;
+    unregisterFn?.call(reg, "vault-fleet-sync");
   }
 
   public reloadCurrentVaultAppearance(): void {
