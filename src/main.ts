@@ -386,6 +386,26 @@ export default class VaultFleetSyncPlugin extends Plugin {
     ).open();
   }
 
+  public openPluginSettingsTab(pluginId: string): void {
+    const settingMgr = (
+      this.app as unknown as {
+        setting?: {
+          open?: () => void;
+          openTabById?: (id: string) => void;
+        };
+      }
+    ).setting;
+    if (!settingMgr?.open) return;
+    try {
+      settingMgr.open();
+      if (pluginId && settingMgr.openTabById) {
+        settingMgr.openTabById(pluginId);
+      }
+    } catch {
+      // Ignore if Obsidian internal settings API is unavailable
+    }
+  }
+
   public async togglePluginInVault(
     vaultPath: string,
     pluginId: string,

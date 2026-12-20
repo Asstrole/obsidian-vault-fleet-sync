@@ -666,7 +666,7 @@ export class FleetMatrixView extends ItemView {
       cls: "vfs-hint",
       text: isHotkeys
         ? "Tip: Click + to push a hotkey, ⚠ to overwrite with the source binding, Shift-click to remove from one vault, or right-click a cell for more."
-        : "Tip: Click any missing or outdated cell to push directly, or click an up-to-date cell to toggle on/off.",
+        : "Tip: Click any missing or outdated cell to push directly, click an up-to-date cell to toggle on/off, or right-click any cell for quick actions (toggle, exclude, uninstall).",
     });
   }
 
@@ -833,6 +833,74 @@ export class FleetMatrixView extends ItemView {
       })();
     });
 
+    const isSelfPlugin = row.id === this.plugin.manifest.id;
+    const allVaultPaths = vaultColumns.map((v) => v.config.path);
+    const installedNonExcluded = vaultColumns.filter(
+      (v) => !v.config.excludedPlugins.includes(row.id) && Boolean(row.byVault[v.config.path])
+    );
+    const enabledCount = installedNonExcluded.filter(
+      (v) => row.byVault[v.config.path]?.enabled
+    ).length;
+    const disabledCount = installedNonExcluded.length - enabledCount;
+
+    const runFleetPluginToggle = (enable: boolean): void => {
+      void (async () => {
+        const actions = this.plugin
+          .getSyncEngine()
+          .buildBulkToggleActions(
+            this.plugin.getFleetState(),
+            "plugin",
+            row.id,
+            allVaultPaths,
+            enable,
+            true,
+            [this.plugin.manifest.id]
+          );
+        if (actions.length === 0) {
+          new Notice(
+            `${row.name} is already ${enable ? "enabled" : "disabled"} across all installed vaults.`
+          );
+          return;
+        }
+        const res = await this.plugin.executeSyncActions(actions);
+        new Notice(
+          `${enable ? "Enabled" : "Disabled"} ${row.name} in ${res.executedCount} vault(s).`
+        );
+        this.render();
+      })();
+    };
+
+    const openUninstallPluginConfirm = (targets: DiscoveredVaultStatus[]): void => {
+      if (isSelfPlugin || targets.length === 0) return;
+      const names = targets.map((v) => v.config.name).join(", ");
+      new ConfirmActionModal(this.app, {
+        title: `Uninstall ${row.name}?`,
+        lines: [
+          `This disables and deletes "${row.name}" (${row.id}) from ${targets.length} vault(s): ${names}.`,
+          "A pre-sync rollback snapshot is saved in each vault first so you can restore it anytime.",
+        ],
+        confirmText: `Uninstall (${targets.length})`,
+        danger: true,
+        onConfirm: async () => {
+          const actions = this.plugin
+            .getSyncEngine()
+            .buildUninstallActions(
+              this.plugin.getFleetState(),
+              "plugin",
+              row.id,
+              targets.map((v) => v.config.path),
+              false,
+              [this.plugin.manifest.id]
+            );
+          if (actions.length > 0) {
+            const res = await this.plugin.executeSyncActions(actions);
+            new Notice(`Uninstalled ${row.name} from ${res.executedCount} vault(s).`);
+          }
+          this.render();
+        },
+      }).open();
+    };
+
     const srcInst = row.byVault[preferredSrc];
     if (srcInst?.hasDataJson) {
       const dataBtn = actWrap.createEl("button", {
@@ -878,10 +946,273 @@ export class FleetMatrixView extends ItemView {
       });
     }
 
+    if (disabledCount > 0) {
+      const allOnBtn = actWrap.createEl("button", {
+        cls: "vfs-mini-btn",
+        text: "All on",
+      });
+      setTip(
+        allOnBtn,
+        `Enable ${row.name} in all ${disabledCount} installed vault(s) where it is currently off (rollback snapshot saved)`
+      );
+      allOnBtn.addEventListener("click", () => runFleetPluginToggle(true));
+    }
+    if (enabledCount > 0 && !isSelfPlugin) {
+      const allOffBtn = actWrap.createEl("button", {
+        cls: "vfs-mini-btn",
+        text: "All off",
+      });
+      setTip(
+        allOffBtn,
+        `Disable ${row.name} in all ${enabledCount} installed vault(s) where it is currently on (rollback snapshot saved)`
+      );
+      allOffBtn.addEventListener("click", () => runFleetPluginToggle(false));
+    }
+
+    const moreBtn = actWrap.createEl("button", {
+      cls: "vfs-mini-btn",
+      text: "⋯",
+    });
+    setTip(moreBtn, `More fleet actions for ${row.name} (match source on/off, exclusions, uninstall)`);
+    moreBtn.addEventListener("click", (evt: MouseEvent) => {
+      const menu = new Menu();
+      if (disabledCount > 0) {
+        menu.addItem((item) =>
+          item
+            .setTitle(`Enable in all installed vaults (${disabledCount})`)
+            .setIcon("check-circle")
+            .onClick(() => runFleetPluginToggle(true))
+        );
+      }
+      if (enabledCount > 0 && !isSelfPlugin) {
+        menu.addItem((item) =>
+          item
+            .setTitle(`Disable in all installed vaults (${enabledCount})`)
+            .setIcon("pause-circle")
+            .onClick(() => runFleetPluginToggle(false))
+        );
+      }
+      const srcState = row.byVault[this.selectedSourceVaultPath];
+      if (srcState && !(isSelfPlugin && !srcState.enabled)) {
+        const srcName = this.vaultLabel(snapshot, this.selectedSourceVaultPath);
+        menu.addItem((item) =>
+          item
+            .setTitle(`Match ${srcName} (${srcState.enabled ? "on" : "off"}) across fleet`)
+            .setIcon("copy")
+            .onClick(() => runFleetPluginToggle(srcState.enabled))
+        );
+      }
+      menu.addSeparator();
+      const nonSourceVaults = vaultColumns.filter(
+        (v) => v.config.path !== this.selectedSourceVaultPath
+      );
+      const anyExcluded = vaultColumns.some((v) =>
+        v.config.excludedPlugins.includes(row.id)
+      );
+      if (nonSourceVaults.length > 0) {
+        menu.addItem((item) =>
+          item
+            .setTitle("Exclude from all non-source vaults")
+            .setIcon("ban")
+            .onClick(() => {
+              void (async () => {
+                for (const v of nonSourceVaults) {
+                  if (!v.config.excludedPlugins.includes(row.id)) {
+                    v.config.excludedPlugins.push(row.id);
+                  }
+                }
+                await this.plugin.saveFleetState();
+                new Notice(`Excluded ${row.name} from ${nonSourceVaults.length} vault(s).`);
+                this.render();
+              })();
+            })
+        );
+      }
+      if (anyExcluded) {
+        menu.addItem((item) =>
+          item
+            .setTitle("Clear exclusions for this plugin")
+            .setIcon("rotate-ccw")
+            .onClick(() => {
+              void (async () => {
+                for (const v of vaultColumns) {
+                  v.config.excludedPlugins = v.config.excludedPlugins.filter(
+                    (x) => x !== row.id
+                  );
+                }
+                await this.plugin.saveFleetState();
+                new Notice(`Cleared exclusions for ${row.name}.`);
+                this.render();
+              })();
+            })
+        );
+      }
+      const installedAll = vaultColumns.filter((v) => Boolean(row.byVault[v.config.path]));
+      if (!isSelfPlugin && installedAll.length > 0) {
+        menu.addSeparator();
+        menu.addItem((item) =>
+          item
+            .setTitle(`Uninstall from all vaults (${installedAll.length})…`)
+            .setIcon("trash-2")
+            .onClick(() => openUninstallPluginConfirm(installedAll))
+        );
+      }
+      menu.showAtMouseEvent(evt);
+    });
+
     for (const v of vaultColumns) {
       const td = tr.createEl("td", { cls: "vfs-status-cell" });
       const isExcluded = v.config.excludedPlugins.includes(row.id);
       const inst = row.byVault[v.config.path];
+
+      const toggleSingleVault = (): void => {
+        if (!inst) return;
+        const nextEnabled = !inst.enabled;
+        const doToggle = async (): Promise<void> => {
+          try {
+            await this.plugin.togglePluginInVault(
+              v.config.path,
+              row.id,
+              nextEnabled
+            );
+          } catch (err) {
+            this.noticeError(`Could not toggle ${row.name}`, err);
+          }
+          this.render();
+        };
+        if (isSelfPlugin && v.isCurrentVault && !nextEnabled) {
+          new ConfirmActionModal(this.app, {
+            title: "Disable Vault Fleet Sync in this vault?",
+            lines: [
+              `Turning off Vault Fleet Sync in ${v.config.name} will immediately unload this view.`,
+            ],
+            confirmText: "Disable here",
+            danger: true,
+            onConfirm: doToggle,
+          }).open();
+          return;
+        }
+        void doToggle();
+      };
+
+      td.addEventListener("contextmenu", (evt: MouseEvent) => {
+        evt.preventDefault();
+        const menu = new Menu();
+        if (inst) {
+          menu.addItem((item) =>
+            item
+              .setTitle(
+                inst.enabled
+                  ? `Disable in ${v.config.name}`
+                  : `Enable in ${v.config.name}`
+              )
+              .setIcon(inst.enabled ? "pause-circle" : "check-circle")
+              .onClick(() => toggleSingleVault())
+          );
+        }
+        if (!inst || inst.codeHash !== row.bestCodeHash) {
+          const srcForCell = inst ? row.bestVaultPath : preferredSrc;
+          menu.addItem((item) =>
+            item
+              .setTitle(
+                inst
+                  ? `Update to v${row.bestVersion} in ${v.config.name}`
+                  : `Install v${row.bestVersion} into ${v.config.name}`
+              )
+              .setIcon("download")
+              .onClick(() => {
+                void (async () => {
+                  const actions = this.plugin
+                    .getSyncEngine()
+                    .buildSingleItemActions(
+                      this.plugin.getFleetState(),
+                      "plugin",
+                      row.id,
+                      srcForCell,
+                      [v.config.path],
+                      false
+                    );
+                  await this.plugin.executeSyncActions(actions);
+                  new Notice(
+                    `${inst ? "Updated" : "Installed"} ${row.name} in ${v.config.name}.`
+                  );
+                  this.render();
+                })();
+              })
+          );
+        }
+        if (srcInst?.hasDataJson && inst && v.config.path !== preferredSrc) {
+          menu.addItem((item) =>
+            item
+              .setTitle(`Push settings (data.json) to ${v.config.name}…`)
+              .setIcon("sliders")
+              .onClick(() => {
+                const actions = this.plugin
+                  .getSyncEngine()
+                  .buildSingleItemActions(
+                    this.plugin.getFleetState(),
+                    "plugin-data",
+                    row.id,
+                    preferredSrc,
+                    [v.config.path],
+                    false
+                  );
+                new SyncPreviewModal(
+                  this.app,
+                  {
+                    sourceVaultPath: preferredSrc,
+                    sourceVaultName: fromName,
+                    actions,
+                    skippedExcludedCount: 0,
+                  },
+                  async (chosen) => this.plugin.executeSyncActions(chosen),
+                  () => this.render()
+                ).open();
+              })
+          );
+        }
+        if (v.isCurrentVault && inst?.enabled) {
+          menu.addItem((item) =>
+            item
+              .setTitle("Open plugin settings")
+              .setIcon("settings")
+              .onClick(() => this.plugin.openPluginSettingsTab(row.id))
+          );
+        }
+        menu.addSeparator();
+        menu.addItem((item) =>
+          item
+            .setTitle(
+              isExcluded
+                ? `Remove exclusion in ${v.config.name}`
+                : `Exclude from ${v.config.name}`
+            )
+            .setIcon(isExcluded ? "rotate-ccw" : "ban")
+            .onClick(() => {
+              void (async () => {
+                if (isExcluded) {
+                  v.config.excludedPlugins = v.config.excludedPlugins.filter(
+                    (x) => x !== row.id
+                  );
+                } else if (!v.config.excludedPlugins.includes(row.id)) {
+                  v.config.excludedPlugins.push(row.id);
+                }
+                await this.plugin.saveFleetState();
+                this.render();
+              })();
+            })
+        );
+        if (inst && !isSelfPlugin) {
+          menu.addSeparator();
+          menu.addItem((item) =>
+            item
+              .setTitle(`Uninstall from ${v.config.name}…`)
+              .setIcon("trash-2")
+              .onClick(() => openUninstallPluginConfirm([v]))
+          );
+        }
+        menu.showAtMouseEvent(evt);
+      });
 
       if (isExcluded) {
         const btn = td.createEl("button", {
@@ -935,7 +1266,7 @@ export class FleetMatrixView extends ItemView {
         });
         setTip(
           btn,
-          `${v.config.name} has v${inst.version}. Click to replace it with the newest copy, v${row.bestVersion} from ${this.vaultLabel(snapshot, row.bestVaultPath)}.`
+          `${v.config.name} has v${inst.version} (${inst.enabled ? "on" : "off"}). Click to update to v${row.bestVersion}, or right-click to toggle on/off.`
         );
         btn.addEventListener("click", () => {
           void (async () => {
@@ -962,19 +1293,10 @@ export class FleetMatrixView extends ItemView {
         setTip(
           btn,
           inst.enabled
-            ? `${row.name} is enabled in ${v.config.name} (click to disable)`
-            : `${row.name} is disabled in ${v.config.name} (click to enable)`
+            ? `${row.name} is enabled in ${v.config.name} (click to disable, right-click for more)`
+            : `${row.name} is disabled in ${v.config.name} (click to enable, right-click for more)`
         );
-        btn.addEventListener("click", () => {
-          void (async () => {
-            await this.plugin.togglePluginInVault(
-              v.config.path,
-              row.id,
-              !inst.enabled
-            );
-            this.render();
-          })();
-        });
+        btn.addEventListener("click", () => toggleSingleVault());
       }
     }
   }
@@ -1038,7 +1360,8 @@ export class FleetMatrixView extends ItemView {
         });
 
         const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
-        const bBtn = actTd.createEl("button", {
+        const actWrap = actTd.createDiv({ cls: "vfs-btn-row" });
+        const bBtn = actWrap.createEl("button", {
           cls: "vfs-mini-btn",
           text: "Push newest →",
         });
@@ -1076,10 +1399,242 @@ export class FleetMatrixView extends ItemView {
           })();
         });
 
+        const sAllPaths = vaultColumns.map((v) => v.config.path);
+        const sInstalledNonExcl = vaultColumns.filter(
+          (v) => !v.config.excludedSnippets.includes(s.name) && Boolean(s.byVault[v.config.path])
+        );
+        const sOnCount = sInstalledNonExcl.filter((v) => s.byVault[v.config.path]?.enabled).length;
+        const sOffCount = sInstalledNonExcl.length - sOnCount;
+
+        const runFleetSnippetToggle = (enable: boolean): void => {
+          void (async () => {
+            const actions = this.plugin
+              .getSyncEngine()
+              .buildBulkToggleActions(
+                this.plugin.getFleetState(),
+                "snippet",
+                s.name,
+                sAllPaths,
+                enable,
+                true
+              );
+            if (actions.length === 0) {
+              new Notice(`${s.name}.css is already ${enable ? "enabled" : "disabled"} across installed vaults.`);
+              return;
+            }
+            const res = await this.plugin.executeSyncActions(actions);
+            new Notice(`${enable ? "Enabled" : "Disabled"} ${s.name}.css in ${res.executedCount} vault(s).`);
+            this.render();
+          })();
+        };
+
+        const openDeleteSnippetConfirm = (targets: DiscoveredVaultStatus[]): void => {
+          if (targets.length === 0) return;
+          const names = targets.map((v) => v.config.name).join(", ");
+          new ConfirmActionModal(this.app, {
+            title: `Delete ${s.name}.css?`,
+            lines: [
+              `This disables and deletes ${s.name}.css from ${targets.length} vault(s): ${names}.`,
+              "A pre-sync rollback snapshot is saved in each vault first.",
+            ],
+            confirmText: `Delete (${targets.length})`,
+            danger: true,
+            onConfirm: async () => {
+              const actions = this.plugin
+                .getSyncEngine()
+                .buildUninstallActions(
+                  this.plugin.getFleetState(),
+                  "snippet",
+                  s.name,
+                  targets.map((v) => v.config.path),
+                  false
+                );
+              if (actions.length > 0) {
+                const res = await this.plugin.executeSyncActions(actions);
+                new Notice(`Deleted ${s.name}.css from ${res.executedCount} vault(s).`);
+              }
+              this.render();
+            },
+          }).open();
+        };
+
+        if (sOffCount > 0) {
+          const onBtn = actWrap.createEl("button", { cls: "vfs-mini-btn", text: "All on" });
+          setTip(onBtn, `Enable ${s.name}.css in all ${sOffCount} installed non-excluded vault(s)`);
+          onBtn.addEventListener("click", () => runFleetSnippetToggle(true));
+        }
+        if (sOnCount > 0) {
+          const offBtn = actWrap.createEl("button", { cls: "vfs-mini-btn", text: "All off" });
+          setTip(offBtn, `Disable ${s.name}.css in all ${sOnCount} installed non-excluded vault(s)`);
+          offBtn.addEventListener("click", () => runFleetSnippetToggle(false));
+        }
+
+        const sMoreBtn = actWrap.createEl("button", { cls: "vfs-mini-btn", text: "⋯" });
+        setTip(sMoreBtn, `More fleet actions for ${s.name}.css`);
+        sMoreBtn.addEventListener("click", (evt: MouseEvent) => {
+          const menu = new Menu();
+          if (sOffCount > 0) {
+            menu.addItem((item) =>
+              item
+                .setTitle(`Enable in all installed vaults (${sOffCount})`)
+                .setIcon("check-circle")
+                .onClick(() => runFleetSnippetToggle(true))
+            );
+          }
+          if (sOnCount > 0) {
+            menu.addItem((item) =>
+              item
+                .setTitle(`Disable in all installed vaults (${sOnCount})`)
+                .setIcon("pause-circle")
+                .onClick(() => runFleetSnippetToggle(false))
+            );
+          }
+          const srcSnip = s.byVault[this.selectedSourceVaultPath];
+          if (srcSnip) {
+            const srcName = this.vaultLabel(snapshot, this.selectedSourceVaultPath);
+            menu.addItem((item) =>
+              item
+                .setTitle(`Match ${srcName} (${srcSnip.enabled ? "on" : "off"}) across fleet`)
+                .setIcon("copy")
+                .onClick(() => runFleetSnippetToggle(srcSnip.enabled))
+            );
+          }
+          menu.addSeparator();
+          const anyExcl = vaultColumns.some((v) => v.config.excludedSnippets.includes(s.name));
+          menu.addItem((item) =>
+            item
+              .setTitle("Exclude from all active vaults")
+              .setIcon("ban")
+              .onClick(() => {
+                void (async () => {
+                  for (const v of vaultColumns) {
+                    if (!v.config.excludedSnippets.includes(s.name)) {
+                      v.config.excludedSnippets.push(s.name);
+                    }
+                  }
+                  await this.plugin.saveFleetState();
+                  new Notice(`Excluded ${s.name}.css across active vaults.`);
+                  this.render();
+                })();
+              })
+          );
+          if (anyExcl) {
+            menu.addItem((item) =>
+              item
+                .setTitle("Clear exclusions for this snippet")
+                .setIcon("rotate-ccw")
+                .onClick(() => {
+                  void (async () => {
+                    for (const v of vaultColumns) {
+                      v.config.excludedSnippets = v.config.excludedSnippets.filter((x) => x !== s.name);
+                    }
+                    await this.plugin.saveFleetState();
+                    this.render();
+                  })();
+                })
+            );
+          }
+          const installedAll = vaultColumns.filter((v) => Boolean(s.byVault[v.config.path]));
+          if (installedAll.length > 0) {
+            menu.addSeparator();
+            menu.addItem((item) =>
+              item
+                .setTitle(`Delete from all vaults (${installedAll.length})…`)
+                .setIcon("trash-2")
+                .onClick(() => openDeleteSnippetConfirm(installedAll))
+            );
+          }
+          menu.showAtMouseEvent(evt);
+        });
+
         for (const v of vaultColumns) {
           const td = tr.createEl("td", { cls: "vfs-status-cell" });
           const excluded = v.config.excludedSnippets.includes(s.name);
           const inst = s.byVault[v.config.path];
+
+          td.addEventListener("contextmenu", (evt: MouseEvent) => {
+            evt.preventDefault();
+            const menu = new Menu();
+            if (inst) {
+              menu.addItem((item) =>
+                item
+                  .setTitle(
+                    inst.enabled ? `Disable in ${v.config.name}` : `Enable in ${v.config.name}`
+                  )
+                  .setIcon(inst.enabled ? "pause-circle" : "check-circle")
+                  .onClick(() => {
+                    try {
+                      this.plugin
+                        .getSyncEngine()
+                        .toggleSnippetEnabledInVault(v.config.path, s.name, !inst.enabled);
+                    } catch (err) {
+                      this.noticeError(`Could not toggle ${s.name}.css`, err);
+                    }
+                    this.render();
+                  })
+              );
+            }
+            if (!inst || inst.hash !== s.bestHash) {
+              const srcForCell = inst ? s.bestVaultPath : preferredSrc;
+              menu.addItem((item) =>
+                item
+                  .setTitle(
+                    inst
+                      ? `Update ${s.name}.css in ${v.config.name}`
+                      : `Install ${s.name}.css into ${v.config.name}`
+                  )
+                  .setIcon("download")
+                  .onClick(() => {
+                    void (async () => {
+                      const actions = this.plugin
+                        .getSyncEngine()
+                        .buildSingleItemActions(
+                          this.plugin.getFleetState(),
+                          "snippet",
+                          s.name,
+                          srcForCell,
+                          [v.config.path],
+                          false
+                        );
+                      await this.plugin.executeSyncActions(actions);
+                      new Notice(`${inst ? "Updated" : "Installed"} ${s.name}.css in ${v.config.name}.`);
+                      this.render();
+                    })();
+                  })
+              );
+            }
+            menu.addSeparator();
+            menu.addItem((item) =>
+              item
+                .setTitle(
+                  excluded
+                    ? `Remove exclusion in ${v.config.name}`
+                    : `Exclude from ${v.config.name}`
+                )
+                .setIcon(excluded ? "rotate-ccw" : "ban")
+                .onClick(() => {
+                  void (async () => {
+                    if (excluded) {
+                      v.config.excludedSnippets = v.config.excludedSnippets.filter((x) => x !== s.name);
+                    } else if (!v.config.excludedSnippets.includes(s.name)) {
+                      v.config.excludedSnippets.push(s.name);
+                    }
+                    await this.plugin.saveFleetState();
+                    this.render();
+                  })();
+                })
+            );
+            if (inst) {
+              menu.addSeparator();
+              menu.addItem((item) =>
+                item
+                  .setTitle(`Delete from ${v.config.name}…`)
+                  .setIcon("trash-2")
+                  .onClick(() => openDeleteSnippetConfirm([v]))
+              );
+            }
+            menu.showAtMouseEvent(evt);
+          });
 
           if (excluded) {
             const btn = td.createEl("button", {
@@ -1222,7 +1777,8 @@ export class FleetMatrixView extends ItemView {
         });
 
         const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
-        const bBtn = actTd.createEl("button", {
+        const tActWrap = actTd.createDiv({ cls: "vfs-btn-row" });
+        const bBtn = tActWrap.createEl("button", {
           cls: "vfs-mini-btn",
           text: "Push newest →",
         });
@@ -1260,10 +1816,179 @@ export class FleetMatrixView extends ItemView {
           })();
         });
 
+        const tAllPaths = vaultColumns.map((v) => v.config.path);
+        const tInstalledNonExcl = vaultColumns.filter(
+          (v) => !v.config.excludedThemes.includes(t.name) && Boolean(t.byVault[v.config.path])
+        );
+        const tActiveCount = tInstalledNonExcl.filter((v) => t.byVault[v.config.path]?.isActiveTheme).length;
+        const tInactiveCount = tInstalledNonExcl.length - tActiveCount;
+
+        const runFleetThemeToggle = (activate: boolean): void => {
+          void (async () => {
+            const actions = this.plugin
+              .getSyncEngine()
+              .buildBulkToggleActions(
+                this.plugin.getFleetState(),
+                "theme",
+                t.name,
+                tAllPaths,
+                activate,
+                true
+              );
+            if (actions.length === 0) {
+              new Notice(
+                activate
+                  ? `${t.name} is already active in all installed vaults.`
+                  : `${t.name} is not active in any installed vault.`
+              );
+              return;
+            }
+            const res = await this.plugin.executeSyncActions(actions);
+            new Notice(
+              activate
+                ? `Activated theme ${t.name} in ${res.executedCount} vault(s).`
+                : `Switched ${res.executedCount} vault(s) back to Obsidian default theme.`
+            );
+            this.render();
+          })();
+        };
+
+        const openUninstallThemeConfirm = (targets: DiscoveredVaultStatus[]): void => {
+          if (targets.length === 0) return;
+          const names = targets.map((v) => v.config.name).join(", ");
+          new ConfirmActionModal(this.app, {
+            title: `Uninstall theme ${t.name}?`,
+            lines: [
+              `This removes theme "${t.name}" from ${targets.length} vault(s): ${names}.`,
+              "Any vault actively using it will revert to the default theme, and a rollback snapshot is saved first.",
+            ],
+            confirmText: `Uninstall (${targets.length})`,
+            danger: true,
+            onConfirm: async () => {
+              const actions = this.plugin
+                .getSyncEngine()
+                .buildUninstallActions(
+                  this.plugin.getFleetState(),
+                  "theme",
+                  t.name,
+                  targets.map((v) => v.config.path),
+                  false
+                );
+              if (actions.length > 0) {
+                const res = await this.plugin.executeSyncActions(actions);
+                new Notice(`Uninstalled theme ${t.name} from ${res.executedCount} vault(s).`);
+              }
+              this.render();
+            },
+          }).open();
+        };
+
+        if (tInactiveCount > 0) {
+          const actAllBtn = tActWrap.createEl("button", { cls: "vfs-mini-btn", text: "Activate all" });
+          setTip(actAllBtn, `Set ${t.name} as active theme in all ${tInactiveCount} installed non-excluded vault(s)`);
+          actAllBtn.addEventListener("click", () => runFleetThemeToggle(true));
+        }
+        if (tActiveCount > 0) {
+          const defAllBtn = tActWrap.createEl("button", { cls: "vfs-mini-btn", text: "Default all" });
+          setTip(defAllBtn, `Switch all ${tActiveCount} vault(s) using ${t.name} back to Obsidian default theme`);
+          defAllBtn.addEventListener("click", () => runFleetThemeToggle(false));
+        }
+
+        const tMoreBtn = tActWrap.createEl("button", { cls: "vfs-mini-btn", text: "⋯" });
+        setTip(tMoreBtn, `More fleet actions for theme ${t.name}`);
+        tMoreBtn.addEventListener("click", (evt: MouseEvent) => {
+          const menu = new Menu();
+          if (tInactiveCount > 0) {
+            menu.addItem((item) =>
+              item
+                .setTitle(`Activate in all installed vaults (${tInactiveCount})`)
+                .setIcon("check-circle")
+                .onClick(() => runFleetThemeToggle(true))
+            );
+          }
+          if (tActiveCount > 0) {
+            menu.addItem((item) =>
+              item
+                .setTitle(`Switch active vaults to Default theme (${tActiveCount})`)
+                .setIcon("pause-circle")
+                .onClick(() => runFleetThemeToggle(false))
+            );
+          }
+          const installedAll = vaultColumns.filter((v) => Boolean(t.byVault[v.config.path]));
+          if (installedAll.length > 0) {
+            menu.addSeparator();
+            menu.addItem((item) =>
+              item
+                .setTitle(`Uninstall from all vaults (${installedAll.length})…`)
+                .setIcon("trash-2")
+                .onClick(() => openUninstallThemeConfirm(installedAll))
+            );
+          }
+          menu.showAtMouseEvent(evt);
+        });
+
         for (const v of vaultColumns) {
           const td = tr.createEl("td", { cls: "vfs-status-cell" });
           const excluded = v.config.excludedThemes.includes(t.name);
           const inst = t.byVault[v.config.path];
+
+          td.addEventListener("contextmenu", (evt: MouseEvent) => {
+            evt.preventDefault();
+            const menu = new Menu();
+            if (inst) {
+              menu.addItem((item) =>
+                item
+                  .setTitle(
+                    inst.isActiveTheme
+                      ? `Switch ${v.config.name} to Default theme`
+                      : `Set ${t.name} active in ${v.config.name}`
+                  )
+                  .setIcon(inst.isActiveTheme ? "pause-circle" : "check-circle")
+                  .onClick(() => {
+                    try {
+                      this.plugin
+                        .getSyncEngine()
+                        .setActiveThemeInVault(v.config.path, inst.isActiveTheme ? "" : t.name);
+                    } catch (err) {
+                      this.noticeError(`Could not switch theme in ${v.config.name}`, err);
+                    }
+                    this.render();
+                  })
+              );
+            }
+            menu.addSeparator();
+            menu.addItem((item) =>
+              item
+                .setTitle(
+                  excluded
+                    ? `Remove exclusion in ${v.config.name}`
+                    : `Exclude from ${v.config.name}`
+                )
+                .setIcon(excluded ? "rotate-ccw" : "ban")
+                .onClick(() => {
+                  void (async () => {
+                    if (excluded) {
+                      v.config.excludedThemes = v.config.excludedThemes.filter((x) => x !== t.name);
+                    } else if (!v.config.excludedThemes.includes(t.name)) {
+                      v.config.excludedThemes.push(t.name);
+                    }
+                    await this.plugin.saveFleetState();
+                    this.render();
+                  })();
+                })
+            );
+            if (inst) {
+              menu.addSeparator();
+              menu.addItem((item) =>
+                item
+                  .setTitle(`Uninstall from ${v.config.name}…`)
+                  .setIcon("trash-2")
+                  .onClick(() => openUninstallThemeConfirm([v]))
+              );
+            }
+            menu.showAtMouseEvent(evt);
+          });
+
           if (excluded) {
             const btn = td.createEl("button", {
               cls: "vfs-cell-pill is-excluded",
@@ -1336,11 +2061,27 @@ export class FleetMatrixView extends ItemView {
               })();
             });
           } else {
-            td.createSpan({
-              cls: "vfs-cell-pill is-ok",
+            const btn = td.createEl("button", {
+              cls: `vfs-cell-pill ${inst.isActiveTheme ? "is-ok" : "is-disabled"}`,
               text: inst.isActiveTheme
                 ? `✓ v${inst.version} (active)`
-                : `✓ v${inst.version}`,
+                : `◐ v${inst.version}`,
+            });
+            setTip(
+              btn,
+              inst.isActiveTheme
+                ? `${t.name} is active in ${v.config.name} (click to switch to Default theme)`
+                : `${t.name} is installed in ${v.config.name} (click to set as active theme)`
+            );
+            btn.addEventListener("click", () => {
+              try {
+                this.plugin
+                  .getSyncEngine()
+                  .setActiveThemeInVault(v.config.path, inst.isActiveTheme ? "" : t.name);
+              } catch (err) {
+                this.noticeError(`Could not switch theme in ${v.config.name}`, err);
+              }
+              this.render();
             });
           }
         }
@@ -1492,7 +2233,8 @@ export class FleetMatrixView extends ItemView {
       if (c.hasDrift) meta.createSpan({ cls: "vfs-dot-drift" });
 
       const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
-      const bBtn = actTd.createEl("button", {
+      const cActWrap = actTd.createDiv({ cls: "vfs-btn-row" });
+      const bBtn = cActWrap.createEl("button", {
         cls: "vfs-mini-btn",
         text: "Match source →",
       });
@@ -1519,29 +2261,130 @@ export class FleetMatrixView extends ItemView {
         })();
       });
 
+      const cNonExcl = vaultColumns.filter(
+        (v) => !v.config.excludedCorePlugins.includes(c.id)
+      );
+      const cOnCount = cNonExcl.filter((v) => Boolean(c.byVault[v.config.path])).length;
+      const cOffCount = cNonExcl.length - cOnCount;
+      const runFleetCoreToggle = (enable: boolean): void => {
+        void (async () => {
+          const actions = this.plugin
+            .getSyncEngine()
+            .buildBulkToggleActions(
+              this.plugin.getFleetState(),
+              "core-plugin",
+              c.id,
+              vaultColumns.map((v) => v.config.path),
+              enable,
+              true
+            );
+          if (actions.length === 0) return;
+          const res = await this.plugin.executeSyncActions(actions);
+          new Notice(
+            `Turned "${c.id}" ${enable ? "on" : "off"} in ${res.executedCount} vault(s).`
+          );
+          this.render();
+        })();
+      };
+      if (cOffCount > 0) {
+        const onBtn = cActWrap.createEl("button", { cls: "vfs-mini-btn", text: "All on" });
+        setTip(onBtn, `Turn on "${c.id}" in all ${cOffCount} active non-excluded vault(s)`);
+        onBtn.addEventListener("click", () => runFleetCoreToggle(true));
+      }
+      if (cOnCount > 0) {
+        const offBtn = cActWrap.createEl("button", { cls: "vfs-mini-btn", text: "All off" });
+        setTip(offBtn, `Turn off "${c.id}" in all ${cOnCount} active non-excluded vault(s)`);
+        offBtn.addEventListener("click", () => runFleetCoreToggle(false));
+      }
+
       for (const v of vaultColumns) {
         const td = tr.createEl("td", { cls: "vfs-status-cell" });
+        const excluded = v.config.excludedCorePlugins.includes(c.id);
         const val = c.byVault[v.config.path];
-        const btn = td.createEl("button", {
-          cls: `vfs-cell-pill ${val ? "is-ok" : "is-disabled"}`,
-          text: val === undefined ? "— unset" : val ? "✓ On" : "◐ Off",
+
+        td.addEventListener("contextmenu", (evt: MouseEvent) => {
+          evt.preventDefault();
+          const menu = new Menu();
+          menu.addItem((item) =>
+            item
+              .setTitle(
+                val ? `Turn off in ${v.config.name}` : `Turn on in ${v.config.name}`
+              )
+              .setIcon(val ? "pause-circle" : "check-circle")
+              .onClick(() => {
+                try {
+                  this.plugin
+                    .getSyncEngine()
+                    .setCorePluginInVault(v.config.path, c.id, !val);
+                } catch (err) {
+                  this.noticeError(`Could not toggle core plugin "${c.id}"`, err);
+                }
+                this.render();
+              })
+          );
+          menu.addSeparator();
+          menu.addItem((item) =>
+            item
+              .setTitle(
+                excluded
+                  ? `Remove exclusion in ${v.config.name}`
+                  : `Exclude from ${v.config.name}`
+              )
+              .setIcon(excluded ? "rotate-ccw" : "ban")
+              .onClick(() => {
+                void (async () => {
+                  if (excluded) {
+                    v.config.excludedCorePlugins = v.config.excludedCorePlugins.filter(
+                      (x) => x !== c.id
+                    );
+                  } else if (!v.config.excludedCorePlugins.includes(c.id)) {
+                    v.config.excludedCorePlugins.push(c.id);
+                  }
+                  await this.plugin.saveFleetState();
+                  this.render();
+                })();
+              })
+          );
+          menu.showAtMouseEvent(evt);
         });
-        setTip(
-          btn,
-          val
-            ? `"${c.id}" is on in ${v.config.name} (click to turn off)`
-            : `"${c.id}" is off in ${v.config.name} (click to turn on)`
-        );
-        btn.addEventListener("click", () => {
-          try {
-            this.plugin
-              .getSyncEngine()
-              .setCorePluginInVault(v.config.path, c.id, !val);
-          } catch (err) {
-            this.noticeError(`Could not toggle core plugin "${c.id}"`, err);
-          }
-          this.render();
-        });
+
+        if (excluded) {
+          const btn = td.createEl("button", {
+            cls: "vfs-cell-pill is-excluded",
+            text: "⊘ Excluded",
+          });
+          setTip(btn, `Excluded from ${v.config.name}. Click to remove the exclusion.`);
+          btn.addEventListener("click", () => {
+            void (async () => {
+              v.config.excludedCorePlugins = v.config.excludedCorePlugins.filter(
+                (x) => x !== c.id
+              );
+              await this.plugin.saveFleetState();
+              this.render();
+            })();
+          });
+        } else {
+          const btn = td.createEl("button", {
+            cls: `vfs-cell-pill ${val ? "is-ok" : "is-disabled"}`,
+            text: val === undefined ? "— unset" : val ? "✓ On" : "◐ Off",
+          });
+          setTip(
+            btn,
+            val
+              ? `"${c.id}" is on in ${v.config.name} (click to turn off, right-click for more)`
+              : `"${c.id}" is off in ${v.config.name} (click to turn on, right-click for more)`
+          );
+          btn.addEventListener("click", () => {
+            try {
+              this.plugin
+                .getSyncEngine()
+                .setCorePluginInVault(v.config.path, c.id, !val);
+            } catch (err) {
+              this.noticeError(`Could not toggle core plugin "${c.id}"`, err);
+            }
+            this.render();
+          });
+        }
       }
     }
     this.markSourceColumn(table, vaultColumns);

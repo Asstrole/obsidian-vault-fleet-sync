@@ -1259,3 +1259,105 @@ test("deleteVaultBackup and clearVaultBackups remove snapshots safely and reject
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
 });
+
+test("buildBulkToggleActions and buildUninstallActions toggle/remove across vaults with self-protection and rollback", () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-bulk-toggle-"));
+  try {
+    const v1 = createMockVault(sandbox, "V1", {
+      enabledPlugins: ["plug-a", SELF_PLUGIN_ID],
+      plugins: [
+        { id: "plug-a", name: "Plug A", version: "1.0.0", code: "// a" },
+        { id: SELF_PLUGIN_ID, name: "Vault Fleet Sync", version: "1.6.0", code: "// self" },
+      ],
+      enabledSnippets: ["snip-1"],
+      snippets: [{ name: "snip-1", css: "body { color: red; }" }],
+      activeTheme: "Nord",
+      themes: [{ name: "Nord", version: "1.0.0", css: "/* nord */" }],
+      corePlugins: { "daily-notes": true },
+    });
+    const v2 = createMockVault(sandbox, "V2", {
+      enabledPlugins: [SELF_PLUGIN_ID],
+      plugins: [
+        { id: "plug-a", name: "Plug A", version: "1.0.0", code: "// a" },
+        { id: SELF_PLUGIN_ID, name: "Vault Fleet Sync", version: "1.6.0", code: "// self" },
+      ],
+      enabledSnippets: [],
+      snippets: [{ name: "snip-1", css: "body { color: red; }" }],
+      activeTheme: "",
+      themes: [{ name: "Nord", version: "1.0.0", css: "/* nord */" }],
+      corePlugins: { "daily-notes": false },
+    });
+
+    const obsJson = path.join(sandbox, "obsidian.json");
+    fs.writeFileSync(
+      obsJson,
+      JSON.stringify({ vaults: { a: { path: v1 }, b: { path: v2 } } }),
+      "utf8"
+    );
+    const reg = new VaultRegistry({
+      currentVaultPath: v1,
+      customObsidianJsonPaths: [obsJson],
+      customSharedStatePath: path.join(sandbox, "state.json"),
+    });
+    const state = reg.loadState();
+    const engine = new SyncEngine(reg);
+
+    // Self plugin cannot be bulk-disabled or uninstalled
+    assert.equal(
+      engine.buildBulkToggleActions(state, "plugin", SELF_PLUGIN_ID, [v1, v2], false).length,
+      0
+    );
+    assert.equal(
+      engine.buildUninstallActions(state, "plugin", SELF_PLUGIN_ID, [v1, v2]).length,
+      0
+    );
+
+    // Enable plug-a across all installed vaults (only V2 needs it)
+    const onActs = engine.buildBulkToggleActions(state, "plugin", "plug-a", [v1, v2], true);
+    assert.equal(onActs.length, 1);
+    engine.executeActions(state, onActs);
+    let snap = engine.buildFleetSnapshot(state);
+    const plugRow = snap.plugins.find((p) => p.id === "plug-a");
+    assert.equal(plugRow.byVault[normalizeVaultPath(v1)].enabled, true);
+    assert.equal(plugRow.byVault[normalizeVaultPath(v2)].enabled, true);
+
+    // Disable plug-a across all installed vaults (both V1 and V2)
+    const offActs = engine.buildBulkToggleActions(state, "plugin", "plug-a", [v1, v2], false);
+    assert.equal(offActs.length, 2);
+    engine.executeActions(state, offActs);
+    snap = engine.buildFleetSnapshot(state);
+    assert.equal(snap.plugins.find((p) => p.id === "plug-a").byVault[normalizeVaultPath(v1)].enabled, false);
+    assert.equal(snap.plugins.find((p) => p.id === "plug-a").byVault[normalizeVaultPath(v2)].enabled, false);
+
+    // Bulk toggle snippet off + core plugin on + theme active then reset to default
+    const snipOff = engine.buildBulkToggleActions(state, "snippet", "snip-1", [v1, v2], false);
+    assert.equal(snipOff.length, 1);
+    engine.executeActions(state, snipOff);
+
+    const coreOn = engine.buildBulkToggleActions(state, "core-plugin", "daily-notes", [v1, v2], true);
+    assert.equal(coreOn.length, 1);
+    engine.executeActions(state, coreOn);
+
+    const themeOn = engine.buildBulkToggleActions(state, "theme", "Nord", [v1, v2], true);
+    assert.equal(themeOn.length, 1);
+    engine.executeActions(state, themeOn);
+    snap = engine.buildFleetSnapshot(state);
+    assert.equal(snap.themes.find((t) => t.name === "Nord").byVault[normalizeVaultPath(v2)].isActiveTheme, true);
+
+    // Uninstalling active theme clears cssTheme cleanly and saves rollback snapshot
+    const rmTheme = engine.buildUninstallActions(state, "theme", "Nord", [v1]);
+    assert.equal(rmTheme.length, 1);
+    const rmRes = engine.executeActions(state, rmTheme);
+    assert.equal(rmRes.executedCount, 1);
+    assert.equal(rmRes.createdBackups.length, 1);
+    const appJson = JSON.parse(fs.readFileSync(path.join(v1, ".obsidian", "appearance.json"), "utf8"));
+    assert.equal(appJson.cssTheme, "");
+
+    // Rollback restores both Nord theme files and active cssTheme setting
+    engine.restoreVaultBackup(v1, rmRes.createdBackups[0].backupId);
+    const appJsonRestored = JSON.parse(fs.readFileSync(path.join(v1, ".obsidian", "appearance.json"), "utf8"));
+    assert.equal(appJsonRestored.cssTheme, "Nord");
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});

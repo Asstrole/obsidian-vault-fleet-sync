@@ -2,6 +2,16 @@
 
 All notable changes to Vault Fleet Sync are documented here.
 
+## 1.6.0 — 2026-12-20
+
+### Added
+- **Fleet-wide quick enable/disable & row `⋯` action menus across all matrix tabs (`src/syncEngine.ts`, `src/fleetMatrixView.ts`, `src/main.ts`):**
+  - **Community plugins:** Added 1-click **`All on`** and **`All off`** row actions (routed through rollback-backed `buildBulkToggleActions()`), plus a **`⋯`** menu for **Match `<Source>` on/off**, bulk exclusions, and confirmation-guarded **Uninstall from all vaults…** (with self-protection for Vault Fleet Sync).
+  - **CSS snippets & Core plugins:** Added 1-click **`All on`** / **`All off`** row actions, snippet **`⋯`** menu (including rollback-backed delete), and `⊘ Excluded` pills on Core Plugins.
+  - **Installed themes:** Up-to-date theme cells are now directly clickable to toggle active ↔ Obsidian default theme per vault, plus **`Activate all`**, **`Default all`**, and **`⋯`** uninstall controls (automatically clearing `cssTheme` and saving a pre-write `appearance.json` snapshot when removing an active theme).
+  - **Right-click cell context menus across all 4 matrix tables:** Right-click any plugin, snippet, theme, or core-plugin cell to enable/disable (even on drifted/outdated cells without forcing an update), install/update, push `data.json`, open current-vault plugin settings, toggle per-vault exclusion in 1 click, or uninstall from that vault with a rollback snapshot.
+  - Added a confirmation guard when clicking to disable Vault Fleet Sync itself in the currently open vault.
+
 ## 1.5.5 — 2026-12-19
 
 ### Changed

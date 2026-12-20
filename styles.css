@@ -548,6 +548,12 @@
   white-space: nowrap;
 }
 
+.vfs-actions-cell .vfs-btn-row {
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 196px;
+}
+
 .vfs-status-cell {
   white-space: nowrap;
 }

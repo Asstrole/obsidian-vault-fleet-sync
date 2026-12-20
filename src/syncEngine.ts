@@ -1668,6 +1668,212 @@ export class SyncEngine {
     return actions;
   }
 
+  public buildBulkToggleActions(
+    state: SharedFleetState,
+    category: "plugin" | "snippet" | "theme" | "core-plugin",
+    itemId: string,
+    targetVaultPaths: string[],
+    enabled: boolean,
+    respectExclusions = true,
+    protectedPluginIds: string[] = [SELF_PLUGIN_ID]
+  ): SyncAction[] {
+    const snapshot = this.buildFleetSnapshot(state);
+    const protectedSet = new Set(protectedPluginIds);
+    if (category === "plugin" && !enabled && protectedSet.has(itemId)) {
+      return [];
+    }
+
+    const actions: SyncAction[] = [];
+    for (const rawTgt of targetVaultPaths) {
+      const tgtPath = normalizeVaultPath(rawTgt);
+      const tgt = snapshot.vaults.find((v) => v.config.path === tgtPath);
+      if (!tgt || !tgt.hasObsidianDir) continue;
+
+      if (category === "plugin") {
+        if (respectExclusions && tgt.config.excludedPlugins.includes(itemId)) continue;
+        const row = snapshot.plugins.find((p) => p.id === itemId);
+        const inst = row?.byVault[tgtPath];
+        if (!row || !inst || inst.enabled === enabled) continue;
+        actions.push({
+          id: `toggle:plugin:${itemId}:${tgtPath}:${enabled ? "on" : "off"}`,
+          category: "plugin",
+          itemId,
+          itemLabel: row.name,
+          operation: "enable-state",
+          sourceVaultPath: tgtPath,
+          sourceVaultName: tgt.config.name,
+          targetVaultPath: tgtPath,
+          targetVaultName: tgt.config.name,
+          fromDetail: inst.enabled ? `v${inst.version} (on)` : `v${inst.version} (off)`,
+          toDetail: enabled ? `v${inst.version} (on)` : `v${inst.version} (off)`,
+          enableInTarget: enabled,
+          exactEnableState: true,
+          selected: true,
+          targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
+        });
+      } else if (category === "snippet") {
+        if (respectExclusions && tgt.config.excludedSnippets.includes(itemId)) continue;
+        const row = snapshot.snippets.find((s) => s.name === itemId);
+        const inst = row?.byVault[tgtPath];
+        if (!row || !inst || inst.enabled === enabled) continue;
+        actions.push({
+          id: `toggle:snippet:${itemId}:${tgtPath}:${enabled ? "on" : "off"}`,
+          category: "snippet",
+          itemId,
+          itemLabel: `${itemId}.css`,
+          operation: "enable-state",
+          sourceVaultPath: tgtPath,
+          sourceVaultName: tgt.config.name,
+          targetVaultPath: tgtPath,
+          targetVaultName: tgt.config.name,
+          fromDetail: inst.enabled ? "Enabled" : "Off",
+          toDetail: enabled ? "Enabled" : "Off",
+          enableInTarget: enabled,
+          exactEnableState: true,
+          selected: true,
+          targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
+        });
+      } else if (category === "theme") {
+        if (respectExclusions && tgt.config.excludedThemes.includes(itemId)) continue;
+        const row = snapshot.themes.find((t) => t.name === itemId);
+        const inst = row?.byVault[tgtPath];
+        if (!row || !inst) continue;
+        if (enabled && inst.isActiveTheme) continue;
+        if (!enabled && !inst.isActiveTheme) continue;
+        actions.push({
+          id: `toggle:theme:${itemId}:${tgtPath}:${enabled ? "on" : "off"}`,
+          category: "theme",
+          itemId: enabled ? itemId : "",
+          itemLabel: enabled ? itemId : "Default theme",
+          operation: "enable-state",
+          sourceVaultPath: tgtPath,
+          sourceVaultName: tgt.config.name,
+          targetVaultPath: tgtPath,
+          targetVaultName: tgt.config.name,
+          fromDetail: inst.isActiveTheme ? `${itemId} (active)` : "Inactive",
+          toDetail: enabled ? `${itemId} (active)` : "Default theme",
+          enableInTarget: enabled,
+          exactEnableState: true,
+          selected: true,
+          targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
+        });
+      } else if (category === "core-plugin") {
+        if (respectExclusions && tgt.config.excludedCorePlugins.includes(itemId)) continue;
+        const row = snapshot.corePlugins.find((c) => c.id === itemId);
+        const curVal = Boolean(row?.byVault[tgtPath]);
+        if (curVal === enabled) continue;
+        actions.push({
+          id: `toggle:core:${itemId}:${tgtPath}:${enabled ? "on" : "off"}`,
+          category: "core-plugin",
+          itemId,
+          itemLabel: itemId,
+          operation: "enable-state",
+          sourceVaultPath: tgtPath,
+          sourceVaultName: tgt.config.name,
+          targetVaultPath: tgtPath,
+          targetVaultName: tgt.config.name,
+          fromDetail: curVal ? "Enabled" : "Disabled",
+          toDetail: enabled ? "Enabled" : "Disabled",
+          enableInTarget: enabled,
+          exactEnableState: true,
+          selected: true,
+          targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
+        });
+      }
+    }
+    return actions;
+  }
+
+  public buildUninstallActions(
+    state: SharedFleetState,
+    category: "plugin" | "snippet" | "theme",
+    itemId: string,
+    targetVaultPaths: string[],
+    respectExclusions = false,
+    protectedPluginIds: string[] = [SELF_PLUGIN_ID]
+  ): SyncAction[] {
+    const snapshot = this.buildFleetSnapshot(state);
+    if (category === "plugin" && protectedPluginIds.includes(itemId)) {
+      return [];
+    }
+
+    const actions: SyncAction[] = [];
+    for (const rawTgt of targetVaultPaths) {
+      const tgtPath = normalizeVaultPath(rawTgt);
+      const tgt = snapshot.vaults.find((v) => v.config.path === tgtPath);
+      if (!tgt || !tgt.hasObsidianDir) continue;
+
+      if (category === "plugin") {
+        if (respectExclusions && tgt.config.excludedPlugins.includes(itemId)) continue;
+        const row = snapshot.plugins.find((p) => p.id === itemId);
+        const inst = row?.byVault[tgtPath];
+        if (!row || !inst) continue;
+        actions.push({
+          id: `remove:plugin:${itemId}:${tgtPath}`,
+          category: "plugin",
+          itemId,
+          itemLabel: row.name,
+          operation: "remove",
+          changeKind: "remove",
+          sourceVaultPath: tgtPath,
+          sourceVaultName: tgt.config.name,
+          targetVaultPath: tgtPath,
+          targetVaultName: tgt.config.name,
+          fromDetail: `v${inst.version}`,
+          toDetail: "Uninstalled",
+          enableInTarget: false,
+          selected: true,
+          targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
+        });
+      } else if (category === "snippet") {
+        if (respectExclusions && tgt.config.excludedSnippets.includes(itemId)) continue;
+        const row = snapshot.snippets.find((s) => s.name === itemId);
+        const inst = row?.byVault[tgtPath];
+        if (!row || !inst) continue;
+        actions.push({
+          id: `remove:snippet:${itemId}:${tgtPath}`,
+          category: "snippet",
+          itemId,
+          itemLabel: `${itemId}.css`,
+          operation: "remove",
+          changeKind: "remove",
+          sourceVaultPath: tgtPath,
+          sourceVaultName: tgt.config.name,
+          targetVaultPath: tgtPath,
+          targetVaultName: tgt.config.name,
+          fromDetail: inst.enabled ? "Enabled" : "Off",
+          toDetail: "Deleted",
+          enableInTarget: false,
+          selected: true,
+          targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
+        });
+      } else if (category === "theme") {
+        if (respectExclusions && tgt.config.excludedThemes.includes(itemId)) continue;
+        const row = snapshot.themes.find((t) => t.name === itemId);
+        const inst = row?.byVault[tgtPath];
+        if (!row || !inst) continue;
+        actions.push({
+          id: `remove:theme:${itemId}:${tgtPath}`,
+          category: "theme",
+          itemId,
+          itemLabel: itemId,
+          operation: "remove",
+          changeKind: "remove",
+          sourceVaultPath: tgtPath,
+          sourceVaultName: tgt.config.name,
+          targetVaultPath: tgtPath,
+          targetVaultName: tgt.config.name,
+          fromDetail: `v${inst.version}`,
+          toDetail: "Uninstalled",
+          enableInTarget: false,
+          selected: true,
+          targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
+        });
+      }
+    }
+    return actions;
+  }
+
   public executeActions(
     state: SharedFleetState,
     actions: SyncAction[]
@@ -2006,6 +2212,13 @@ export class SyncEngine {
       assertSafeEntryName(action.itemId);
       const tgtThemeDir = path.join(tgtObs, "themes", action.itemId);
       if (action.operation === "remove") {
+        const appPath = path.join(tgtObs, "appearance.json");
+        if (fs.existsSync(appPath)) {
+          const obj = readJsonObjectForWrite(appPath);
+          if (obj.cssTheme === action.itemId) {
+            this.setActiveThemeInVault(action.targetVaultPath, "");
+          }
+        }
         fs.rmSync(tgtThemeDir, { recursive: true, force: true });
         return;
       }
@@ -2146,6 +2359,9 @@ export class SyncEngine {
           relPathsToTrack.set("appearance.json", false);
         } else {
           relPathsToTrack.set(path.join("themes", act.itemId), true);
+          if (act.operation === "remove") {
+            relPathsToTrack.set("appearance.json", false);
+          }
         }
       } else if (act.category === "core-plugin") {
         relPathsToTrack.set("core-plugins.json", false);
