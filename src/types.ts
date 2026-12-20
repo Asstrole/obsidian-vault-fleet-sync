@@ -14,6 +14,7 @@ export interface TrackedVaultConfig {
   excludedSnippets: string[];
   excludedThemes: string[];
   excludedCorePlugins: string[];
+  configDir?: string;
   addedSource: "obsidian-json" | "parent-scan" | "manual";
 }
 

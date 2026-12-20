@@ -58,6 +58,8 @@ export default class VaultFleetSyncPlugin extends Plugin {
   private autoSyncWatcherSignature = "";
   private autoSyncBusyRetries = 0;
   private lastSyncError: string | null = null;
+  private statusBarTimer: number | null = null;
+  private lastObservedSyncTimestamp = "";
 
   public async onload(): Promise<void> {
     if (!(this.app.vault.adapter instanceof FileSystemAdapter)) {
@@ -78,7 +80,9 @@ export default class VaultFleetSyncPlugin extends Plugin {
 
     const localFallback = (await this.loadData()) as Partial<SharedFleetState> | null;
     this.fleetState = this.registry.loadState(localFallback);
+    this.lastObservedSyncTimestamp = this.fleetState.lastSyncSummary?.timestamp || "";
     await this.saveFleetState();
+    this.registerWithSuiteRegistry();
 
     this.registerView(
       VIEW_TYPE_FLEET_MATRIX,
@@ -203,10 +207,128 @@ export default class VaultFleetSyncPlugin extends Plugin {
   }
 
   public onunload(): void {
+    this.unregisterFromSuiteRegistry();
+    if (this.statusBarTimer !== null) {
+      window.clearTimeout(this.statusBarTimer);
+      this.statusBarTimer = null;
+    }
     this.stopSecretRelayWatcher();
     this.stopSharedStateWatcher();
     this.stopAutoSyncWatchers();
     // Workspace leaves are preserved per Obsidian plugin guidelines
+  }
+
+  private registerWithSuiteRegistry(): void {
+    interface SuiteEntry {
+      id: string;
+      name: string;
+      layer: string;
+      version: string;
+      getHealth: () => Record<string, unknown>;
+      getActions: () => { label: string; run: () => void }[];
+    }
+    interface SuiteRegistry {
+      register: (entry: SuiteEntry) => SuiteEntry;
+      unregister: (id: string) => boolean;
+      getPlugin: (id: string) => SuiteEntry | null;
+      list: () => SuiteEntry[];
+    }
+    const win = window as unknown as { __researcherSuiteRegistry?: SuiteRegistry };
+    if (!win.__researcherSuiteRegistry) {
+      const plugins = new Map<string, SuiteEntry>();
+      win.__researcherSuiteRegistry = {
+        register(entry) {
+          if (entry && entry.id) plugins.set(entry.id, entry);
+          return entry;
+        },
+        unregister(id) {
+          return plugins.delete(id);
+        },
+        getPlugin(id) {
+          return plugins.get(id) || null;
+        },
+        list() {
+          return Array.from(plugins.values());
+        },
+      };
+    }
+    win.__researcherSuiteRegistry.register({
+      id: "vault-fleet-sync",
+      name: "Vault Fleet Sync",
+      layer: "infra",
+      version: this.manifest.version,
+      getHealth: () => ({
+        id: "vault-fleet-sync",
+        active: true,
+        version: this.manifest.version,
+        autoSyncEnabled: Boolean(this.fleetState.autoSync?.enabled),
+        vaultCount: Object.values(this.fleetState.vaults).filter(
+          (v) => v.enabledInFleet && !v.hidden
+        ).length,
+        lastSyncTimestamp: this.fleetState.lastSyncSummary?.timestamp || null,
+        lastError: this.lastSyncError,
+      }),
+      getActions: () => [
+        {
+          label: "Open Fleet Matrix",
+          run: () => {
+            void this.activateMatrixView();
+          },
+        },
+        {
+          label: "Sync From This Vault",
+          run: () => {
+            this.openSyncPreview(this.currentVaultPath);
+          },
+        },
+        {
+          label: "Check Fleet Drift",
+          run: () => {
+            this.runDriftCheck(true);
+          },
+        },
+      ],
+    });
+  }
+
+  private unregisterFromSuiteRegistry(): void {
+    const win = window as unknown as {
+      __researcherSuiteRegistry?: { unregister?: (id: string) => boolean };
+    };
+    win.__researcherSuiteRegistry?.unregister?.("vault-fleet-sync");
+  }
+
+  public reloadCurrentVaultAppearance(): void {
+    try {
+      const customCss = (
+        this.app as unknown as { customCss?: { readCssFolders?: () => void } }
+      ).customCss;
+      customCss?.readCssFolders?.();
+    } catch {
+      // Non-fatal fallback
+    }
+  }
+
+  public reloadCurrentVaultCorePlugin(coreId: string, enabled: boolean): void {
+    try {
+      const internalPlugins = (
+        this.app as unknown as {
+          internalPlugins?: {
+            getPluginById?: (id: string) => {
+              enable?: (save?: boolean) => void;
+              disable?: (save?: boolean) => void;
+            } | null;
+          };
+        }
+      ).internalPlugins;
+      const inst = internalPlugins?.getPluginById?.(coreId);
+      if (inst) {
+        if (enabled && inst.enable) inst.enable(true);
+        else if (!enabled && inst.disable) inst.disable(true);
+      }
+    } catch {
+      // Non-fatal fallback
+    }
   }
 
   public getCurrentVaultPath(): string {
@@ -411,6 +533,14 @@ export default class VaultFleetSyncPlugin extends Plugin {
     pluginId: string,
     enabled: boolean
   ): Promise<void> {
+    const vaultName = this.fleetState.vaults[vaultPath]?.name || path.basename(vaultPath);
+    this.syncEngine.backupSingleCellChange(
+      vaultPath,
+      vaultName,
+      "plugin",
+      pluginId,
+      this.fleetState.maxBackupsPerVault || 10
+    );
     if (vaultPath === this.currentVaultPath) {
       const mgr = this.getInternalPluginsManager();
       if (mgr) {
@@ -758,6 +888,22 @@ export default class VaultFleetSyncPlugin extends Plugin {
       this.syncAutoSyncWatchers();
       this.updateStatusBar();
       this.refreshOpenViews();
+
+      // Hot-reload peer open windows when another vault completes an Autopilot sync targeting this vault
+      const summary = this.fleetState.lastSyncSummary;
+      const myName = this.fleetState.vaults[this.currentVaultPath]?.name || "";
+      if (
+        summary &&
+        summary.timestamp &&
+        summary.timestamp !== this.lastObservedSyncTimestamp
+      ) {
+        this.lastObservedSyncTimestamp = summary.timestamp;
+        if (myName && summary.targetVaultNames.includes(myName)) {
+          this.reloadCurrentVaultAppearance();
+          void this.reloadCurrentVaultHotkeys();
+          void this.hotReloadCurrentVaultPlugins([]);
+        }
+      }
     } catch {
       // Ignore transient read races during atomic rename
     }
@@ -1069,6 +1215,17 @@ export default class VaultFleetSyncPlugin extends Plugin {
   }
 
   private updateStatusBar(): void {
+    if (!this.statusBarEl) return;
+    if (this.statusBarTimer !== null) {
+      window.clearTimeout(this.statusBarTimer);
+    }
+    this.statusBarTimer = window.setTimeout(() => {
+      this.statusBarTimer = null;
+      this.renderStatusBarNow();
+    }, 60);
+  }
+
+  private renderStatusBarNow(): void {
     if (!this.statusBarEl) return;
     try {
       if (this.lastSyncError) {

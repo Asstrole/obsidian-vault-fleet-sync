@@ -583,6 +583,75 @@ export class VaultExclusionsModal extends Modal {
           info.createSpan({ cls: "vfs-item-title", text: `${s.name}.css` });
         }
       }
+
+      if (this.snapshot.themes.length > 0) {
+        const tGroup = listContainer.createDiv({ cls: "vfs-preview-group" });
+        tGroup.createDiv({
+          cls: "vfs-preview-group-header",
+          text: `Installed themes (${this.vaultConfig.excludedThemes.length} excluded)`,
+        });
+
+        for (const t of this.snapshot.themes) {
+          if (q && !t.name.toLowerCase().includes(q)) continue;
+          const row = tGroup.createEl("label", { cls: "vfs-preview-row" });
+          const cb = row.createEl("input", { type: "checkbox" });
+          cb.checked = this.vaultConfig.excludedThemes.includes(t.name);
+          cb.addEventListener("change", () => {
+            void (async () => {
+              if (cb.checked) {
+                if (!this.vaultConfig.excludedThemes.includes(t.name)) {
+                  this.vaultConfig.excludedThemes.push(t.name);
+                }
+              } else {
+                this.vaultConfig.excludedThemes =
+                  this.vaultConfig.excludedThemes.filter((x) => x !== t.name);
+              }
+              await this.onSave();
+            })();
+          });
+
+          const installedHere = Boolean(t.byVault[this.vaultConfig.path]);
+          const info = row.createDiv({ cls: "vfs-preview-row-main" });
+          info.createSpan({ cls: "vfs-item-title", text: t.name });
+          info.createSpan({
+            cls: "vfs-item-diff",
+            text: installedHere
+              ? "Currently installed in vault"
+              : "Not installed in vault",
+          });
+        }
+      }
+
+      if (this.snapshot.corePlugins.length > 0) {
+        const cGroup = listContainer.createDiv({ cls: "vfs-preview-group" });
+        cGroup.createDiv({
+          cls: "vfs-preview-group-header",
+          text: `Core plugins (${this.vaultConfig.excludedCorePlugins.length} excluded)`,
+        });
+
+        for (const c of this.snapshot.corePlugins) {
+          if (q && !c.id.toLowerCase().includes(q)) continue;
+          const row = cGroup.createEl("label", { cls: "vfs-preview-row" });
+          const cb = row.createEl("input", { type: "checkbox" });
+          cb.checked = this.vaultConfig.excludedCorePlugins.includes(c.id);
+          cb.addEventListener("change", () => {
+            void (async () => {
+              if (cb.checked) {
+                if (!this.vaultConfig.excludedCorePlugins.includes(c.id)) {
+                  this.vaultConfig.excludedCorePlugins.push(c.id);
+                }
+              } else {
+                this.vaultConfig.excludedCorePlugins =
+                  this.vaultConfig.excludedCorePlugins.filter((x) => x !== c.id);
+              }
+              await this.onSave();
+            })();
+          });
+
+          const info = row.createDiv({ cls: "vfs-preview-row-main" });
+          info.createSpan({ cls: "vfs-item-title", text: c.id });
+        }
+      }
     };
 
     searchInput.addEventListener("input", () => {

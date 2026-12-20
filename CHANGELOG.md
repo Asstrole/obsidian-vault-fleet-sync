@@ -2,6 +2,14 @@
 
 All notable changes to Vault Fleet Sync are documented here.
 
+## 1.7.0 — 2026-12-20
+
+### Added & Improved
+- **Theme & Core Plugin exclusions in `VaultExclusionsModal` (`src/previewModal.ts`):** Manage `excludedThemes` and `excludedCorePlugins` alongside community plugins and CSS snippets with live search filtering.
+- **Mtime/size-keyed SHA-256 directory hash cache & per-vault `configDir` (`src/syncEngine.ts`, `src/types.ts`):** Caches `hashDirectoryCode` digests keyed by recursive file count, max mtime, total bytes, and sorted relative paths; honors per-vault `configDir` / `configDirName` instead of assuming the open vault's config directory.
+- **Debounced status bar refresh, rollback-backed single-cell toggles & peer hot-reload (`src/main.ts`, `src/fleetMatrixView.ts`):** Debounces `updateStatusBar()` (`60ms`, cleared on unload), saves pre-toggle rollback snapshots and calls safe internal reloaders (`customCss.readCssFolders()`, `internalPlugins.getPluginById(...)`) on single-cell toggles, and reloads peer open windows when shared state updates indicate an incoming Autopilot sync.
+- **Researcher Suite Registry & Obsidian `1.13+` settings definitions (`src/main.ts`, `src/settingsTab.ts`):** Registers/unregisters `vault-fleet-sync` (`layer: "infra"`) on `window.__researcherSuiteRegistry` and implements `getSettingDefinitions()`.
+
 ## 1.6.0 — 2026-12-20
 
 ### Added

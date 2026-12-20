@@ -145,14 +145,43 @@ export function hashBuffer(buf: Buffer): string {
   return crypto.createHash("sha256").update(buf).digest("hex").slice(0, 16);
 }
 
+interface DirHashCacheEntry {
+  sig: string;
+  hash: string;
+  newestMtimeMs: number;
+}
+
+const DIR_HASH_CACHE = new Map<string, DirHashCacheEntry>();
+let dirHashCacheHits = 0;
+let dirHashCacheMisses = 0;
+
+export function clearDirectoryHashCache(): void {
+  DIR_HASH_CACHE.clear();
+  dirHashCacheHits = 0;
+  dirHashCacheMisses = 0;
+}
+
+export function getDirectoryHashCacheStats(): {
+  entries: number;
+  hits: number;
+  misses: number;
+} {
+  return {
+    entries: DIR_HASH_CACHE.size,
+    hits: dirHashCacheHits,
+    misses: dirHashCacheMisses,
+  };
+}
+
 export function hashDirectoryCode(
   dirPath: string,
   ignoreNames: Set<string> = IGNORED_PLUGIN_ENTRIES
 ): { hash: string; newestMtimeMs: number } {
-  const hash = crypto.createHash("sha256");
+  const files: { fullPath: string; relPath: string; size: number; mtimeMs: number }[] = [];
   let newestMtimeMs = 0;
+  let totalBytes = 0;
 
-  function walk(currentDir: string, relPrefix: string): void {
+  function collect(currentDir: string, relPrefix: string): void {
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(currentDir, { withFileTypes: true });
@@ -169,16 +198,15 @@ export function hashDirectoryCode(
       const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
 
       if (entry.isDirectory()) {
-        walk(fullPath, relPath);
+        collect(fullPath, relPath);
       } else if (entry.isFile()) {
         try {
           const stat = fs.statSync(fullPath);
           if (stat.mtimeMs > newestMtimeMs) {
             newestMtimeMs = stat.mtimeMs;
           }
-          hash.update(`file:${relPath}\0`);
-          hash.update(fs.readFileSync(fullPath));
-          hash.update("\0");
+          totalBytes += stat.size;
+          files.push({ fullPath, relPath, size: stat.size, mtimeMs: stat.mtimeMs });
         } catch {
           // Ignore unreadable files
         }
@@ -186,11 +214,38 @@ export function hashDirectoryCode(
     }
   }
 
-  walk(dirPath, "");
-  return {
+  collect(dirPath, "");
+  const ignoreKey = Array.from(ignoreNames).sort().join(",");
+  const cacheKey = `${path.resolve(dirPath)}::${ignoreKey}`;
+  const sig = `${files.length}:${newestMtimeMs}:${totalBytes}:${files.map((f) => `${f.relPath}@${f.size}@${f.mtimeMs}`).join("|")}`;
+  const cached = DIR_HASH_CACHE.get(cacheKey);
+  if (cached && cached.sig === sig) {
+    dirHashCacheHits++;
+    return { hash: cached.hash, newestMtimeMs: cached.newestMtimeMs };
+  }
+
+  dirHashCacheMisses++;
+  const hash = crypto.createHash("sha256");
+  for (const f of files) {
+    try {
+      hash.update(`file:${f.relPath}\0`);
+      hash.update(fs.readFileSync(f.fullPath));
+      hash.update("\0");
+    } catch {
+      // Ignore unreadable files
+    }
+  }
+
+  const result = {
     hash: hash.digest("hex").slice(0, 16),
     newestMtimeMs,
   };
+  DIR_HASH_CACHE.set(cacheKey, { sig, ...result });
+  if (DIR_HASH_CACHE.size > 512) {
+    const oldestKey = DIR_HASH_CACHE.keys().next();
+    if (!oldestKey.done) DIR_HASH_CACHE.delete(oldestKey.value);
+  }
+  return result;
 }
 
 export function scrubSecretsFromJson(
@@ -638,18 +693,34 @@ function describeVerdict(
 export class SyncEngine {
   private registry: VaultRegistry;
   private configDirName: string;
+  private vaultConfigDirs = new Map<string, string>();
 
   constructor(registry: VaultRegistry, configDirName?: string) {
     this.registry = registry;
     this.configDirName = configDirName || registry.getConfigDirName();
   }
 
+  public setVaultConfigDir(vaultPath: string, configDirName: string): void {
+    const clean = String(configDirName || "").trim();
+    if (clean) {
+      this.vaultConfigDirs.set(normalizeVaultPath(vaultPath), clean);
+    }
+  }
+
   public getObsidianDir(vaultPath: string): string {
-    return path.join(normalizeVaultPath(vaultPath), this.configDirName);
+    const norm = normalizeVaultPath(vaultPath);
+    const custom = this.vaultConfigDirs.get(norm);
+    return path.join(norm, custom || this.configDirName);
   }
 
   public buildFleetSnapshot(state: SharedFleetState): FleetSnapshot {
     const vaults = this.registry.getVaultStatuses(state, false);
+    for (const v of vaults) {
+      const override = v.config.configDir?.trim() || v.configDirName?.trim();
+      if (override) {
+        this.vaultConfigDirs.set(normalizeVaultPath(v.config.path), override);
+      }
+    }
     const activeVaultPaths = new Set(
       vaults
         .filter((v) => v.config.enabledInFleet && v.hasObsidianDir)
@@ -1947,6 +2018,42 @@ export class SyncEngine {
     }
 
     return result;
+  }
+
+  public backupSingleCellChange(
+    vaultPath: string,
+    vaultName: string,
+    category: "plugin" | "snippet" | "core-plugin" | "theme",
+    itemId: string,
+    maxBackups = 10
+  ): BackupManifest | null {
+    try {
+      const synthetic: SyncAction = {
+        id: `toggle-${category}-${itemId}`,
+        category,
+        itemId,
+        itemLabel: itemId,
+        operation: "enable-state",
+        sourceVaultPath: vaultPath,
+        sourceVaultName: vaultName,
+        targetVaultPath: vaultPath,
+        targetVaultName: vaultName,
+        note: "Single-cell toggle rollback snapshot",
+        fromDetail: "before",
+        toDetail: "after",
+        targetIsOpenWarning: false,
+        selected: true,
+      };
+      return this.createPreSyncBackup(
+        vaultPath,
+        vaultName,
+        vaultName,
+        [synthetic],
+        maxBackups
+      );
+    } catch {
+      return null;
+    }
   }
 
   public togglePluginEnabledInVault(

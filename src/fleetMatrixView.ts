@@ -1564,9 +1564,22 @@ export class FleetMatrixView extends ItemView {
                   .setIcon(inst.enabled ? "pause-circle" : "check-circle")
                   .onClick(() => {
                     try {
-                      this.plugin
-                        .getSyncEngine()
-                        .toggleSnippetEnabledInVault(v.config.path, s.name, !inst.enabled);
+                      const engine = this.plugin.getSyncEngine();
+                      engine.backupSingleCellChange(
+                        v.config.path,
+                        v.config.name,
+                        "snippet",
+                        s.name,
+                        this.plugin.getFleetState().maxBackupsPerVault || 10
+                      );
+                      engine.toggleSnippetEnabledInVault(
+                        v.config.path,
+                        s.name,
+                        !inst.enabled
+                      );
+                      if (v.config.path === this.plugin.getCurrentVaultPath()) {
+                        this.plugin.reloadCurrentVaultAppearance();
+                      }
                     } catch (err) {
                       this.noticeError(`Could not toggle ${s.name}.css`, err);
                     }
@@ -1716,13 +1729,22 @@ export class FleetMatrixView extends ItemView {
             );
             btn.addEventListener("click", () => {
               try {
-                this.plugin
-                  .getSyncEngine()
-                  .toggleSnippetEnabledInVault(
-                    v.config.path,
-                    s.name,
-                    !inst.enabled
-                  );
+                const engine = this.plugin.getSyncEngine();
+                engine.backupSingleCellChange(
+                  v.config.path,
+                  v.config.name,
+                  "snippet",
+                  s.name,
+                  this.plugin.getFleetState().maxBackupsPerVault || 10
+                );
+                engine.toggleSnippetEnabledInVault(
+                  v.config.path,
+                  s.name,
+                  !inst.enabled
+                );
+                if (v.config.path === this.plugin.getCurrentVaultPath()) {
+                  this.plugin.reloadCurrentVaultAppearance();
+                }
               } catch (err) {
                 this.noticeError(`Could not toggle ${s.name}.css`, err);
               }
@@ -2313,9 +2335,18 @@ export class FleetMatrixView extends ItemView {
               .setIcon(val ? "pause-circle" : "check-circle")
               .onClick(() => {
                 try {
-                  this.plugin
-                    .getSyncEngine()
-                    .setCorePluginInVault(v.config.path, c.id, !val);
+                  const engine = this.plugin.getSyncEngine();
+                  engine.backupSingleCellChange(
+                    v.config.path,
+                    v.config.name,
+                    "core-plugin",
+                    c.id,
+                    this.plugin.getFleetState().maxBackupsPerVault || 10
+                  );
+                  engine.setCorePluginInVault(v.config.path, c.id, !val);
+                  if (v.config.path === this.plugin.getCurrentVaultPath()) {
+                    this.plugin.reloadCurrentVaultCorePlugin(c.id, !val);
+                  }
                 } catch (err) {
                   this.noticeError(`Could not toggle core plugin "${c.id}"`, err);
                 }
@@ -2376,9 +2407,18 @@ export class FleetMatrixView extends ItemView {
           );
           btn.addEventListener("click", () => {
             try {
-              this.plugin
-                .getSyncEngine()
-                .setCorePluginInVault(v.config.path, c.id, !val);
+              const engine = this.plugin.getSyncEngine();
+              engine.backupSingleCellChange(
+                v.config.path,
+                v.config.name,
+                "core-plugin",
+                c.id,
+                this.plugin.getFleetState().maxBackupsPerVault || 10
+              );
+              engine.setCorePluginInVault(v.config.path, c.id, !val);
+              if (v.config.path === this.plugin.getCurrentVaultPath()) {
+                this.plugin.reloadCurrentVaultCorePlugin(c.id, !val);
+              }
             } catch (err) {
               this.noticeError(`Could not toggle core plugin "${c.id}"`, err);
             }

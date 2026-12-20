@@ -435,4 +435,50 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
           })
       );
   }
+
+  public getSettingDefinitions(): {
+    id: string;
+    name: string;
+    desc: string;
+    type: string;
+  }[] {
+    return [
+      {
+        id: "vaultRoster",
+        name: "Vault names",
+        desc: "Auto-discovered Obsidian vaults, active toggles, and per-vault exclusions.",
+        type: "custom",
+      },
+      {
+        id: "syncCategories",
+        name: "Sync categories",
+        desc: "Community plugins, CSS snippets, themes, core plugin toggles, and hotkeys.",
+        type: "custom",
+      },
+      {
+        id: "secretSync",
+        name: "Device-local SecretStorage relay",
+        desc: "Optional disabled-by-default relay outside all vaults for API keys.",
+        type: "toggle",
+      },
+      {
+        id: "autoSync",
+        name: "Live fleet auto-sync (Autopilot)",
+        desc: "Automatically propagate changes across armed vaults with rollback snapshots.",
+        type: "toggle",
+      },
+      {
+        id: "startupDriftCheck",
+        name: "Startup fleet drift check",
+        desc: "Notify on startup when plugins in this vault trail another fleet vault.",
+        type: "toggle",
+      },
+      {
+        id: "maxBackupsPerVault",
+        name: "Rollback snapshots retained per vault",
+        desc: "Maximum pre-sync backups kept in each vault configuration directory.",
+        type: "slider",
+      },
+    ];
+  }
 }

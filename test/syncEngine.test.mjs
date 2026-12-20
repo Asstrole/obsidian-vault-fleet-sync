@@ -33,8 +33,11 @@ const {
   bindingsEqual,
   buildHotkeyMatrix,
   classifyChange,
+  clearDirectoryHashCache,
   compareVersions,
   formatHotkeyChord,
+  getDirectoryHashCacheStats,
+  hashDirectoryCode,
   normalizeHotkeyBindings,
   resolveHotkeyOwnerPluginId,
   scrubSecretsFromJson,
@@ -1357,6 +1360,47 @@ test("buildBulkToggleActions and buildUninstallActions toggle/remove across vaul
     engine.restoreVaultBackup(v1, rmRes.createdBackups[0].backupId);
     const appJsonRestored = JSON.parse(fs.readFileSync(path.join(v1, ".obsidian", "appearance.json"), "utf8"));
     assert.equal(appJsonRestored.cssTheme, "Nord");
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test("v1.7.0 hashDirectoryCode mtime/size cache reuse/invalidation and per-vault configDir", () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-v170-"));
+  try {
+    const plugDir = path.join(sandbox, "v-custom", ".obsidian-alt", "plugins", "demo");
+    fs.mkdirSync(plugDir, { recursive: true });
+    const mainFile = path.join(plugDir, "main.js");
+    fs.writeFileSync(mainFile, "console.log('v1');\n");
+
+    clearDirectoryHashCache();
+    const first = hashDirectoryCode(plugDir);
+    const second = hashDirectoryCode(plugDir);
+    assert.equal(first.hash, second.hash);
+    assert.equal(getDirectoryHashCacheStats().misses, 1);
+    assert.equal(getDirectoryHashCacheStats().hits, 1);
+
+    // Mutate file size/content so cache invalidates
+    fs.writeFileSync(mainFile, "console.log('v2-longer');\n");
+    const third = hashDirectoryCode(plugDir);
+    assert.notEqual(third.hash, first.hash);
+    assert.equal(getDirectoryHashCacheStats().misses, 2);
+
+    // Verify per-vault custom configDir override
+    const reg = new VaultRegistry({
+      currentVaultPath: path.join(sandbox, "v-main"),
+      currentConfigDirName: ".obsidian",
+    });
+    const engine = new SyncEngine(reg, ".obsidian");
+    engine.setVaultConfigDir(path.join(sandbox, "v-custom"), ".obsidian-alt");
+    assert.equal(
+      engine.getObsidianDir(path.join(sandbox, "v-custom")),
+      path.join(normalizeVaultPath(path.join(sandbox, "v-custom")), ".obsidian-alt")
+    );
+    assert.equal(
+      engine.getObsidianDir(path.join(sandbox, "v-main")),
+      path.join(normalizeVaultPath(path.join(sandbox, "v-main")), ".obsidian")
+    );
   } finally {
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
