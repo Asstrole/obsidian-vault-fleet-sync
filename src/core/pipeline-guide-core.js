@@ -17,6 +17,16 @@
   } else if (root && typeof root === "object") {
     root.AporiaPipelineGuideCore = api;
   }
+  if (typeof window !== "undefined" && window && typeof window === "object") {
+    try {
+      window.AporiaPipelineGuideCore = api;
+    } catch (_) {}
+  }
+  if (typeof Zotero !== "undefined" && Zotero && typeof Zotero === "object") {
+    try {
+      Zotero.AporiaPipelineGuideCore = api;
+    } catch (_) {}
+  }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
