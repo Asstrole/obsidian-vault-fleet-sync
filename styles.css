@@ -6992,16 +6992,66 @@ body :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-head
 }
 
 @container (max-width: 265px) {
+  body .aa-uhead.is-sidebar {
+    padding: 5px 7px;
+  }
   body .aa-uhead.is-sidebar .aa-uhead-left {
     gap: 5px;
+    min-width: 0;
+  }
+  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento,
+  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento svg {
+    width: 48px;
+    height: 29px;
+    max-width: 48px;
+    max-height: 29px;
+  }
+  body .aa-uhead.is-sidebar .aa-uhead-logo-col > button.aa-stage-pill.is-micro {
+    max-width: 48px;
+    font-size: 6px;
+    padding: 0 2px;
+  }
+  body .aa-uhead.is-sidebar .aa-uhead-stack {
+    min-width: 0;
   }
   body .aa-uhead.is-sidebar .aa-uhead-stack .aa-uhead-title {
-    font-size: 9.2px;
+    font-size: 8.8px;
     letter-spacing: 0.02em;
+    line-height: 1.08;
+    min-height: 18px;
+    white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  body .aa-uhead.is-sidebar .aa-uhead-right.is-sidebar-right {
-    gap: 2px;
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) {
+    gap: 1.5px;
     flex-wrap: nowrap;
+  }
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) {
+    width: 19px;
+    height: 19px;
+    min-width: 19px;
+    min-height: 19px;
+    padding: 0;
+  }
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) :is(svg, img) {
+    width: 12px;
+    height: 12px;
+  }
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) {
+    width: auto;
+    min-width: 19px;
+    height: 19px;
+    min-height: 19px;
+    padding: 0 2.5px;
+    gap: 1px;
+    font-size: 8px;
+  }
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) svg {
+    width: 23px;
+    height: 13px;
   }
 }
 
@@ -7022,34 +7072,82 @@ body :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-head
     padding: 0 2px;
   }
   body .aa-uhead.is-sidebar .aa-uhead-stack .aa-uhead-title {
-    font-size: var(--aa-uh-title-narrow-size, 8.8px);
-    letter-spacing: 0.02em;
+    font-size: var(--aa-uh-title-narrow-size, 8.5px);
+    letter-spacing: 0.015em;
+    line-height: 1.06;
     min-height: 18px;
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  body .aa-uhead.is-sidebar .aa-uhead-right.is-sidebar-right {
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) {
     gap: 1.5px;
     flex-wrap: nowrap;
   }
-  body .aa-uhead.is-sidebar .aa-uhead-right.is-sidebar-right :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) {
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) {
     width: 18px;
     height: 18px;
     min-width: 18px;
     min-height: 18px;
     padding: 0;
   }
-  body .aa-uhead.is-sidebar .aa-uhead-right.is-sidebar-right :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) svg {
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) :is(svg, img) {
     width: 11.5px;
     height: 11.5px;
   }
-  body .aa-uhead.is-sidebar .aa-uhead-right.is-sidebar-right button.aa-capture-cart-btn:not(.clickable-icon) {
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) {
+    width: auto;
+    min-width: 18px;
     height: 18px;
     min-height: 18px;
-    padding: 0 2.5px;
+    padding: 0 2px;
     gap: 1px;
     font-size: 8px;
   }
-  body .aa-uhead.is-sidebar .aa-uhead-right.is-sidebar-right button.aa-capture-cart-btn:not(.has-items):not(.clickable-icon) .aa-cart-count-badge {
-    display: none;
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) svg {
+    width: 22px;
+    height: 12.5px;
+  }
+}
+
+@container (max-width: 210px) {
+  body .aa-uhead.is-sidebar {
+    padding: 4.5px 5.5px;
+  }
+  body .aa-uhead.is-sidebar .aa-uhead-left {
+    gap: 3.5px;
+  }
+  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento,
+  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento svg {
+    width: 40px;
+    height: 25px;
+    max-width: 40px;
+    max-height: 25px;
+  }
+  body .aa-uhead.is-sidebar .aa-uhead-logo-col > button.aa-stage-pill.is-micro {
+    max-width: 40px;
+    font-size: 5.4px;
+    padding: 0 1.5px;
+  }
+  body .aa-uhead.is-sidebar .aa-uhead-stack .aa-uhead-title {
+    font-size: 7.7px;
+    letter-spacing: 0.01em;
+    line-height: 1.06;
+  }
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) {
+    width: 17px;
+    height: 17px;
+    min-width: 17px;
+    min-height: 17px;
+  }
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) {
+    height: 17px;
+    min-height: 17px;
+    padding: 0 2px;
+  }
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) svg {
+    width: 20px;
+    height: 11.5px;
   }
 }
 
