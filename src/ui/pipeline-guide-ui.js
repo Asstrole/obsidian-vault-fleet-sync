@@ -1950,10 +1950,196 @@ function ensurePinnedSuiteDockWatcher(app) {
   return app.__aaPinnedSuiteDockWatcher;
 }
 
+function resolveHostLeafView(host, app, explicitView) {
+  if (explicitView && typeof explicitView === "object" && explicitView.leaf) {
+    return explicitView;
+  }
+  try {
+    const ws = app && app.workspace;
+    if (ws && typeof ws.iterateAllLeaves === "function" && host) {
+      let matchedView = null;
+      ws.iterateAllLeaves((leaf) => {
+        if (matchedView) return;
+        const v = leaf && leaf.view;
+        const cEl = v && v.containerEl;
+        if (cEl && typeof cEl.contains === "function" && cEl.contains(host)) {
+          matchedView = v;
+        }
+      });
+      if (matchedView) return matchedView;
+    }
+  } catch (_) {}
+  return explicitView || null;
+}
+
+function isLeafInCenterRoot(host, app, leafView) {
+  try {
+    if (
+      leafView &&
+      leafView.leaf &&
+      typeof leafView.leaf.getRoot === "function" &&
+      app &&
+      app.workspace &&
+      app.workspace.rootSplit
+    ) {
+      return leafView.leaf.getRoot() === app.workspace.rootSplit;
+    }
+  } catch (_) {}
+  return Boolean(host && typeof host.closest === "function" && host.closest(".workspace-split.mod-root"));
+}
+
+async function revealVaultPathInExplorer(app, rawPath, sourceEl, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const hostDoc = getDoc(sourceEl);
+  const cleanRaw = String(rawPath || "").trim();
+  const lookupPath = cleanRaw === "/" ? "/" : cleanRaw.replace(/^\/+|\/+$/g, "");
+  const copyFallback = String(o.copyText || cleanRaw || o.label || "").trim();
+  if (!app || !app.vault || !lookupPath) {
+    if (copyFallback) {
+      const copied = await copyTextInHostWindow(sourceEl, copyFallback);
+      showWindowAwareNotice(hostDoc, copied ? `Copied path: ${copyFallback}` : copyFallback);
+      return copied;
+    }
+    return false;
+  }
+  try {
+    let target = lookupPath === "/"
+      ? (typeof app.vault.getRoot === "function" ? app.vault.getRoot() : null)
+      : (typeof app.vault.getAbstractFileByPath === "function" ? app.vault.getAbstractFileByPath(lookupPath) : null);
+    let fellBackToParent = false;
+    if (!target && lookupPath.includes("/") && typeof app.vault.getAbstractFileByPath === "function") {
+      const parentPath = lookupPath.slice(0, lookupPath.lastIndexOf("/"));
+      if (parentPath) {
+        target = app.vault.getAbstractFileByPath(parentPath);
+        if (target) fellBackToParent = true;
+      }
+    }
+    const ws = app.workspace;
+    if (target && ws) {
+      let feLeaf = typeof ws.getLeavesOfType === "function" ? (ws.getLeavesOfType("file-explorer") || [])[0] : null;
+      if (!feLeaf && app.commands && typeof app.commands.executeCommandById === "function") {
+        app.commands.executeCommandById("file-explorer:open");
+        feLeaf = typeof ws.getLeavesOfType === "function" ? (ws.getLeavesOfType("file-explorer") || [])[0] : null;
+      }
+      if (feLeaf) {
+        if (typeof ws.revealLeaf === "function") {
+          await ws.revealLeaf(feLeaf);
+        }
+        if (feLeaf.view && typeof feLeaf.view.revealInFolder === "function") {
+          feLeaf.view.revealInFolder(target);
+          try {
+            const feDoc = feLeaf.view.containerEl && feLeaf.view.containerEl.ownerDocument;
+            if (feDoc && feDoc.defaultView && typeof feDoc.defaultView.focus === "function") {
+              feDoc.defaultView.focus();
+            }
+          } catch (_) {}
+          showWindowAwareNotice(
+            hostDoc,
+            fellBackToParent
+              ? `Revealed parent folder ${target.path} in File Explorer.`
+              : `Revealed ${target.path || cleanRaw} in File Explorer.`
+          );
+          return true;
+        }
+      }
+    }
+  } catch (_) {}
+  if (copyFallback) {
+    const copied = await copyTextInHostWindow(sourceEl, copyFallback);
+    showWindowAwareNotice(
+      hostDoc,
+      copied ? `Copied path: ${copyFallback}` : copyFallback
+    );
+    return copied;
+  }
+  return false;
+}
+
+function appendUnifiedPathChip(host, app, chipInput) {
+  if (!host || typeof host.createEl !== "function" || !chipInput) return null;
+  const normalizeOpts = (inp) => {
+    if (typeof inp === "string") {
+      return { path: inp, label: inp, icon: "folder" };
+    }
+    if (inp && typeof inp === "object") {
+      return Object.assign({ icon: "folder" }, inp);
+    }
+    return null;
+  };
+  let cur = normalizeOpts(chipInput);
+  if (!cur || (!cur.path && !cur.label)) return null;
+
+  const setIconFn = obsidian && typeof obsidian.setIcon === "function" ? obsidian.setIcon : null;
+  const chipEl = host.createEl("button", {
+    type: "button",
+    cls: `aa-uhead-path-chip${cur.extraClass ? " " + cur.extraClass : ""}`,
+  });
+  const icoEl = chipEl.createSpan({ cls: "aa-uhead-path-ico" });
+  const txtEl = chipEl.createSpan({ cls: "aa-uhead-path-txt" });
+
+  const applyMeta = (nextOpts) => {
+    const n = normalizeOpts(nextOpts);
+    if (!n) return;
+    cur = n;
+    const disp = String(cur.label || cur.path || "").trim();
+    txtEl.textContent = disp;
+    while (icoEl.firstChild) icoEl.removeChild(icoEl.firstChild);
+    if (setIconFn) {
+      setIconFn(icoEl, cur.icon || "folder");
+    }
+    if (!icoEl.firstChild) {
+      icoEl.textContent = "▸";
+    }
+    const tip =
+      cur.tip ||
+      `${disp} · Click to reveal in File Explorer · Right-click or Alt+click to copy path`;
+    chipEl.setAttribute("aria-label", tip);
+    chipEl.setAttribute("data-tooltip-position", cur.tooltipPos || "bottom");
+  };
+  applyMeta(cur);
+  chipEl.__aaUpdatePathChip = applyMeta;
+
+  chipEl.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const copyVal = String(cur.copyText || cur.path || cur.label || "").trim();
+    if (ev.altKey && copyVal) {
+      copyTextInHostWindow(chipEl, copyVal).then((ok) => {
+        showWindowAwareNotice(getDoc(chipEl), ok ? `Copied path: ${copyVal}` : copyVal);
+      });
+      return;
+    }
+    if (typeof cur.onClick === "function") {
+      cur.onClick(ev, chipEl);
+      return;
+    }
+    void revealVaultPathInExplorer(app, cur.path || cur.label, chipEl, cur);
+  });
+
+  chipEl.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const copyVal = String(cur.copyText || cur.path || cur.label || "").trim();
+    if (!copyVal) return;
+    copyTextInHostWindow(chipEl, copyVal).then((ok) => {
+      showWindowAwareNotice(getDoc(chipEl), ok ? `Copied path: ${copyVal}` : copyVal);
+    });
+  });
+
+  return chipEl;
+}
+
 function renderUnifiedHeader(host, app, opts) {
   if (!host || typeof host.createDiv !== "function") return null;
   const o = opts && typeof opts === "object" ? opts : {};
-  const variant = o.variant === "sidebar" ? "sidebar" : o.variant === "modal" ? "modal" : "workspace";
+  const variant =
+    o.variant === "sidebar"
+      ? "sidebar"
+      : o.variant === "modal"
+      ? "modal"
+      : o.variant === "slim"
+      ? "slim"
+      : "workspace";
   const stageId = o.stageId || "l0";
   const tone =
     o.tone ||
@@ -1972,64 +2158,82 @@ function renderUnifiedHeader(host, app, opts) {
   });
 
   const leftEl = rootEl.createDiv({ cls: "aa-uhead-left" });
-  const logoColEl = leftEl.createDiv({ cls: "aa-logo-stage-col aa-uhead-logo-col" });
-  const logoHostEl = logoColEl.createDiv({
-    cls: `aa-uhead-bento${o.logoClass ? " " + o.logoClass : ""}`,
-  });
-  const svgMarkup =
-    o.bentoSvg ||
-    (pipeCore && typeof pipeCore.renderStudioGuideBentoLogoSVG === "function"
-      ? pipeCore.renderStudioGuideBentoLogoSVG(o.guideId || o.selfTarget || stageId, theme)
-      : pipeCore.renderPipelineHeaderBentoSVG(theme));
-  if (svgMarkup) {
-    appendSafeSvg(logoHostEl, svgMarkup);
-  }
+  let logoColEl = null;
+  let logoHostEl = null;
   let stagePillEl = null;
-  if (stageId && o.hideStagePill !== true) {
-    stagePillEl = appendPipelineStagePill(logoColEl, app, stageId, {
-      micro: true,
-      initialPage: o.stageInitialPage,
-      microLabel: o.microLabel,
-    });
-  }
+  let stackEl = null;
+  let titleRowEl = null;
+  let titleEl = null;
+  let subrowEl = null;
+  let rightEl = null;
 
-  const stackEl = leftEl.createDiv({ cls: "aa-uhead-stack aa-ws-title-stack" });
-  const titleRowEl = stackEl.createDiv({ cls: "aa-uhead-title-row" });
-  const titleTag = o.titleTag || (variant === "workspace" ? "h2" : variant === "sidebar" ? "span" : o.inModal ? "h2" : "div");
-  const titleEl = titleRowEl.createEl(titleTag, {
-    cls: `aa-uhead-title ${variant === "modal" ? "aa-pipe-title" : "aa-ws-title"}${o.titleClass ? " " + o.titleClass : ""}`,
-    text: String(o.title || ""),
-  });
-  if (o.titleTip) {
-    titleEl.setAttribute("aria-label", o.titleTip);
-    titleEl.setAttribute("data-tooltip-position", "bottom");
-  }
-  if (o.kbdBadge) {
-    titleRowEl.createSpan({ cls: "aa-uhead-kbd", text: String(o.kbdBadge) });
-  }
-
-  let rightEl;
-  if (variant === "sidebar") {
-    rightEl = titleRowEl.createDiv({
-      cls: `aa-uhead-right is-sidebar-right${o.rightClass ? " " + o.rightClass : ""}`,
-    });
-  }
-
-  const subrowEl = stackEl.createDiv({ cls: "aa-uhead-subrow" });
-  if (variant !== "sidebar") {
+  if (variant === "slim") {
     rightEl = rootEl.createDiv({
-      cls: `aa-uhead-right${o.rightClass ? " " + o.rightClass : ""}`,
+      cls: `aa-uhead-right is-slim-right${o.rightClass ? " " + o.rightClass : ""}`,
     });
+  } else {
+    logoColEl = leftEl.createDiv({ cls: "aa-logo-stage-col aa-uhead-logo-col" });
+    logoHostEl = logoColEl.createDiv({
+      cls: `aa-uhead-bento${o.logoClass ? " " + o.logoClass : ""}`,
+    });
+    const svgMarkup =
+      o.bentoSvg ||
+      (pipeCore && typeof pipeCore.renderStudioGuideBentoLogoSVG === "function"
+        ? pipeCore.renderStudioGuideBentoLogoSVG(o.guideId || o.selfTarget || stageId, theme)
+        : pipeCore.renderPipelineHeaderBentoSVG(theme));
+    if (svgMarkup) {
+      appendSafeSvg(logoHostEl, svgMarkup);
+    }
+    if (stageId && o.hideStagePill !== true) {
+      stagePillEl = appendPipelineStagePill(logoColEl, app, stageId, {
+        micro: true,
+        initialPage: o.stageInitialPage,
+        microLabel: o.microLabel,
+      });
+    }
+
+    stackEl = leftEl.createDiv({ cls: "aa-uhead-stack aa-ws-title-stack" });
+    titleRowEl = stackEl.createDiv({ cls: "aa-uhead-title-row" });
+    const titleTag =
+      o.titleTag ||
+      (variant === "workspace" ? "h2" : variant === "sidebar" ? "span" : o.inModal ? "h2" : "div");
+    titleEl = titleRowEl.createEl(titleTag, {
+      cls: `aa-uhead-title ${variant === "modal" ? "aa-pipe-title" : "aa-ws-title"}${o.titleClass ? " " + o.titleClass : ""}`,
+      text: String(o.title || ""),
+    });
+    if (o.titleTip) {
+      titleEl.setAttribute("aria-label", o.titleTip);
+      titleEl.setAttribute("data-tooltip-position", "bottom");
+    }
+    if (o.kbdBadge) {
+      titleRowEl.createSpan({ cls: "aa-uhead-kbd", text: String(o.kbdBadge) });
+    }
+
+    if (variant === "sidebar") {
+      rightEl = titleRowEl.createDiv({
+        cls: `aa-uhead-right is-sidebar-right${o.rightClass ? " " + o.rightClass : ""}`,
+      });
+    }
+
+    subrowEl = stackEl.createDiv({ cls: "aa-uhead-subrow" });
+    if (variant !== "sidebar") {
+      rightEl = rootEl.createDiv({
+        cls: `aa-uhead-right${o.rightClass ? " " + o.rightClass : ""}`,
+      });
+    }
   }
 
   let backBtn = null;
   let fwdBtn = null;
   let dockEl = null;
   let appsCueEl = null;
+  let pathChipEl = null;
+  const resolvedLeafView = resolveHostLeafView(host, app, o.navView);
 
   const attachFloatingSuitePopover = (floatOpts) => {
     const fo = floatOpts && typeof floatOpts === "object" ? floatOpts : {};
     const isWorkspace = Boolean(fo.isWorkspace);
+    const isSlim = Boolean(fo.isSlim);
     const cueEl = fo.cueEl;
     const navNode = fo.navWrap || null;
     const pinKey = `${variant}:${String(o.selfTarget || o.stageId || o.tone || "").trim().toLowerCase()}:${String(o.title || "").trim().toLowerCase()}`;
@@ -2167,8 +2371,10 @@ function renderUnifiedHeader(host, app, opts) {
         if (!isPinned()) destroyPop();
       }, delayMs);
     };
-    const hotzones = isWorkspace
-      ? [logoColEl, logoHostEl, stagePillEl, titleRowEl, titleEl, cueEl]
+    const hotzones = isSlim
+      ? [cueEl]
+      : isWorkspace
+      ? (cueEl ? [cueEl] : [logoColEl, logoHostEl, stagePillEl, titleRowEl, titleEl])
       : [subrowEl, logoHostEl, stagePillEl, titleEl, cueEl];
     const isInsideDockHotzone = (node) => {
       if (!node) return false;
@@ -2189,17 +2395,37 @@ function renderUnifiedHeader(host, app, opts) {
       const vh = (win && win.innerHeight) || 800;
 
       if (isWorkspace) {
-        const titleRect = typeof titleRowEl.getBoundingClientRect === "function" ? titleRowEl.getBoundingClientRect() : rect;
-        const logoRect = typeof logoColEl.getBoundingClientRect === "function" ? logoColEl.getBoundingClientRect() : null;
+        const cueRect = cueEl && typeof cueEl.getBoundingClientRect === "function" ? cueEl.getBoundingClientRect() : null;
+        const titleRect = titleRowEl && typeof titleRowEl.getBoundingClientRect === "function" ? titleRowEl.getBoundingClientRect() : rect;
+        const subRect = !isSlim && subrowEl && typeof subrowEl.getBoundingClientRect === "function" ? subrowEl.getBoundingClientRect() : null;
+        const logoRect = logoColEl && typeof logoColEl.getBoundingClientRect === "function" ? logoColEl.getBoundingClientRect() : null;
         const popW = targetPop.offsetWidth || 312;
         const popH = targetPop.offsetHeight || 36;
-        const rawLeft = Math.round(titleRect && titleRect.width > 0 ? titleRect.left : rect.left);
+        let rawLeft;
+        if (isSlim && cueRect && cueRect.width > 0) {
+          rawLeft = Math.round(cueRect.left);
+        } else if (!isPinned() && cueRect && cueRect.width > 0) {
+          const minTitleLeft = Math.round(titleRect && titleRect.width > 0 ? titleRect.left : rect.left);
+          rawLeft = Math.max(minTitleLeft, Math.round(cueRect.left - 72));
+        } else {
+          rawLeft = Math.round(titleRect && titleRect.width > 0 ? titleRect.left : rect.left);
+        }
         const leftPx = Math.max(6, Math.min(rawLeft, Math.max(6, vw - popW - 6)));
-        const anchorBottom = (titleRect && titleRect.height > 0)
-          ? Math.round(titleRect.bottom + 5)
-          : Math.round(((logoRect && logoRect.bottom) || rect.bottom) + 2);
+        let anchorBottom;
+        if (isSlim && cueRect && cueRect.height > 0) {
+          anchorBottom = Math.round(cueRect.bottom + 5);
+        } else if (isPinned() && subRect && subRect.height > 0) {
+          anchorBottom = Math.round(Math.max(subRect.bottom + 4, (titleRect && titleRect.bottom ? titleRect.bottom + 5 : 0)));
+        } else if (cueRect && cueRect.height > 0) {
+          anchorBottom = Math.round(cueRect.bottom + 5);
+        } else if (titleRect && titleRect.height > 0) {
+          anchorBottom = Math.round(titleRect.bottom + 5);
+        } else {
+          anchorBottom = Math.round(((logoRect && logoRect.bottom) || rect.bottom) + 2);
+        }
+        const topOrigin = (isSlim && cueRect) ? cueRect.top : ((titleRect && titleRect.top) || rect.top);
         const topPx = (anchorBottom + popH > vh - 6)
-          ? Math.max(6, Math.round(((titleRect && titleRect.top) || rect.top) - popH - 4))
+          ? Math.max(6, Math.round(topOrigin - popH - 4))
           : anchorBottom;
         if (targetPop.style) {
           targetPop.style.left = leftPx + "px";
@@ -2487,7 +2713,11 @@ function renderUnifiedHeader(host, app, opts) {
         }
       });
     }
-    const hoverTargets = isWorkspace ? [logoColEl, titleRowEl] : [logoHostEl, stagePillEl, titleEl];
+    const hoverTargets = isSlim
+      ? [cueEl]
+      : isWorkspace
+      ? (cueEl ? [cueEl] : [logoColEl, titleRowEl])
+      : [logoHostEl, stagePillEl, titleEl];
     for (const z of hoverTargets) {
       if (!z || typeof z.addEventListener !== "function") continue;
       z.addEventListener("pointerdown", (ev) => {
@@ -2626,9 +2856,62 @@ function renderUnifiedHeader(host, app, opts) {
     rootEl.__aaDestroyFloatingDock = () => controllerEntry.teardownController();
   };
 
-  if (variant === "workspace") {
+  if (variant === "slim") {
+    const navTarget = o.navView || resolvedLeafView;
+    if (o.showNav !== false && navTarget) {
+      const navWrap = leftEl.createDiv({ cls: "aa-uhead-nav is-slim-nav" });
+      const setIconFn = obsidian && typeof obsidian.setIcon === "function" ? obsidian.setIcon : null;
+      backBtn = navWrap.createEl("button", { type: "button", cls: "aa-ws-nav-btn" });
+      if (setIconFn) setIconFn(backBtn, "arrow-left");
+      else backBtn.textContent = "←";
+      backBtn.setAttribute("aria-label", "Navigate back");
+      backBtn.setAttribute("data-tooltip-position", "bottom");
+      fwdBtn = navWrap.createEl("button", { type: "button", cls: "aa-ws-nav-btn" });
+      if (setIconFn) setIconFn(fwdBtn, "arrow-right");
+      else fwdBtn.textContent = "→";
+      fwdBtn.setAttribute("aria-label", "Navigate forward");
+      fwdBtn.setAttribute("data-tooltip-position", "bottom");
+      bindWorkspaceNavButtons(navTarget, backBtn, fwdBtn, o.navOpts || {});
+    }
+    const plugins = (app && app.plugins && app.plugins.plugins) || {};
+    const selfTarget = String(o.selfTarget || "").trim().toLowerCase();
+    const hasCompanionItems = CANONICAL_SUITE_DOCK_DEFS.some(
+      (d) => d.target !== selfTarget && Boolean(plugins[d.pluginId])
+    );
+    if (o.showDock !== false && hasCompanionItems) {
+      appsCueEl = leftEl.createEl("button", {
+        type: "button",
+        cls: "aa-uhead-apps-cue is-workspace-cue is-slim-cue",
+        text: "Apps ▾",
+        attr: {
+          "aria-haspopup": "toolbar",
+          "aria-expanded": "false",
+          "aria-pressed": "false",
+          "aria-label": "Toggle Aporia Atelier companion apps",
+        },
+      });
+      attachFloatingSuitePopover({
+        isWorkspace: true,
+        isSlim: true,
+        cueEl: appsCueEl,
+        navWrap: null,
+      });
+    }
+    if (o.pathChip) {
+      pathChipEl = appendUnifiedPathChip(leftEl, app, o.pathChip);
+    }
+    subrowEl = leftEl.createDiv({ cls: "aa-uhead-subrow is-slim-subrow" });
+    if (o.subtitle) {
+      subrowEl.createSpan({
+        cls: `aa-uhead-byline${o.subtitleClass ? " " + o.subtitleClass : ""}`,
+        text: String(o.subtitle),
+      });
+    }
+  } else if (variant === "workspace") {
     let navWrap = null;
-    if (o.showNav !== false && o.navView) {
+    const navTarget = o.navView || resolvedLeafView;
+    const keepInlineNav = o.inlineNav !== false;
+    if (o.showNav !== false && navTarget) {
       navWrap = subrowEl.createDiv({ cls: "aa-uhead-nav" });
       const setIconFn = obsidian && typeof obsidian.setIcon === "function" ? obsidian.setIcon : null;
       backBtn = navWrap.createEl("button", { type: "button", cls: "aa-ws-nav-btn" });
@@ -2641,7 +2924,10 @@ function renderUnifiedHeader(host, app, opts) {
       else fwdBtn.textContent = "→";
       fwdBtn.setAttribute("aria-label", "Navigate forward");
       fwdBtn.setAttribute("data-tooltip-position", "bottom");
-      bindWorkspaceNavButtons(o.navView, backBtn, fwdBtn, o.navOpts || {});
+      bindWorkspaceNavButtons(navTarget, backBtn, fwdBtn, o.navOpts || {});
+    }
+    if (o.pathChip) {
+      pathChipEl = appendUnifiedPathChip(subrowEl, app, o.pathChip);
     }
     if (o.floatingDock === false) {
       if (o.showDock !== false) {
@@ -2654,9 +2940,11 @@ function renderUnifiedHeader(host, app, opts) {
         });
       }
     } else {
-      if (navWrap) {
+      let popNavNode = null;
+      if (!keepInlineNav && navWrap) {
         if (typeof navWrap.remove === "function") navWrap.remove();
         else if (navWrap.parentNode) navWrap.parentNode.removeChild(navWrap);
+        popNavNode = navWrap;
       }
       if (o.subtitle) {
         subrowEl.createDiv({
@@ -2669,7 +2957,7 @@ function renderUnifiedHeader(host, app, opts) {
       const hasCompanionItems = CANONICAL_SUITE_DOCK_DEFS.some(
         (d) => d.target !== selfTarget && Boolean(plugins[d.pluginId])
       );
-      if (o.showDock !== false && (hasCompanionItems || Boolean(navWrap))) {
+      if (o.showDock !== false && (hasCompanionItems || Boolean(popNavNode))) {
         appsCueEl = titleRowEl.createEl("button", {
           type: "button",
           cls: "aa-uhead-apps-cue is-workspace-cue",
@@ -2678,17 +2966,18 @@ function renderUnifiedHeader(host, app, opts) {
             "aria-haspopup": "toolbar",
             "aria-expanded": "false",
             "aria-pressed": "false",
-            "aria-label": "Toggle Aporia Atelier companion apps & workspace navigation",
+            "aria-label": "Toggle Aporia Atelier companion apps",
           },
         });
         attachFloatingSuitePopover({
           isWorkspace: true,
           cueEl: appsCueEl,
-          navWrap,
+          navWrap: popNavNode,
         });
       }
     }
   } else if (variant === "sidebar") {
+    const inCenterRoot = isLeafInCenterRoot(host, app, resolvedLeafView);
     if (o.floatingDock === false) {
       if (o.showDock !== false) {
         dockEl = renderSuiteCompanionDock(subrowEl, app, {
@@ -2708,6 +2997,26 @@ function renderUnifiedHeader(host, app, opts) {
       }
     } else {
       subrowEl.addClass("is-sidebar-deadspace");
+      let centerNavNode = null;
+      if (inCenterRoot && o.showNav !== false && resolvedLeafView && typeof document !== "undefined") {
+        const hostDocRef = getDoc(host);
+        if (hostDocRef && typeof hostDocRef.createElement === "function") {
+          centerNavNode = subrowEl.createDiv({ cls: "aa-uhead-nav" });
+          const setIconFn = obsidian && typeof obsidian.setIcon === "function" ? obsidian.setIcon : null;
+          backBtn = centerNavNode.createEl("button", { type: "button", cls: "aa-ws-nav-btn" });
+          if (setIconFn) setIconFn(backBtn, "arrow-left");
+          else backBtn.textContent = "←";
+          backBtn.setAttribute("aria-label", "Navigate back");
+          fwdBtn = centerNavNode.createEl("button", { type: "button", cls: "aa-ws-nav-btn" });
+          if (setIconFn) setIconFn(fwdBtn, "arrow-right");
+          else fwdBtn.textContent = "→";
+          fwdBtn.setAttribute("aria-label", "Navigate forward");
+          bindWorkspaceNavButtons(resolvedLeafView, backBtn, fwdBtn, o.navOpts || {});
+        }
+      }
+      if (o.pathChip && inCenterRoot) {
+        pathChipEl = appendUnifiedPathChip(subrowEl, app, o.pathChip);
+      }
       subrowEl.createSpan({
         cls: `aa-uhead-byline${o.subtitleClass ? " " + o.subtitleClass : ""}`,
         text: o.subtitle ? String(o.subtitle) : "",
@@ -2730,8 +3039,41 @@ function renderUnifiedHeader(host, app, opts) {
           navWrap: null,
         });
       }
+      if (inCenterRoot && rightEl && resolvedLeafView) {
+        scheduleInWin(host, () => {
+          if (!rightEl || rightEl.isConnected === false) return;
+          if (!isLeafInCenterRoot(rightEl, app, resolvedLeafView)) return;
+          if (
+            typeof rightEl.querySelector === "function" &&
+            rightEl.querySelector(".aa-ws-nav-btn, .aa-auto-root-more-btn, [aria-label*='More options']")
+          ) {
+            return;
+          }
+          const setIconFn = obsidian && typeof obsidian.setIcon === "function" ? obsidian.setIcon : null;
+          const autoMore = rightEl.createEl("button", {
+            type: "button",
+            cls: "aa-ws-nav-btn aa-auto-root-more-btn",
+            attr: {
+              "aria-label": "More options (pane & view actions)",
+              "data-tooltip-position": "bottom",
+            },
+          });
+          if (setIconFn) setIconFn(autoMore, "more-vertical");
+          else autoMore.textContent = "⋮";
+          autoMore.addEventListener("click", (ev) => {
+            openWorkspaceMoreMenu(app, resolvedLeafView, ev, {
+              Menu: obsidian && typeof obsidian.Menu === "function" ? obsidian.Menu : undefined,
+              anchorEl: autoMore,
+              sourcePluginName: String(o.title || "Aporia Atelier"),
+            });
+          });
+        }, 0);
+      }
     }
   } else {
+    if (o.pathChip) {
+      pathChipEl = appendUnifiedPathChip(subrowEl, app, o.pathChip);
+    }
     if (o.subtitle) {
       subrowEl.createDiv({
         cls: `aa-uhead-sub aa-pipe-sub${o.subtitleClass ? " " + o.subtitleClass : ""}`,
@@ -2755,6 +3097,7 @@ function renderUnifiedHeader(host, app, opts) {
     fwdBtn,
     dockEl,
     appsCueEl,
+    pathChipEl,
     destroyPop: typeof rootEl.__aaDestroyFloatingDock === "function" ? rootEl.__aaDestroyFloatingDock : null,
   };
 }
@@ -8166,6 +8509,8 @@ module.exports = {
   CANONICAL_SUITE_DOCK_DEFS,
   renderSuiteCompanionDock,
   renderUnifiedHeader,
+  appendUnifiedPathChip,
+  revealVaultPathInExplorer,
   teardownFloatingSuiteDocks,
   teardownSuiteWorkspaceHistoryIfEmpty,
   openSuiteDoctorOrFallback,

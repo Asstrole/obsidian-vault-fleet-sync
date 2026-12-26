@@ -189,8 +189,19 @@ export function renderSuiteCompanionDock(
   opts?: SuiteCompanionDockOptions
 ): HTMLDivElement | null;
 
+export interface UnifiedPathChipOptions {
+  path?: string;
+  label?: string;
+  icon?: string;
+  copyText?: string;
+  tip?: string;
+  tooltipPos?: string;
+  extraClass?: string;
+  onClick?: (ev: MouseEvent, chipEl: HTMLButtonElement) => void;
+}
+
 export interface UnifiedHeaderOptions {
-  variant?: "workspace" | "sidebar" | "modal";
+  variant?: "workspace" | "sidebar" | "modal" | "slim";
   inModal?: boolean;
   extraClass?: string;
   logoClass?: string;
@@ -208,11 +219,13 @@ export interface UnifiedHeaderOptions {
   selfTarget?: string;
   theme?: "dark" | "light";
   bentoSvg?: string;
-  title: string;
+  title?: string;
   titleTag?: "h1" | "h2" | "h3" | "span" | "div";
   titleTip?: string;
   kbdBadge?: string;
   subtitle?: string;
+  pathChip?: string | UnifiedPathChipOptions | null;
+  inlineNav?: boolean;
   showNav?: boolean;
   navView?: unknown;
   navOpts?: {
@@ -226,20 +239,34 @@ export interface UnifiedHeaderOptions {
 export interface UnifiedHeaderResult {
   rootEl: HTMLDivElement;
   leftEl: HTMLDivElement;
-  logoColEl: HTMLDivElement;
-  logoHostEl: HTMLDivElement;
+  logoColEl: HTMLDivElement | null;
+  logoHostEl: HTMLDivElement | null;
   stagePillEl: HTMLButtonElement | null;
-  stackEl: HTMLDivElement;
-  titleRowEl: HTMLDivElement;
-  titleEl: HTMLElement;
+  stackEl: HTMLDivElement | null;
+  titleRowEl: HTMLDivElement | null;
+  titleEl: HTMLElement | null;
   subrowEl: HTMLDivElement;
   rightEl: HTMLDivElement;
   backBtn: HTMLButtonElement | null;
   fwdBtn: HTMLButtonElement | null;
   dockEl: HTMLDivElement | null;
   appsCueEl?: HTMLButtonElement | null;
+  pathChipEl?: HTMLButtonElement | null;
   destroyPop?: (() => void) | null;
 }
+
+export function appendUnifiedPathChip(
+  host: HTMLElement,
+  app: App,
+  chipInput: string | UnifiedPathChipOptions | null | undefined
+): HTMLButtonElement | null;
+
+export function revealVaultPathInExplorer(
+  app: App,
+  rawPath: string,
+  sourceEl?: HTMLElement | null,
+  opts?: UnifiedPathChipOptions
+): Promise<boolean>;
 
 export function renderUnifiedHeader(
   host: HTMLElement,

@@ -335,6 +335,8 @@ export class FleetMatrixView extends ItemView {
 
     const header = contentEl.createDiv({ cls: "vfs-header" });
     const titleBlock = header.createDiv({ cls: "vfs-title-block" });
+    const vfsSourcePath = sourceVault?.config.path || this.selectedSourceVaultPath || sourceName;
+    const vfsCfgDir = sourceVault?.config.configDir || this.app.vault.configDir || ".obsidian";
     const uhead = renderUnifiedHeader(titleBlock, this.app, {
       variant: "workspace",
       extraClass: "vfs-title-top",
@@ -346,6 +348,13 @@ export class FleetMatrixView extends ItemView {
       selfTarget: "vault-fleet-sync",
       bentoSvg: renderFleetLogoBentoSVG(uiTheme),
       title: "Vault Fleet Sync",
+      pathChip: {
+        path: "/",
+        label: `${sourceName}/${vfsCfgDir}`,
+        icon: "folder",
+        copyText: vfsSourcePath,
+        tip: `Source vault: ${sourceName} (${vfsCfgDir}) · Click to reveal in File Explorer · Right-click or Alt+click to copy vault path`,
+      },
       navView: this,
       navOpts: {
         getCurrentState: () => this.activeTab,
