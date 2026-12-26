@@ -6991,6 +6991,20 @@ body :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-head
   container-type: inline-size;
 }
 
+@container (max-width: 265px) {
+  body .aa-uhead.is-sidebar .aa-uhead-left {
+    gap: 5px;
+  }
+  body .aa-uhead.is-sidebar .aa-uhead-stack .aa-uhead-title {
+    font-size: 9.2px;
+    letter-spacing: 0.02em;
+  }
+  body .aa-uhead.is-sidebar .aa-uhead-right.is-sidebar-right {
+    gap: 2px;
+    flex-wrap: nowrap;
+  }
+}
+
 @container (max-width: 226px) {
   body .aa-uhead.is-sidebar .aa-uhead-left {
     gap: 4px;

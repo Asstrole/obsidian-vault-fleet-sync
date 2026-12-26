@@ -65,12 +65,12 @@
       stepLabel: "L1 Coding",
       stageName: "Close-Reading & Semantic Coding",
       tagline: "Keyboard-first 9-slot semantic color palette, hierarchical #subcode chips, and visual summary cards.",
-      colorDark: "#2dd4bf",
-      colorLight: "#0f766e",
-      bgDark: "rgba(45, 212, 191, 0.14)",
-      bgLight: "#ccfbf1",
-      borderDark: "rgba(45, 212, 191, 0.48)",
-      borderLight: "#5eead4",
+      colorDark: "#f59e0b",
+      colorLight: "#b45309",
+      bgDark: "rgba(245, 158, 11, 0.15)",
+      bgLight: "#fef3c7",
+      borderDark: "rgba(245, 158, 11, 0.48)",
+      borderLight: "#fcd34d",
       obsidianPluginId: "taxonomy-notetaker",
       obsidianPluginName: "Taxonomy Note-Taker",
       obsidianOpenCmd: "taxonomy-notetaker:taxonomy-quick-start-guide",
@@ -564,8 +564,8 @@
       pluginsLabel: "Taxonomy Note-Taker",
       obsidianPluginId: "taxonomy-notetaker",
       zoteroPluginId: "zotero-taxonomy-notetaker@asstrole",
-      colorDark: "#2dd4bf",
-      colorLight: "#0f766e",
+      colorDark: "#f59e0b",
+      colorLight: "#b45309",
       upstreamLevels: ["L0"],
     },
     {
@@ -3056,6 +3056,12 @@
     }
 
     // Default: "overview" — Full L0 -> L5 pipeline into Study Chronicle
+    const xmlEsc = (s) =>
+      String(s == null ? "" : s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     const stages = CHRONICLE_LEVEL_SPECS.map((s) => [
       s.code,
       s.shortLabel.split("·")[1] ? s.shortLabel.split("·")[1].trim() : s.title,
@@ -3071,8 +3077,8 @@
         return [
           `<rect x="${x}" y="44" width="78" height="48" rx="8" fill="${panel}" stroke="${col}" stroke-width="1.4"/>`,
           `<circle cx="${x + 14}" cy="60" r="4" fill="${col}"/>`,
-          `<text x="${x + 24}" y="64" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="800" fill="${fg}">${code}</text>`,
-          `<text x="${x + 39}" y="81" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="9.5" fill="${muted}">${name}</text>`,
+          `<text x="${x + 24}" y="64" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="800" fill="${fg}">${xmlEsc(code)}</text>`,
+          `<text x="${x + 39}" y="81" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="9.5" fill="${muted}">${xmlEsc(name)}</text>`,
           `<line x1="${x + 39}" y1="93" x2="${x + 39}" y2="118" stroke="${col}" stroke-width="1.2" stroke-dasharray="2.5 2"/>`,
           arrow,
         ].join("");
@@ -4847,18 +4853,18 @@
               heading: "Collections (`N items · M Lib.`), Inspector & `Apps ▾` Floating Dock",
               tone: "red",
               bullets: [
-                "Switch seamlessly across Personal Library, Group Libraries, Saved Searches, Unfiled Items, and Trash in the unified `COLLECTIONS` header; click or hover the accessible `Apps ▾` (`<button>`) cue for the floating single-row `L0 → L5` companion bar.",
-                "The right-sidebar `ZOTERO INSPECTOR` houses a **`4-Lamp` Source Readiness Annunciator** (`LIT NOTE`, `PDF FILE`, `HIGHLIGHT`, `DOI`), a 2-deck Quick-Launch Keypad (`Copy Cite`), a 10-segment + `5-LED` embedded Provenance drawer, and 4-key Annotation cards."
+                "Switch seamlessly across Personal Library, Group Libraries, Saved Searches, Duplicate Items, Unfiled Items, Retracted Items, and Trash in the unified `COLLECTIONS` header (right-click for `+ New Collection`, `+ New Subcollection`, `Rename`, `Delete`, or `Copy Collection Bibliography`); click or hover `Apps ▾` for the floating `L0 → L5` companion bar.",
+                "The right-sidebar `ZOTERO INSPECTOR` houses a **`4-Lamp` Source Readiness Annunciator** (`LIT NOTE`, `PDF FILE`, `HIGHLIGHT`, `DOI`), a 2-deck Quick-Launch Keypad (`Copy Cite`), inline `✎` bibliographic `Info` / `Creators` / `Abstract` editing, `+ Standalone Note`, a 10-segment + `5-LED` Provenance drawer, and 4-key Annotation cards."
               ]
             },
             {
               step: 2,
               tag: "Center Table",
-              heading: "Stacked `24px` Check/Twisty Column & Suite Micro-Pills",
+              heading: "`+ Add / 🪄` Intake, Stacked `24px` Check/Twisty & Quick-Copy",
               tone: "cyan",
               bullets: [
-                "Each row stacks its child-attachment twisty directly under its checkbox inside a compact `24px` column, while the `Suite` column displays `Full`, `Skim`, and `VB` micro-pills (`⋯` or right-click to set Reading Tiers).",
-                "Multi-select rows to batch-launch **Taxonomy Triage** directly over `:23119` — even before creating vault Literature Notes."
+                "Click **`+ Add / 🪄`** beside the scoped search bar (`Title, Creator, Year` / `All Fields & Tags` / `Everything`) to add items by DOI / ISBN / PMID / arXiv, import BibTeX / RIS / CSL-JSON, or create manual records over the zero-API-key Local `:23119` Write Bridge.",
+                "Right-click or press `Ctrl/Cmd+Shift+C` (`Ctrl/Cmd+Shift+A` for in-text) to copy APA 7, Chicago, MLA 9, IEEE, BibTeX, RIS, or CSL-JSON references, drag rows onto Collections or `1–9` Colored Tags, and multi-select rows for **Taxonomy Triage**."
               ]
             },
             {
@@ -5513,7 +5519,7 @@
               tone: "emerald",
               bullets: [
                 "Runs the exact same byte-identical `sentinel-core.js` engine in Zotero (`Tools → Library Sentinel` + Item-Pane card) and Obsidian (`Zotero Desk → Hygiene` + right-sidebar **Library Sentinel**).",
-                "Scope audits to `My Library`, any specific Collection, or a `Sample Hygiene Demo` cohort at `$0.00`."
+                "Scope audits to `My Library`, any specific Collection, or a `Sample Hygiene Demo` cohort at `$0.00`, then export via `📋 Copy Report` or stage directly into a 6-folder Colleague Share Kit via `🎁 + Share Kit` (with `[🛒]` Capture Cart & `F4` Organon Suite Doctor built into every header)."
               ]
             },
             {
@@ -7181,7 +7187,7 @@
               { kicker: "TIER 3", title: "Parked / Archival", line1: "Peripheral context kept", line2: "out of primary synthesis", pill: "Park Micro-Pill", tone: "indigo" },
               { kicker: "9-SLOT BAR", title: "Epistemic Fingerprint", line1: "Proportional color bar", line2: "of verified passages", pill: "Click Slot to Filter", tone: "cyan" },
             ],
-            footerText: "Tier changes sync across YAML `tpt_reading_tier`, Zotero tags, Zotero Desk's Suite column, and Zotero's Aporia column.",
+            footerText: "Tier changes sync across YAML tpt_reading_tier, Zotero tags, Zotero Desk's Suite column, and Zotero's Aporia column.",
           },
           cards: [
             {
