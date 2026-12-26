@@ -2,10 +2,47 @@
 
 All notable changes to Vault Fleet Sync are documented here.
 
+
+## [2.0.0] - 2026-12-25
+
+- **Precision-Instrument UIX, Unified `--aa-uh-*` Headers, `Apps ▾` Floating Docks, Multi-Window Menu Guard & Capture Cart v2 (`2026-12-25` Public Beta):** Shipped truthful BRAT companion slug copy & Zotero `.xpi` release catalog in Vault Fleet Sync, inline `16×16` Aporia Atelier Orb & violet suite-accent styling on `Install in all vaults`, soft purple `+ Install` matrix cell pills, popout-window `<base>` SVG gradient isolation, `sync-index.json` code-hash ignore & per-vault `localPort`/`zoteroStoragePath`/`libraryCursors` settings isolation, host-window clipboard routing, and dead-code cleanup; standardized single-source `--aa-uh-*` headers (`76×46` workspace/modal & `56×34` sidebar Bento graphics, micro `L0–L5` stage pills, `[BETA]` badge, `2px` `:focus-visible` rings, `@media (prefers-reduced-motion: reduce)`, and WCAG AA Light-Mode tokens), `0.00px` right-sidebar tab-switch geometry with accessible `<button>` `Apps ▾` / `Apps ▴` sticky ON/OFF floating companion toggles (`aria-pressed`, off-screen tab auto-hide, `z-index: 45`), proper Obsidian `--layer-modal`/`--layer-notice` overlay stacking (`54` Cart Drawer / `56` `👁️ 1:1` Lightbox), ref-counted multi-window Wayland/Electron right-click menu focus & tab-close dismissal guard, and Capture Cart v2 (`170+`-selector multi-window `body.ao-privacy-veil-active` zero-leak Privacy Veil, reactive ES6 `Proxy` cross-window `[🛒 N]` sync, `⚠️ Unredacted` guard + batch `✨ Smart Black-out (N)`, `⊞ 2-Col` Grid, `▲/▼` step reorder, breakout-neutralized reports, and fail-closed `8`-way `irb-shield-core.js` egress).
+- **Wave 2 & Step 10 Popout `hostDoc` & Capture Cart 2.0 Hardening (`Battery 02`):** Forwarded `hostDoc`/`sourceEl` through `FleetQuickGuideModal` (eliminating ghost modal shells and cross-window jumps), routed all `14` `SyncPreviewModal` and `ConfirmActionModal` callsites in `FleetMatrixView` through `openHostModal(...)`, wrapped `.aa-cart-redactor-acts` Capture Cart toolbar cleanly, and synced shared `pipeline-guide-core.js` & `pipeline-guide-ui.js` Capture Cart 2.0, `Escape` stack (`3→2→1→0`), and touch/mobile fixes (`Public Beta`).
+- **Pre-Launch Security Hardening, Per-Vault Chronicle Drift Guard & Visual Studio Guide (`Battery 01`):** Hardened `restoreVaultBackup`, `pruneOldBackups`, and `profileBlueprint` against path traversal, preserved target secrets in `scrubSecretsFromJson`, eliminated false drift warnings when `isolateStudyChroniclesPerVault: true`, enforced `fileManager.trashFile` & Obsidian Store compliance, and shipped the 5-tab `Vault Fleet Sync` Dark/Light SVG Visual Studio Guide + Privacy Capture Cart 2.0 (`Public Beta`).
+- **Study Chronicle (`L0 → L5`) & Unified Sidebar UX**: Added end-to-end `Study Chronicle` running reporting, pinnable run memory, surgical sync-zone Overall & Single-Level (`Study L0.md`..`L5.md`) Markdown saves, read-only `Inspect` vs. `Make Active` rollback safety, `🟢/🟠/⚫` project status lights with Library Sentinel `auto/on/off` staleness watch, toggleable Cross-App Zotero ↔ Obsidian sync, default-ON per-vault Study Chronicle isolation in Vault Fleet Sync, bold Orb-violet `?` help icons, Stethoscope Suite Doctor icons, and narrow-sidebar wrapping headers.
+
+- **5th Suite Asset Channel (`Qualitative Studio` Codebook Sync):** Extended the `palettes` suite sync channel to synchronize `qualitative-studio` (`codeDefs`) across research vaults while preserving per-vault isolation shields and rollback backups.
+- **60-Second `? Guide` (`FleetQuickGuideModal`) & Clickable Top-Right Orb:** Added an in-app 5-tab Visual Studio Guide for Update vs. Mirror modes, Profile Blueprints, `L5` MCP 33-tool schematic, and AES-256-GCM / OS-keychain Secret Relay, plus the `28×28` (`24px` vector emblem) top-right Orb across Fleet Matrix, modals, and Settings.
+- **Instant Tab Switching, Zero-Dead-Space Matrix Columns, Suite Sync Orb & CI:** Reused in-memory fleet snapshots (`reuseSnapshot = true`) across tab switches and drift filters, removed hardcoded dead-space column widths across Community Plugins, CSS Snippets, Installed Themes, Core Plugins, and Hotkeys tables, placed the glowing clickable **Aporia Atelier Orb** emblem beside the `Aporia Atelier suite sync` heading, moved `[?]` beside `[APORIA ATELIER] [Orb] [⋮]` with `@container` narrow-pane guard, unified Light Mode reactive `L5 · FLEET` pills, refreshed GitHub masthead/social-preview branding, and added GitHub Actions CI.
+- **Live Pipeline Cohesion Ribbon & Next-Stage Handoff (`pipeline-guide-core.js`, `pipeline-guide-ui.js`):** Synced live 9-slot chromatic spine telemetry and next-stage handoff navigation inside the Suite Pipeline Guide.
+
+
+## 1.9.4 — 2026-12-21
+
+- **Fix Obsidian 1.15+ Blank Settings Tab (`src/settingsTab.ts`):** Overrode `renderTab()` to invoke `display()` and added `getElementForDefinition(def)` so Settings Search jumps cleanly to live controls.
+
+## 1.9.3 — 2026-12-21
+
+- **Clickable Fleet Matrix `Aporia Atelier` Seal & Scroll Polish:** Replaced the static header `<span>` badge in `FleetMatrixView` with clickable `appendAporiaAtelierMark()`, added thin/stable scrollbars on `.vfs-table-wrap` for wide multi-vault tables, and updated `docs/preview-and-roster.svg` to display `Taxonomy Triage`.
+
+## 1.9.2 — 2026-12-21
+
+- **Clickable Aporia Atelier Emblem:** Wired `appendAporiaAtelierMark()` to launch Command Center when Taxonomy Triage is installed.
+
+## 1.8.1 — 2026-12-20
+
+### Added
+- **Unified Small Suite Companion Icon Dock (`src/fleetMatrixView.ts`, `styles.css`):** Added the calm `25×23px` Lucide icon dock beside the `Vault Fleet Sync` title/logo for installed suite companions (`Zotero Desk`, `Command Center`, `Research Radar`, `Taxonomy Constellation`, `Evidence Loom`, `Citation Provenance Auditor`) with matching per-plugin dark/light tints and hover tooltips.
+
+## 1.8.0 — 2026-12-20
+
+### Added & Changed
+- **Zotero Desk cache protection (`src/syncEngine.ts`):** Added `index-cache.json` and `local-annotations.json` to `IGNORED_PLUGIN_ENTRIES` so per-vault Zotero Desk indexes and local annotation overlays are never hashed as plugin code drift or overwritten across vaults.
+- **Suite secret owner labels (`src/secretRelay.ts`, `src/settingsTab.ts`):** Added owner labels for `Zotero Desk` (`taxonomy-zotero-sync-`), `Evidence Loom` (`evidence-loom-`), and `Citation Provenance Auditor` (`citation-provenance-`), and updated the display label for `taxonomy-pdf-triage-` keys to **`Taxonomy Triage`** (keeping key prefixes intact).
+
 ## 1.7.1 — 2026-12-20
 
 ### Fixed
-- **Unified Researcher Suite Registry contract (`src/main.ts`):** Bootstraps canonical `registerPlugin` / `unregisterPlugin` / `getPlugin` / `listPlugins` methods alongside legacy `register` / `unregister` / `list` aliases, and calls `registerPlugin ?? register` / `unregisterPlugin ?? unregister` when joining an existing registry.
+- **Unified Aporia Atelier Registry contract (`src/main.ts`):** Bootstraps canonical `registerPlugin` / `unregisterPlugin` / `getPlugin` / `listPlugins` methods alongside legacy `register` / `unregister` / `list` aliases, and calls `registerPlugin ?? register` / `unregisterPlugin ?? unregister` when joining an existing registry.
 
 ## 1.7.0 — 2026-12-20
 
@@ -13,7 +50,7 @@ All notable changes to Vault Fleet Sync are documented here.
 - **Theme & Core Plugin exclusions in `VaultExclusionsModal` (`src/previewModal.ts`):** Manage `excludedThemes` and `excludedCorePlugins` alongside community plugins and CSS snippets with live search filtering.
 - **Mtime/size-keyed SHA-256 directory hash cache & per-vault `configDir` (`src/syncEngine.ts`, `src/types.ts`):** Caches `hashDirectoryCode` digests keyed by recursive file count, max mtime, total bytes, and sorted relative paths; honors per-vault `configDir` / `configDirName` instead of assuming the open vault's config directory.
 - **Debounced status bar refresh, rollback-backed single-cell toggles & peer hot-reload (`src/main.ts`, `src/fleetMatrixView.ts`):** Debounces `updateStatusBar()` (`60ms`, cleared on unload), saves pre-toggle rollback snapshots and calls safe internal reloaders (`customCss.readCssFolders()`, `internalPlugins.getPluginById(...)`) on single-cell toggles, and reloads peer open windows when shared state updates indicate an incoming Autopilot sync.
-- **Researcher Suite Registry & Obsidian `1.13+` settings definitions (`src/main.ts`, `src/settingsTab.ts`):** Registers/unregisters `vault-fleet-sync` (`layer: "infra"`) on `window.__researcherSuiteRegistry` and implements `getSettingDefinitions()`.
+- **Aporia Atelier Registry & Obsidian `1.13+` settings definitions (`src/main.ts`, `src/settingsTab.ts`):** Registers/unregisters `vault-fleet-sync` (`layer: "infra"`) on `window.__researcherSuiteRegistry` and implements `getSettingDefinitions()`.
 
 ## 1.6.0 — 2026-12-20
 

@@ -4,19 +4,38 @@ import { FileSystemAdapter, Notice, Plugin } from "obsidian";
 import { runAutoSyncPass } from "./autoSyncEngine";
 import { AutoSyncArmModal } from "./autoSyncModal";
 import { FleetTabId } from "./bentoBanners";
-import { FleetMatrixView, VIEW_TYPE_FLEET_MATRIX } from "./fleetMatrixView";
-import { SyncPreviewModal } from "./previewModal";
+import {
+  copyTextInHostWindow,
+  FleetMatrixView,
+  VIEW_TYPE_FLEET_MATRIX,
+} from "./fleetMatrixView";
+import { FleetQuickGuideModal, SyncPreviewModal } from "./previewModal";
+import {
+  dismissActiveWorkspaceMenu,
+  installSuiteMultiWindowMenuGuard,
+  openModalInHostDoc,
+  showWindowAwareNotice,
+  teardownFloatingSuiteDocks,
+  teardownSuiteMultiWindowMenuGuard,
+  teardownSuiteWorkspaceHistoryIfEmpty,
+} from "./ui/pipeline-guide-ui";
 import {
   buildSecretMatrixRows,
   computeVaultWatchDelayMs,
+  getSecretRelayEncryptionStatus,
   hasSecretStorage,
+  migrateSecretRelayEncryption,
+  MigrateRelayResult,
   pullSecretsFromRelay,
   PullSecretsResult,
   pushSecretsToRelay,
   PushSecretsResult,
   removeSecretFromRelay,
+  SecretRelayCryptoOptions,
+  SecretRelayEncryptionStatus,
   wipeSecretRelayFile,
 } from "./secretRelay";
+import { exportVaultProfileBlueprint } from "./profileBlueprint";
 import { VaultFleetSyncSettingTab } from "./settingsTab";
 import { SyncEngine } from "./syncEngine";
 import {
@@ -82,6 +101,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
     this.fleetState = this.registry.loadState(localFallback);
     this.lastObservedSyncTimestamp = this.fleetState.lastSyncSummary?.timestamp || "";
     await this.saveFleetState();
+    installSuiteMultiWindowMenuGuard(this.app, this.manifest.id || "vault-fleet-sync");
     this.registerWithSuiteRegistry();
 
     this.registerView(
@@ -140,6 +160,36 @@ export default class VaultFleetSyncPlugin extends Plugin {
     });
 
     this.addCommand({
+      id: "open-suite-blueprints",
+      name: "Open Aporia Atelier suite and blueprints tab",
+      callback: async () => {
+        await this.openSuiteTab();
+      },
+    });
+
+    this.addCommand({
+      id: "export-profile-blueprint",
+      name: "Export researcher profile blueprint (.fleet-profile.json)",
+      callback: async () => {
+        const res = this.exportCurrentVaultBlueprint();
+        const anchorEl =
+          this.app.workspace.getMostRecentLeaf()?.view?.containerEl ?? null;
+        const copied = await copyTextInHostWindow(anchorEl, res.json);
+        if (copied) {
+          showWindowAwareNotice(
+            anchorEl?.ownerDocument || activeDocument,
+            `Vault Fleet Sync: Copied blueprint "${res.blueprint.name}" (${res.scrubbedKeyCount} secret key(s) scrubbed).`
+          );
+          return;
+        }
+        showWindowAwareNotice(
+          anchorEl?.ownerDocument || activeDocument,
+          `Vault Fleet Sync: Generated blueprint "${res.blueprint.name}". Open Suite & blueprints to download.`
+        );
+      },
+    });
+
+    this.addCommand({
       id: "push-local-secrets",
       name: "Push local secrets to fleet relay",
       callback: () => {
@@ -179,6 +229,14 @@ export default class VaultFleetSyncPlugin extends Plugin {
       },
     });
 
+    this.addCommand({
+      id: "open-fleet-guide",
+      name: "Open quick guide",
+      callback: () => {
+        this.openQuickGuideModal();
+      },
+    });
+
     this.addSettingTab(new VaultFleetSyncSettingTab(this.app, this));
 
     this.app.workspace.onLayoutReady(() => {
@@ -207,6 +265,10 @@ export default class VaultFleetSyncPlugin extends Plugin {
   }
 
   public onunload(): void {
+    try { dismissActiveWorkspaceMenu(null, this.app); } catch { /* noop */ }
+    try { teardownFloatingSuiteDocks(this.app); } catch { /* noop */ }
+    try { teardownSuiteWorkspaceHistoryIfEmpty(this.app); } catch { /* noop */ }
+    try { teardownSuiteMultiWindowMenuGuard(this.app, this.manifest.id || "vault-fleet-sync"); } catch { /* noop */ }
     this.unregisterFromSuiteRegistry();
     if (this.statusBarTimer !== null) {
       window.clearTimeout(this.statusBarTimer);
@@ -391,12 +453,16 @@ export default class VaultFleetSyncPlugin extends Plugin {
           v.config.enabledInFleet &&
           v.exists &&
           v.hasObsidianDir &&
-          !v.config.excludeFromAutoSync
+          !v.config.excludeFromAutoSync &&
+          !v.config.isolatedVault
       ).length;
   }
 
-  public openAutoSyncArmModal(onComplete?: () => void): void {
-    new AutoSyncArmModal(this.app, this, onComplete).open();
+  public openAutoSyncArmModal(
+    onComplete?: () => void,
+    sourceEl?: HTMLElement | null
+  ): void {
+    openModalInHostDoc(new AutoSyncArmModal(this.app, this, onComplete), sourceEl);
   }
 
   public async armAutoSync(
@@ -493,7 +559,12 @@ export default class VaultFleetSyncPlugin extends Plugin {
    */
   public openSyncPreview(
     sourceVaultPath: string,
-    opts: { targets?: string[]; mode?: BulkSyncMode; onAfterSync?: () => void } = {}
+    opts: {
+      targets?: string[];
+      mode?: BulkSyncMode;
+      onAfterSync?: () => void;
+      sourceEl?: HTMLElement | null;
+    } = {}
   ): void {
     this.reloadStateFromDisk();
     const build = (o: { mode: BulkSyncMode; uninstallExtras: boolean }) =>
@@ -512,13 +583,16 @@ export default class VaultFleetSyncPlugin extends Plugin {
       );
       return;
     }
-    new SyncPreviewModal(
-      this.app,
-      plan,
-      async (actions) => this.executeSyncActions(actions),
-      opts.onAfterSync || (() => this.refreshOpenViews()),
-      build
-    ).open();
+    openModalInHostDoc(
+      new SyncPreviewModal(
+        this.app,
+        plan,
+        async (actions) => this.executeSyncActions(actions),
+        opts.onAfterSync || (() => this.refreshOpenViews()),
+        build
+      ),
+      opts.sourceEl
+    );
   }
 
   public openPluginSettingsTab(pluginId: string): void {
@@ -592,16 +666,33 @@ export default class VaultFleetSyncPlugin extends Plugin {
     }
   }
 
-  public async activateMatrixView(initialTab?: FleetTabId): Promise<void> {
+  public async activateMatrixView(
+    initialTab?: FleetTabId,
+    sourceEl?: HTMLElement | null
+  ): Promise<void> {
     if (this.lastSyncError) {
       this.lastSyncError = null;
       this.updateStatusBar();
     }
+    const sourceDoc = sourceEl?.ownerDocument ?? null;
     const { workspace } = this.app;
     const existing = workspace.getLeavesOfType(VIEW_TYPE_FLEET_MATRIX);
     if (existing.length > 0) {
       await workspace.revealLeaf(existing[0]);
       const view = existing[0].view;
+      try {
+        const leafDoc = view?.containerEl?.ownerDocument;
+        leafDoc?.defaultView?.focus?.();
+        if (sourceDoc && leafDoc && sourceDoc !== leafDoc) {
+          showWindowAwareNotice(
+            sourceDoc,
+            "Focused existing Vault Fleet Sync window.",
+            2800
+          );
+        }
+      } catch {
+        // Non-fatal cross-window focus check
+      }
       if (view instanceof FleetMatrixView) {
         if (initialTab) {
           view.setActiveTab(initialTab);
@@ -627,6 +718,54 @@ export default class VaultFleetSyncPlugin extends Plugin {
     await this.activateMatrixView("secrets");
   }
 
+  public async openSuiteTab(): Promise<void> {
+    await this.activateMatrixView("suite");
+  }
+
+  public getSecretCryptoOptions(): SecretRelayCryptoOptions {
+    return {
+      preferredBackend: this.fleetState?.secretSync?.preferredBackend || "auto",
+      requireEncryption: this.fleetState?.secretSync?.requireEncryption !== false,
+    };
+  }
+
+  public getSecretEncryptionStatus(): SecretRelayEncryptionStatus {
+    return getSecretRelayEncryptionStatus(
+      this.registry.getSecretRelayPath(),
+      this.getSecretCryptoOptions()
+    );
+  }
+
+  public migrateSecretRelay(): MigrateRelayResult {
+    const res = migrateSecretRelayEncryption(
+      this.registry.getSecretRelayPath(),
+      this.getSecretCryptoOptions()
+    );
+    if (res.blocked) {
+      new Notice(`Vault Fleet Sync: ${res.error || "Keychain encryption backend unavailable."}`);
+    } else if (res.migratedCount > 0) {
+      new Notice(
+        `Vault Fleet Sync: Encrypted ${res.migratedCount} legacy relay secret(s) with ${res.backendId}.`
+      );
+    } else {
+      new Notice("Vault Fleet Sync: Secret relay is already encrypted.");
+    }
+    this.refreshOpenViews();
+    return res;
+  }
+
+  public exportCurrentVaultBlueprint(name?: string): ReturnType<typeof exportVaultProfileBlueprint> {
+    const currentCfg = this.fleetState.vaults[this.currentVaultPath];
+    return exportVaultProfileBlueprint(this.currentVaultPath, {
+      name: name || `${currentCfg?.name || this.app.vault.getName()} blueprint`,
+      description: `Exported from ${currentCfg?.name || this.app.vault.getName()} (zero local paths, secret-scrubbed).`,
+      roleProfile: currentCfg?.profile || "full",
+      configDirName: this.app.vault.configDir,
+      includeSuiteConfig: true,
+      customSecretPatterns: this.fleetState.customSecretPatterns || [],
+    });
+  }
+
   public getSecretRelayStatus(): {
     supported: boolean;
     enabled: boolean;
@@ -641,7 +780,11 @@ export default class VaultFleetSyncPlugin extends Plugin {
     const supported = hasSecretStorage(this.app);
     const currentCfg = this.fleetState.vaults[this.currentVaultPath];
     const rows = supported
-      ? buildSecretMatrixRows(this.app, this.registry.getSecretRelayPath())
+      ? buildSecretMatrixRows(
+          this.app,
+          this.registry.getSecretRelayPath(),
+          this.getSecretCryptoOptions()
+        )
       : [];
     return {
       supported,
@@ -697,16 +840,21 @@ export default class VaultFleetSyncPlugin extends Plugin {
       this.registry.getSecretRelayPath(),
       this.currentVaultPath,
       vaultName,
-      secretIds
+      secretIds,
+      this.getSecretCryptoOptions()
     );
     if (!options.silent) {
       if (res.unsupported) {
         new Notice(
           "Vault Fleet Sync: Obsidian SecretStorage requires Obsidian 1.11.4 or newer."
         );
+      } else if (res.encryptionBlocked) {
+        new Notice(
+          `Vault Fleet Sync: ${res.error || "OS keychain encryption unavailable; refusing to store plaintext secrets."}`
+        );
       } else if (res.pushedIds.length > 0) {
         new Notice(
-          `Vault Fleet Sync: Pushed ${res.pushedIds.length} secret(s) from ${vaultName} to the local relay.`
+          `Vault Fleet Sync: Pushed ${res.pushedIds.length} secret(s) from ${vaultName} to the encrypted local relay.`
         );
       } else {
         new Notice(`Vault Fleet Sync: No non-empty secrets found in ${vaultName}.`);
@@ -771,6 +919,7 @@ export default class VaultFleetSyncPlugin extends Plugin {
       {
         onlySecretIds: options.secretIds,
         overwriteExisting: overwrite,
+        cryptoOpts: this.getSecretCryptoOptions(),
       }
     );
 
@@ -779,6 +928,8 @@ export default class VaultFleetSyncPlugin extends Plugin {
         new Notice(
           "Vault Fleet Sync: Obsidian SecretStorage requires Obsidian 1.11.4 or newer."
         );
+      } else if (res.error) {
+        new Notice(`Vault Fleet Sync: ${res.error}`);
       } else if (res.pulledIds.length > 0) {
         new Notice(
           `Vault Fleet Sync: Pulled ${res.pulledIds.length} shared secret(s) into ${vaultName}.`
@@ -809,7 +960,8 @@ export default class VaultFleetSyncPlugin extends Plugin {
   public removeSharedSecretFromRelay(secretId: string): boolean {
     const removed = removeSecretFromRelay(
       this.registry.getSecretRelayPath(),
-      secretId
+      secretId,
+      this.getSecretCryptoOptions()
     );
     if (removed) {
       new Notice(`Removed "${secretId}" from the local fleet secret relay.`);
@@ -1009,7 +1161,8 @@ export default class VaultFleetSyncPlugin extends Plugin {
       auto?.enabled &&
         currentCfg?.enabledInFleet &&
         !currentCfg.hidden &&
-        !currentCfg.excludeFromAutoSync
+        !currentCfg.excludeFromAutoSync &&
+        !currentCfg.isolatedVault
     );
 
     const obsDir = path.join(this.currentVaultPath, this.app.vault.configDir);
@@ -1394,6 +1547,10 @@ export default class VaultFleetSyncPlugin extends Plugin {
     } catch {
       // Internal API changed: reloading the vault window applies the new hotkeys.
     }
+  }
+
+  public openQuickGuideModal(sourceEl?: HTMLElement | null): void {
+    openModalInHostDoc(new FleetQuickGuideModal(this.app), sourceEl);
   }
 
   private getInternalPluginsManager(): InternalPluginsManager | null {

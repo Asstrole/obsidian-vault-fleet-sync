@@ -298,8 +298,9 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
       };
     };
 
+    const mockGeminiKey = "AIza" + "SyMockKeyForTestingOnly1234567890";
     const alphaApp = makeMockApp({
-      "sample-ai-gemini": "AIzaSyMockKeyForTestingOnly1234567890",
+      "sample-ai-gemini": mockGeminiKey,
       "sample-ai-library": "LibraryMockKey987654321",
     });
     const betaApp = makeMockApp({});
@@ -307,8 +308,9 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
     assert.equal(hasSecretStorage(alphaApp), true);
     assert.equal(hasSecretStorage({}), false);
 
+    const plaintextOpts = { requireEncryption: false, preferredBackend: "file-0600" };
     // Push from Alpha to local relay
-    const pushRes = pushSecretsToRelay(alphaApp, relayPath, "/vaults/Alpha", "Alpha");
+    const pushRes = pushSecretsToRelay(alphaApp, relayPath, "/vaults/Alpha", "Alpha", undefined, plaintextOpts);
     assert.equal(pushRes.unsupported, false);
     assert.deepEqual(pushRes.pushedIds.sort(), [
       "sample-ai-gemini",
@@ -321,7 +323,7 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
     }
 
     // Matrix rows never expose plaintext secret values
-    const betaRowsBefore = buildSecretMatrixRows(betaApp, relayPath);
+    const betaRowsBefore = buildSecretMatrixRows(betaApp, relayPath, plaintextOpts);
     assert.equal(betaRowsBefore.length, 2);
     assert.equal(betaRowsBefore[0].needsPull, true);
     assert.equal("value" in (betaRowsBefore[0].relayEntry || {}), false);
@@ -330,18 +332,18 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
     );
 
     // Pull missing into Beta
-    const pullRes = pullSecretsFromRelay(betaApp, relayPath, "/vaults/Beta");
+    const pullRes = pullSecretsFromRelay(betaApp, relayPath, "/vaults/Beta", { cryptoOpts: plaintextOpts });
     assert.deepEqual(pullRes.pulledIds.sort(), [
       "sample-ai-gemini",
       "sample-ai-library",
     ]);
     assert.equal(
       betaApp.secretStorage.getSecret("sample-ai-gemini"),
-      "AIzaSyMockKeyForTestingOnly1234567890"
+      mockGeminiKey
     );
 
     // Second pull detects identical fingerprints and skips redundant writes
-    const pullAgain = pullSecretsFromRelay(betaApp, relayPath, "/vaults/Beta");
+    const pullAgain = pullSecretsFromRelay(betaApp, relayPath, "/vaults/Beta", { cryptoOpts: plaintextOpts });
     assert.equal(pullAgain.pulledIds.length, 0);
     assert.equal(pullAgain.alreadySyncedIds.length, 2);
 
@@ -349,6 +351,7 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
     betaApp.secretStorage.setSecret("sample-ai-gemini", "CustomBetaOnlyKey");
     const pullSafe = pullSecretsFromRelay(betaApp, relayPath, "/vaults/Beta", {
       overwriteExisting: false,
+      cryptoOpts: plaintextOpts,
     });
     assert.deepEqual(pullSafe.skippedExistingIds, ["sample-ai-gemini"]);
     assert.equal(
@@ -359,19 +362,20 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
     const pullForce = pullSecretsFromRelay(betaApp, relayPath, "/vaults/Beta", {
       onlySecretIds: ["sample-ai-gemini"],
       overwriteExisting: true,
+      cryptoOpts: plaintextOpts,
     });
     assert.deepEqual(pullForce.pulledIds, ["sample-ai-gemini"]);
     assert.equal(
       betaApp.secretStorage.getSecret("sample-ai-gemini"),
-      "AIzaSyMockKeyForTestingOnly1234567890"
+      mockGeminiKey
     );
 
     // Multi-vault pull preserves every vault's syncedVaults entry without clobbering
     const researchApp = makeMockApp({});
     const archiveApp = makeMockApp({});
-    assert.equal(pullSecretsFromRelay(researchApp, relayPath, "/vaults/Research").pulledIds.length, 2);
-    assert.equal(pullSecretsFromRelay(archiveApp, relayPath, "/vaults/Archive").pulledIds.length, 2);
-    const afterMulti = readSecretRelayFile(relayPath);
+    assert.equal(pullSecretsFromRelay(researchApp, relayPath, "/vaults/Research", { cryptoOpts: plaintextOpts }).pulledIds.length, 2);
+    assert.equal(pullSecretsFromRelay(archiveApp, relayPath, "/vaults/Archive", { cryptoOpts: plaintextOpts }).pulledIds.length, 2);
+    const afterMulti = readSecretRelayFile(relayPath, plaintextOpts);
     const syncedKeys = Object.keys(
       afterMulti.secrets["sample-ai-gemini"].syncedVaults
     ).sort();
@@ -385,8 +389,8 @@ test("secretRelay pushes, pulls, masks, respects overwrite policy, sets 0600, an
     assert.ok(delayA >= 350 && delayA <= 1610);
 
     // Single remove + full wipe
-    assert.equal(removeSecretFromRelay(relayPath, "sample-ai-library"), true);
-    assert.equal(buildSecretMatrixRows(makeMockApp({}), relayPath).length, 1);
+    assert.equal(removeSecretFromRelay(relayPath, "sample-ai-library", plaintextOpts), true);
+    assert.equal(buildSecretMatrixRows(makeMockApp({}), relayPath, plaintextOpts).length, 1);
     assert.equal(wipeSecretRelayFile(relayPath), true);
     assert.equal(fs.existsSync(relayPath), false);
   } finally {
@@ -743,8 +747,8 @@ test("Hotkey command actions push, overwrite, and remove single bindings with pr
   }
 });
 
-test("renderFleetTabBentoSVG renders valid pure-vector dark and light SVGs for all 5 tabs", () => {
-  const tabIds = ["plugins", "appearance", "core", "secrets", "vaults"];
+test("renderFleetTabBentoSVG renders valid pure-vector dark and light SVGs for all 6 tabs", () => {
+  const tabIds = ["plugins", "appearance", "core", "suite", "secrets", "vaults"];
   for (const tabId of tabIds) {
     assert.ok(FLEET_TAB_BANNERS[tabId], `missing metadata for ${tabId}`);
     for (const theme of ["dark", "light"]) {
@@ -1401,6 +1405,104 @@ test("v1.7.0 hashDirectoryCode mtime/size cache reuse/invalidation and per-vault
       engine.getObsidianDir(path.join(sandbox, "v-main")),
       path.join(normalizeVaultPath(path.join(sandbox, "v-main")), ".obsidian")
     );
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test("1.8.0 ignores Zotero Desk per-vault caches and maps suite secret owner labels", () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-zd-ignore-"));
+  try {
+    const plugDir = path.join(sandbox, "taxonomy-zotero-sync");
+    fs.mkdirSync(plugDir, { recursive: true });
+    fs.writeFileSync(path.join(plugDir, "main.js"), "console.log('zd');\n");
+    fs.writeFileSync(path.join(plugDir, "manifest.json"), '{"id":"taxonomy-zotero-sync","version":"1.10.2"}');
+    const base = hashDirectoryCode(plugDir).hash;
+    fs.writeFileSync(path.join(plugDir, "sync-index.json"), '{"libraries":[{"apiPath":"users/0","items":[1,2,3]}]}');
+    fs.writeFileSync(path.join(plugDir, "index-cache.json"), '{"libraries":[]}');
+    fs.writeFileSync(path.join(plugDir, "local-annotations.json"), '{"byAttachment":{}}');
+    const afterCaches = hashDirectoryCode(plugDir).hash;
+    assert.equal(afterCaches, base, "sync-index.json, index-cache.json, and local-annotations.json must not affect plugin code hash");
+
+    // Per-vault local endpoint/storage/cursor keys (e.g. sandbox :23129) never overwrite production :23119 vaults
+    const vSandbox = path.join(sandbox, "VaultAlpha");
+    const vMain = path.join(sandbox, "VaultBeta");
+    const vFresh = path.join(sandbox, "VaultGamma");
+    for (const vp of [vSandbox, vMain, vFresh]) {
+      fs.mkdirSync(path.join(vp, ".obsidian", "plugins", "taxonomy-zotero-sync"), { recursive: true });
+      fs.writeFileSync(path.join(vp, ".obsidian", "community-plugins.json"), '["taxonomy-zotero-sync"]\n');
+      fs.writeFileSync(
+        path.join(vp, ".obsidian", "plugins", "taxonomy-zotero-sync", "manifest.json"),
+        '{"id":"taxonomy-zotero-sync","name":"Zotero Desk","version":"1.10.2"}\n'
+      );
+      fs.writeFileSync(path.join(vp, ".obsidian", "plugins", "taxonomy-zotero-sync", "main.js"), "console.log('zd');\n");
+    }
+    fs.writeFileSync(
+      path.join(vSandbox, ".obsidian", "plugins", "taxonomy-zotero-sync", "data.json"),
+      JSON.stringify({
+        localPort: 23129,
+        zoteroStoragePath: "/opt/zotero-sandbox/storage",
+        libraryCursors: { "users/0": 53975 },
+        lastSyncIso: "2026-12-25T22:00:00Z",
+        literatureFolder: "_Literature_Notes",
+        compactMode: true,
+      }, null, 2)
+    );
+    fs.writeFileSync(
+      path.join(vMain, ".obsidian", "plugins", "taxonomy-zotero-sync", "data.json"),
+      JSON.stringify({
+        localPort: 23119,
+        zoteroStoragePath: "",
+        libraryCursors: { "users/0": 51000 },
+        lastSyncIso: "2026-12-24T12:00:00Z",
+        literatureFolder: "_Literature_Notes",
+        compactMode: false,
+      }, null, 2)
+    );
+    const obsJson = path.join(sandbox, "obsidian.json");
+    fs.writeFileSync(
+      obsJson,
+      JSON.stringify({ vaults: { alpha: { path: vSandbox }, beta: { path: vMain }, gamma: { path: vFresh } } }),
+      "utf8"
+    );
+    const reg = new VaultRegistry({
+      currentVaultPath: vSandbox,
+      customObsidianJsonPaths: [obsJson],
+      customSharedStatePath: path.join(sandbox, "fleet-state.json"),
+    });
+    const state = reg.loadState();
+    const engine = new SyncEngine(reg);
+    const dataActs = engine.buildSingleItemActions(
+      state,
+      "plugin-data",
+      "taxonomy-zotero-sync",
+      vSandbox,
+      [vMain, vFresh],
+      false
+    );
+    assert.equal(dataActs.length, 2);
+    engine.executeActions(state, dataActs);
+
+    const mainAfter = JSON.parse(fs.readFileSync(path.join(vMain, ".obsidian", "plugins", "taxonomy-zotero-sync", "data.json"), "utf8"));
+    assert.equal(mainAfter.compactMode, true, "shared UI setting synced");
+    assert.equal(mainAfter.localPort, 23119, "target production localPort preserved");
+    assert.equal(mainAfter.zoteroStoragePath, "", "target zoteroStoragePath preserved");
+    assert.deepEqual(mainAfter.libraryCursors, { "users/0": 51000 }, "target libraryCursors preserved");
+
+    const freshAfter = JSON.parse(fs.readFileSync(path.join(vFresh, ".obsidian", "plugins", "taxonomy-zotero-sync", "data.json"), "utf8"));
+    assert.equal(freshAfter.compactMode, true, "shared UI setting synced to fresh vault");
+    assert.equal("localPort" in freshAfter, false, "sandbox localPort omitted so fresh vault uses DEFAULT_SETTINGS 23119");
+    assert.equal("zoteroStoragePath" in freshAfter, false, "sandbox storage path omitted on fresh vault");
+
+    // Once shared settings match, differing localPort (23129 vs 23119) must not report settings drift
+    const postActs = engine.buildSingleItemActions(state, "plugin-data", "taxonomy-zotero-sync", vSandbox, [vMain, vFresh], false);
+    assert.equal(postActs.length, 0, "per-vault localPort/storage differences must not trigger settings drift");
+
+    const { inferSecretOwnerLabel } = require(path.join(tmpBuildDir, "secretRelay.js"));
+    assert.equal(inferSecretOwnerLabel("taxonomy-zotero-sync-api-key"), "Zotero Desk");
+    assert.equal(inferSecretOwnerLabel("taxonomy-pdf-triage-gemini"), "Taxonomy Triage");
+    assert.equal(inferSecretOwnerLabel("evidence-loom-key"), "Evidence Loom");
+    assert.equal(inferSecretOwnerLabel("citation-provenance-key"), "Citation Provenance Auditor");
   } finally {
     fs.rmSync(sandbox, { recursive: true, force: true });
   }

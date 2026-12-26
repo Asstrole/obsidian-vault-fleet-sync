@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { createDefaultGlobalPolicy, sanitizeGlobalPolicy } from "./inheritance";
 import {
   AutoSyncLogEntry,
   DiscoveredVaultStatus,
@@ -93,8 +94,9 @@ export function normalizeVaultPath(rawPath: string): string {
 
 export function createDefaultFleetState(): SharedFleetState {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     vaults: {},
+    globalPolicy: createDefaultGlobalPolicy(),
     syncCategories: {
       communityPlugins: true,
       enableSyncedPlugins: true,
@@ -104,12 +106,15 @@ export function createDefaultFleetState(): SharedFleetState {
       corePlugins: false,
       hotkeysAdditive: false,
       dataJsonMode: "never",
+      isolateStudyChroniclesPerVault: true,
     },
     secretSync: {
       enabled: false,
       autoPullOnOpen: true,
       autoPushOnSave: false,
       overwriteExisting: false,
+      requireEncryption: true,
+      preferredBackend: "auto",
     },
     autoSync: {
       enabled: false,
@@ -325,6 +330,7 @@ export class VaultRegistry {
     const merged: SharedFleetState = {
       ...defaults,
       ...source,
+      globalPolicy: sanitizeGlobalPolicy(source.globalPolicy),
       syncCategories: {
         ...defaults.syncCategories,
         ...(source.syncCategories || {}),
@@ -332,6 +338,16 @@ export class VaultRegistry {
       secretSync: {
         ...defaults.secretSync,
         ...(source.secretSync || {}),
+        requireEncryption:
+          typeof source.secretSync?.requireEncryption === "boolean"
+            ? source.secretSync.requireEncryption
+            : true,
+        preferredBackend:
+          source.secretSync?.preferredBackend === "safeStorage" ||
+          source.secretSync?.preferredBackend === "secret-tool" ||
+          source.secretSync?.preferredBackend === "file-0600"
+            ? source.secretSync.preferredBackend
+            : "auto",
       },
       autoSync: {
         enabled: Boolean(rawAuto?.enabled),

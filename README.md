@@ -1,8 +1,47 @@
-# Vault Fleet Sync
+<div align="center">
+
+<img src="docs/aporia-atelier-pill.svg" width="308" alt="Aporia Atelier">
+<br>
+<img src="docs/aporia-atelier-orb.svg" width="140" alt="Aporia Atelier Emblem (Beta)">
+<br>
+<img src="docs/release-date-badge.svg" height="26" alt="Public Beta Release · December 25, 2026">
+
+<h1>Vault Fleet Sync</h1>
+
+<img src="docs/layer-badge.svg" height="26" alt="MULTI-VAULT · FLEET">
+
+<p><strong>Multi-Vault Synchronization Suite Plugin for Aporia Atelier</strong><br>
+<sub>Obsidian Desktop · <code>v2.0.0</code> · Local-First · Verbatim-Grounded</sub></p>
+
+<p><sub><a href="https://github.com/Asstrole/obsidian-taxonomy-zotero-sync">L0 · Zotero Desk</a> · <a href="https://github.com/Asstrole/zotero-library-sentinel">L0 · Sentinel</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-notetaker">L1 · Note-Taker</a> · <a href="https://github.com/Asstrole/obsidian-qualitative-studio">L1.5 · Qualitative</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-triage">L2 · Triage</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-constellation">L3 · Constellation</a> · <a href="https://github.com/Asstrole/obsidian-evidence-loom">L3.5 · Loom</a> · <a href="https://github.com/Asstrole/obsidian-citation-provenance">L4 · Provenance</a> · <a href="https://github.com/Asstrole/obsidian-atelier-organon">L5 · Organon</a> · <strong>Fleet Sync</strong> · <a href="https://github.com/Asstrole/aporia-atelier-mcp">MCP</a></sub></p>
+
+<p><sub><strong>Jump to:</strong> <a href="#whats-new-in-v200">What's New</a> · <a href="#installation">Install</a> · <a href="#why-vault-fleet-sync">Features</a> · <a href="#network-filesystem--privacy-disclosure">Privacy &amp; Security</a> · <a href="TESTING.md">Testing &amp; Status</a> · <a href="#citing-in-academic-work-apa-7th--bibtex">Cite (APA 7)</a> · <a href="CHANGELOG.md">Changelog</a></sub></p>
+
+</div>
+
+<!-- AA_BETA_CALLOUTS_START -->
+<table>
+  <tr>
+    <td width="86" align="center" valign="middle"><img src="docs/bento-beta-alert.svg" width="72" alt="Beta Alert"></td>
+    <td valign="middle"><strong>ALERT:</strong> This software is in <strong>Public Beta</strong>. Core workflows are feature-complete and heavily tested, though rough edges may remain: back up your vault and Zotero library first, and press <code>F4</code> (<strong>Organon Suite Doctor</strong>) or use the built-in reporting tools to file PII-scrubbed feedback effortlessly.</td>
+  </tr>
+  <tr>
+    <td width="86" align="center" valign="middle"><img src="docs/bento-suite-install.svg" width="72" alt="Suite Quick Install"></td>
+    <td valign="middle"><strong>NOTE:</strong> Bootstrap <strong>Vault Fleet Sync</strong> or <strong>Taxonomy Triage</strong> via <strong>BRAT</strong> (or a GitHub Release <code>.xpi</code> / <code>.zip</code>), then copy companion BRAT slugs in 1 click (or download Zotero <code>.xpi</code> releases) from <strong>Vault Fleet Sync</strong> or <strong>Taxonomy Triage&#39;s Command Center (Cockpit Tab)</strong>. Suggestions and feedback are encouraged for future updates.</td>
+  </tr>
+</table>
+<!-- AA_BETA_CALLOUTS_END -->
 
 **Vault Fleet Sync** is a desktop Obsidian plugin for managing and synchronizing community plugins, CSS snippets, installed themes, core plugin toggles, and hotkeys across multiple local vaults from a single interactive **Vault × Extension Fleet Matrix**.
 
-![Vault Fleet Sync Interactive 2D Matrix View](docs/fleet-matrix-screenshot.png)
+![Vault Fleet Sync v2.0.0 Interactive Fleet Matrix, Suite Blueprints & Secret Relay](docs/fleet-matrix-v2-preview.svg)
+
+### What's New in v2.0.0
+
+- **Aporia Atelier Orb Cell Indicators & Compact Matrix Header:** Every Aporia Atelier suite plugin displays the crisp Aporia Atelier Orb in the upper-right corner of its matrix cell (replacing legacy status dots), paired with a compact single-row `Source` + `Active Vaults` pill strip, uniform button sizing, interactive `L5 · FLEET` stage navigator pill, and purple `?` Quick Guide.
+- **Qualitative Studio Codebook Sync (`palettes` Suite Channel) & Profile Blueprints (`aporia-fleet-profile-v1`):** Synchronize `qualitative-studio` (`codeDefs`), Taxonomy palettes, Research Objectives, Zotero Desk Templates, and Atelier Organon Blueprints across research vaults with dry-run previews, per-vault isolation shields, and rollback backups.
+- **Per-Vault `📜 Study Chronicle` Isolation, Wrong-File Blueprint Guards & `F4` Suite Doctor:** Strictly excludes `_Study_Chronicle/` workflow ledgers, `aa-study-chronicle-v1` state, and `_IRB_Key_Local_Only/` from cross-vault sync so each vault's empirical study memory remains hermetically isolated, rejects wrong-format files in `.fleet-profile.json` imports with clear routing hints, and integrates **`F4` Organon Suite Doctor + Privacy Capture Cart**.
+- **OS-Keychain Encrypted Secret Relay (`0600`) & 60-Second `? Guide`:** Relays `SecretStorage` keys via Electron `safeStorage` / Linux `secret-tool` + AES-256-GCM without ever writing plaintext secrets into vaults, paired with `FleetQuickGuideModal`.
 
 ## Why Vault Fleet Sync?
 
@@ -24,6 +63,10 @@ Vault Fleet Sync treats your local vaults as a managed fleet while respecting ea
   - **Core Plugin Toggles** (`core-plugins.json`, including `bases`, `canvas`, `bookmarks`, `workspaces`).
   - **Hotkeys Diff Matrix** (`hotkeys.json`): compare every custom hotkey across vaults side by side, then push, overwrite, or remove individual bindings (see below). The additive bulk merge copies missing bindings without overwriting target vault shortcuts.
 - **Per-Vault Exclusions**: Pin plugins, CSS snippets, installed themes, or core plugins that should never be pushed to a lightweight vault (including a one-click *"Exclude plugins not currently in this vault"* preset).
+- **Hierarchical Policy Inheritance & Isolated Vaults (`v2.0.0`)**: Global default exclusions cascade through role presets (`full`, `lite`, `reference`, `custom`), subtract per-vault `pinnedIncludes`, and keep per-vault exclusions authoritative. Mark any vault `isolatedVault` to block bulk sync, suite sync, blueprint applies, and live auto-sync.
+- **Researcher Profile Blueprints (`.fleet-profile.json`, `v2.0.0`)**: Export and import secret-scrubbed, zero-absolute-path `aporia-fleet-profile-v1` blueprints (plus 3 built-in starter presets) with dry-run preview and pre-write rollback snapshots.
+- **Aporia Atelier Suite Sync (`v2.0.0`)**: Preview-first sync across 5 whitelisted secret-safe channels (`palettes`, `objectives`, `templates`, `blueprints`, `bases` up to 512 KB) without touching API keys, per-vault `📜 Study Chronicle` stores (`_Study_Chronicle/`), `_IRB_Key_Local_Only/`, run ledgers, or `local-annotations.json`.
+- **OS-Keychain Encrypted Secret Relay (`v2.0.0`)**: Upgrades the optional local SecretStorage relay to `schemaVersion: 2` using Electron `safeStorage` or Linux `secret-tool` + Node `AES-256-GCM` (master key strictly over stdin, fail-closed when `requireEncryption` is enabled, transparent migration from legacy v1 plaintext entries).
 - **Performance & Suite Integration (`v1.7.0`)**: Mtime/size-keyed SHA-256 directory hash caching, per-vault custom `configDir` support, debounced status bar refresh, rollback-backed single-cell toggles with live internal reloaders, peer-window hot-reload on Autopilot updates, and `window.__researcherSuiteRegistry` registration (`layer: "infra"`).
 - **Secret-Safe `data.json` Policy & Opt-In Local SecretStorage Relay**: Per-vault `data.json` files remain isolated by default (with automatic secret-key scrubbing when settings sync is invoked). For modern plugins using Obsidian 1.11.4+ `SecretStorage` (such as API keys for Gemini, Anthropic, OpenAI, or Zotero), the **Secrets & keys** tab provides an optional, disabled-by-default device-local relay (`vault-fleet-secrets.json`, owner-only `0600`, strictly outside all vault folders) with one-click Push/Pull, automatic pull on vault open/focus, per-vault exclusions, and one-click relay wiping.
 - **Atomic Writes & Automatic Rollback Snapshots**: Every write uses temporary staging files + atomic rename, and records a timestamped pre-sync backup in `.obsidian/.vault-fleet-backups/` with one-click snapshot restore.
@@ -119,6 +162,28 @@ npm test
 - **100% Offline & Zero Telemetry**: Vault Fleet Sync makes **zero network requests**, transmits no telemetry or analytics, and connects to no external APIs or cloud services.
 - **Cross-Vault Configuration Scope (`isDesktopOnly: true`)**: To synchronize extensions across your local vaults, this plugin reads Obsidian's desktop vault registry (`obsidian.json`), stores shared fleet roster and exclusion settings in `vault-fleet-sync.json` inside your local Obsidian configuration directory, and reads/writes `.obsidian/` configuration files (`plugins/`, `snippets/`, `themes/`, `community-plugins.json`, `appearance.json`, `core-plugins.json`, `hotkeys.json`, and rollback snapshots under `.obsidian/.vault-fleet-backups/`) across the local vault paths enabled in your fleet.
 - **Note & Secret Isolation**: The plugin never reads or modifies your Markdown notes or vault attachments, and per-vault `data.json` files remain isolated by default (with automatic secret-key scrubbing when settings sync is explicitly invoked). When the opt-in **Local SecretStorage relay** is explicitly enabled by the user, selected Obsidian `SecretStorage` keys are staged strictly outside all vault directories in `vault-fleet-secrets.json` (mode `0600` on POSIX) inside your local Obsidian configuration directory so credentials never enter vault-synced `.obsidian/` folders, cloud backups, or Git repositories. When opt-in **Live Fleet Auto-Sync** is armed, device-local coordination files (`vault-fleet-autosync.lock.json` and `vault-fleet-autosync-watermarks.json`, mode `0600` on POSIX) are likewise kept strictly outside all vault directories inside Obsidian's local configuration directory.
+
+## Citing in Academic Work (APA 7th & BibTeX)
+
+Machine-readable citation metadata is available in [`CITATION.cff`](CITATION.cff) (used by GitHub's *Cite this repository* sidebar), and offline test scope plus Public Beta limitations are documented in [`TESTING.md`](TESTING.md).
+
+**APA 7th Edition (§10.10 Computer Software):**
+> Aporia Atelier. (2026). *Vault Fleet Sync* (Version 2.0.0) [Computer software]. https://github.com/Asstrole/obsidian-vault-fleet-sync
+
+**BibTeX:**
+```bibtex
+@software{aporia_atelier_obsidian_vault_fleet_sync_2026,
+  author  = {{Aporia Atelier}},
+  title   = {Vault Fleet Sync},
+  version = {2.0.0},
+  year    = {2026},
+  url     = {https://github.com/Asstrole/obsidian-vault-fleet-sync},
+  license = {MIT}
+}
+```
+
+**Sample Methods-Section Transparency Note (adapt as needed):**
+> Literature organization and quote-to-source verification were conducted locally using *Vault Fleet Sync* (Aporia Atelier, 2026). Direct quotations and page locators were verified deterministically against local source documents prior to manuscript compilation. *(If optional LLM features were used, specify the model/provider and note that model outputs were checked against deterministic text-layer matching and researcher review; if offline mode was used, note that zero external LLM or cloud requests were executed.)*
 
 ## License
 

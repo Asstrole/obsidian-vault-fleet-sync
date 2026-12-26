@@ -1,8 +1,10 @@
 import {
   ItemView,
   Menu,
+  Modal,
   Notice,
   Platform,
+  setIcon,
   ViewStateResult,
   WorkspaceLeaf,
 } from "obsidian";
@@ -10,23 +12,51 @@ import type VaultFleetSyncPlugin from "./main";
 import {
   AddVaultModal,
   ConfirmActionModal,
+  SuiteSyncPreviewModal,
   SyncPreviewModal,
   VaultExclusionsModal,
 } from "./previewModal";
 import {
+  appendAporiaAtelierMark,
   appendSafeSvg,
   FLEET_TAB_BANNERS,
   FleetTabId,
+  renderAporiaAtelierEmblemSVG,
+  renderAporiaAtelierOrbSVG,
   renderAutoSyncBeaconSVG,
+  renderChronicleIsolationShieldSVG,
   renderFleetLogoBentoSVG,
   renderFleetTabBentoSVG,
 } from "./bentoBanners";
+import { resolveEffectiveVaultPolicy, sanitizeGlobalPolicy } from "./inheritance";
+import {
+  applyBlueprintToVault,
+  exportVaultProfileBlueprint,
+  getStarterProfileBlueprints,
+  parseAndValidateProfileBlueprint,
+  planBlueprintApply,
+} from "./profileBlueprint";
 import {
   buildSecretMatrixRows,
   hasSecretStorage,
   maskSecretSummary,
   SecretMatrixRow,
 } from "./secretRelay";
+import {
+  executeSuiteAssetSync,
+  planSuiteAssetSync,
+  scanFleetSuiteAssets,
+  SUITE_ASSET_CHANNELS,
+} from "./suiteSync";
+import {
+  appendSuiteDoctorButton,
+  appendBetaBadge,
+  mountGuideQuestionIcon,
+  openModalInHostDoc,
+  showWindowAwareNotice,
+  openWorkspaceMoreMenu,
+  renderUnifiedHeader,
+} from "./ui/pipeline-guide-ui";
 import {
   bindingsEqual,
   findChordCollisions,
@@ -35,14 +65,29 @@ import {
 import {
   DiscoveredVaultStatus,
   FleetPluginRow,
+  FleetProfileBlueprint,
   FleetSnapshot,
   HotkeyChord,
   HotkeyMatrixRow,
+  SuiteAssetChannelId,
   SyncAction,
   VaultHotkeyCell,
+  VaultRoleProfile,
 } from "./types";
 
 export const VIEW_TYPE_FLEET_MATRIX = "vault-fleet-matrix-view";
+
+const APORIA_SUITE_PLUGIN_IDS: ReadonlySet<string> = new Set([
+  "taxonomy-zotero-sync",
+  "taxonomy-notetaker",
+  "qualitative-studio",
+  "taxonomy-pdf-triage",
+  "taxonomy-constellation",
+  "evidence-loom",
+  "citation-provenance",
+  "atelier-organon",
+  "vault-fleet-sync",
+]);
 
 type MatrixTab = FleetTabId;
 type DriftFilter = "all" | "drift" | "current";
@@ -57,6 +102,49 @@ function setTip(
 ): void {
   el.setAttribute("aria-label", text);
   el.setAttribute("data-tooltip-position", position);
+}
+
+/**
+ * Popout-safe clipboard writer using the anchor element's host window first,
+ * falling back to a temporary `<textarea>` mounted in the host document.
+ */
+export async function copyTextInHostWindow(
+  el: HTMLElement | null | undefined,
+  text: string
+): Promise<boolean> {
+  const hostDoc = el?.ownerDocument || activeDocument;
+  const hostWin = hostDoc.defaultView || activeWindow;
+  try {
+    if (hostWin.navigator?.clipboard?.writeText) {
+      await hostWin.navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to host-document textarea fallback
+  }
+  try {
+    if (!hostDoc.body) return false;
+    const ta = hostDoc.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.setAttribute("aria-hidden", "true");
+    ta.tabIndex = -1;
+    hostDoc.body.appendChild(ta);
+    try {
+      ta.focus({ preventScroll: true });
+      ta.select();
+      const execCmd = (
+        hostDoc as unknown as { execCommand?: (cmd: string) => boolean }
+      ).execCommand;
+      return typeof execCmd === "function"
+        ? Boolean(execCmd.call(hostDoc, "copy"))
+        : false;
+    } finally {
+      ta.remove();
+    }
+  } catch {
+    return false;
+  }
 }
 
 /** `missing` → null, `unbound` → [], `bound` → chords (mirrors normalizeHotkeyBindings). */
@@ -90,16 +178,30 @@ export class FleetMatrixView extends ItemView {
   private searchQuery = "";
   private selectedSourceVaultPath = "";
   private selectedBackupVaultPath = "";
+  private selectedSuiteChannels = new Set<SuiteAssetChannelId>(
+    SUITE_ASSET_CHANNELS.map((c) => c.id)
+  );
+  private blueprintDraftJson = "";
+  private blueprintTargetVaultPath = "";
   private pendingScrollReset = false;
   private lastSnapshot: FleetSnapshot | null = null;
   private searchDebounceTimer: number | null = null;
   private showAutoSyncLog = false;
+  private tableResizeObservers: ResizeObserver[] = [];
 
   constructor(leaf: WorkspaceLeaf, plugin: VaultFleetSyncPlugin) {
     super(leaf);
     this.plugin = plugin;
     this.selectedSourceVaultPath = plugin.getCurrentVaultPath();
     this.selectedBackupVaultPath = plugin.getCurrentVaultPath();
+    this.blueprintTargetVaultPath = plugin.getCurrentVaultPath();
+  }
+
+  private openHostModal<T extends Modal>(
+    modal: T,
+    sourceEl?: HTMLElement | null
+  ): T {
+    return openModalInHostDoc(modal, sourceEl ?? this.contentEl);
   }
 
   public getViewType(): string {
@@ -122,8 +224,20 @@ export class FleetMatrixView extends ItemView {
     this.render();
   }
 
+  private clearTableResizeObservers(): void {
+    for (const ro of this.tableResizeObservers) {
+      try {
+        ro.disconnect();
+      } catch {
+        // Ignore observer teardown errors on detached windows
+      }
+    }
+    this.tableResizeObservers = [];
+  }
+
   public async onClose(): Promise<void> {
     await Promise.resolve();
+    this.clearTableResizeObservers();
     if (this.searchDebounceTimer !== null) {
       window.clearTimeout(this.searchDebounceTimer);
       this.searchDebounceTimer = null;
@@ -170,10 +284,10 @@ export class FleetMatrixView extends ItemView {
     this.activeTab = tab;
     this.pendingScrollReset = true;
     this.app.workspace.requestSaveLayout();
-    this.render();
+    this.render(true);
   }
 
-  private render(): void {
+  private render(reuseSnapshot = false): void {
     const { contentEl } = this;
     const savedTableScrolls = this.pendingScrollReset
       ? []
@@ -184,12 +298,16 @@ export class FleetMatrixView extends ItemView {
     const savedBodyScrollTop =
       this.pendingScrollReset || !prevBodyEl ? 0 : prevBodyEl.scrollTop;
     this.pendingScrollReset = false;
+    this.clearTableResizeObservers();
 
     contentEl.empty();
     contentEl.addClass("vfs-matrix-root");
 
     const state = this.plugin.getFleetState();
-    const snapshot = this.plugin.getSyncEngine().buildFleetSnapshot(state);
+    const snapshot =
+      reuseSnapshot && this.lastSnapshot
+        ? this.lastSnapshot
+        : this.plugin.getSyncEngine().buildFleetSnapshot(state);
     this.lastSnapshot = snapshot;
     const existingVaults = snapshot.vaults.filter(
       (v) => v.exists && v.hasObsidianDir
@@ -217,21 +335,75 @@ export class FleetMatrixView extends ItemView {
 
     const header = contentEl.createDiv({ cls: "vfs-header" });
     const titleBlock = header.createDiv({ cls: "vfs-title-block" });
-    const logoHost = titleBlock.createDiv({ cls: "vfs-logo-graphic" });
-    appendSafeSvg(logoHost, renderFleetLogoBentoSVG(uiTheme));
-    titleBlock.createEl("h2", { text: "Vault Fleet Sync" });
-    const statusBadge = titleBlock.createSpan({
-      cls:
-        driftedPlugins + driftedSnippets > 0
-          ? "vfs-badge vfs-badge-warn"
-          : "vfs-badge vfs-badge-ok",
-      text: `${activeVaults.length} active vaults · ${snapshot.plugins.length} plugins · ${driftedPlugins} plugin drift · ${driftedSnippets} snippet drift`,
+    const uhead = renderUnifiedHeader(titleBlock, this.app, {
+      variant: "workspace",
+      extraClass: "vfs-title-top",
+      logoClass: "vfs-logo-graphic",
+      rightClass: "vfs-brand-right",
+      dockClass: "vfs-suite-dock",
+      tone: "fleet",
+      stageId: "l5-fleet",
+      selfTarget: "vault-fleet-sync",
+      bentoSvg: renderFleetLogoBentoSVG(uiTheme),
+      title: "Vault Fleet Sync",
+      navView: this,
+      navOpts: {
+        getCurrentState: () => this.activeTab,
+        onRestoreState: (st) => {
+          if (st in FLEET_TAB_BANNERS) {
+            this.setActiveTab(st as MatrixTab);
+          }
+        },
+      },
     });
+    const topRight = uhead.rightEl;
+    appendBetaBadge(topRight, this.app, {
+      sourcePluginId: "vault-fleet-sync",
+      sourcePluginName: "Vault Fleet Sync",
+    });
+    appendSuiteDoctorButton(topRight, this.app, {
+      compact: true,
+      sourcePluginId: "vault-fleet-sync",
+      sourcePluginName: "Vault Fleet Sync",
+      getContext: () => ({ activeTab: this.activeTab }),
+    });
+    const guideBtn = topRight.createEl("button", {
+      type: "button",
+      cls: "aa-guide-icon-btn is-compact",
+    });
+    guideBtn.setAttribute(
+      "aria-label",
+      "Open the 60-Second Vault Fleet Sync, Profile Blueprints & Encrypted Secret Relay Guide."
+    );
+    mountGuideQuestionIcon(guideBtn, 13);
     setTip(
-      statusBadge,
-      "Drift means an item is missing from, or different in, at least one active vault.",
+      guideBtn,
+      "Open the 60-Second Vault Fleet Sync, Profile Blueprints & Encrypted Secret Relay Guide.",
       "bottom"
     );
+    guideBtn.addEventListener("click", () => {
+      this.plugin.openQuickGuideModal(guideBtn);
+    });
+    appendAporiaAtelierMark(topRight, "Vault Fleet Sync", { iconOnly: true, sealParent: topRight });
+
+    const moreBtn = topRight.createEl("button", { type: "button", cls: "vfs-header-more-btn aa-ws-nav-btn" });
+    moreBtn.setAttribute("aria-label", "More options");
+    setIcon(moreBtn, "more-vertical");
+    setTip(moreBtn, "More options (view & pane actions)", "bottom");
+    moreBtn.addEventListener("click", (ev) => {
+      openWorkspaceMoreMenu(this.app, this, ev, {
+        anchorEl: moreBtn,
+        sourcePluginId: "vault-fleet-sync",
+        sourcePluginName: "Vault Fleet Sync",
+        activeTab: this.activeTab,
+        onOpenGuide: () => this.plugin.openQuickGuideModal(moreBtn),
+        items: [
+          { title: "Refresh Fleet Matrix", icon: "refresh-cw", onClick: () => this.refresh() },
+          { title: "Vaults & Backups Tab", icon: "folder-sync", onClick: () => this.setActiveTab("vaults") },
+          { title: "Aporia Suite & Blueprints Tab", icon: "sparkles", onClick: () => this.setActiveTab("suite") },
+        ],
+      });
+    });
 
     const headerActions = header.createDiv({ cls: "vfs-btn-row" });
 
@@ -296,7 +468,16 @@ export class FleetMatrixView extends ItemView {
     rescanBtn.addEventListener("click", () => this.render());
 
     const installSelfBtn = headerActions.createEl("button", {
-      cls: "vfs-btn",
+      type: "button",
+      cls: "vfs-btn vfs-btn-install-fleet",
+    });
+    const installSelfOrb = installSelfBtn.createSpan({
+      cls: "vfs-btn-install-fleet-orb",
+      attr: { "aria-hidden": "true" },
+    });
+    appendSafeSvg(installSelfOrb, renderAporiaAtelierOrbSVG(16));
+    installSelfBtn.createSpan({
+      cls: "vfs-btn-install-fleet-label",
       text: "Install in all vaults",
     });
     setTip(
@@ -327,7 +508,20 @@ export class FleetMatrixView extends ItemView {
     });
 
     const strip = contentEl.createDiv({ cls: "vfs-source-strip" });
-    strip.createSpan({ cls: "vfs-source-chip", text: `◆ Source: ${sourceName}` });
+    const stripChips = strip.createDiv({ cls: "vfs-source-strip-chips" });
+    stripChips.createSpan({ cls: "vfs-source-chip", text: `◆ Source: ${sourceName}` });
+    const statusBadge = stripChips.createSpan({
+      cls:
+        driftedPlugins + driftedSnippets > 0
+          ? "vfs-badge vfs-badge-warn"
+          : "vfs-badge vfs-badge-ok",
+      text: `${activeVaults.length} active vaults · ${snapshot.plugins.length} plugins · ${driftedPlugins} plugin drift · ${driftedSnippets} snippet drift`,
+    });
+    setTip(
+      statusBadge,
+      "Drift means an item is missing from, or different in, at least one active vault.",
+      "bottom"
+    );
     strip.createSpan({
       cls: "vfs-source-strip-text",
       text: `Reference for "Sync from ${sourceName}…", "Match source", and the hotkeys matrix. Its column is outlined below. Row "Push newest →" buttons always copy the newest version in the fleet, whichever vault has it.`,
@@ -336,7 +530,8 @@ export class FleetMatrixView extends ItemView {
     const secretRows = hasSecretStorage(this.app)
       ? buildSecretMatrixRows(
           this.app,
-          this.plugin.getRegistry().getSecretRelayPath()
+          this.plugin.getRegistry().getSecretRelayPath(),
+          this.plugin.getSecretCryptoOptions()
         )
       : [];
 
@@ -353,6 +548,10 @@ export class FleetMatrixView extends ItemView {
       {
         id: "core",
         label: `⚙️ Core & hotkeys (${snapshot.corePlugins.length} · ${snapshot.hotkeys.length})`,
+      },
+      {
+        id: "suite",
+        label: "✨ Suite & blueprints",
       },
       {
         id: "secrets",
@@ -387,7 +586,11 @@ export class FleetMatrixView extends ItemView {
       this.renderMissingVaultsBanner(contentEl, missingVaults);
     }
 
-    if (this.activeTab !== "vaults" && this.activeTab !== "secrets") {
+    if (
+      this.activeTab !== "vaults" &&
+      this.activeTab !== "secrets" &&
+      this.activeTab !== "suite"
+    ) {
       this.renderFilterToolbar(contentEl);
     }
 
@@ -404,6 +607,8 @@ export class FleetMatrixView extends ItemView {
       this.renderAppearanceMatrix(body, snapshot, activeVaults);
     } else if (this.activeTab === "core") {
       this.renderCoreMatrix(body, snapshot, activeVaults);
+    } else if (this.activeTab === "suite") {
+      this.renderSuiteAndBlueprintsTab(body, snapshot, activeVaults);
     } else if (this.activeTab === "secrets") {
       this.renderSecretsTab(body, snapshot, activeVaults, secretRows);
     } else {
@@ -427,12 +632,317 @@ export class FleetMatrixView extends ItemView {
   }
 
   private createTableWrap(container: HTMLElement, extraCls = ""): HTMLDivElement {
-    const classes = ["vfs-table-wrap"];
-    if (extraCls) classes.push(extraCls);
-    if (this.plugin.isAutoSyncArmed()) {
-      classes.push("is-autosync-armed");
+    const tokens = extraCls
+      .split(/\s+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const frameTokens = ["vfs-matrix-frame"];
+    const wrapTokens = ["vfs-table-wrap"];
+    for (const tok of tokens) {
+      if (tok.startsWith("vfs-mt-") || tok.startsWith("vfs-mb-")) {
+        frameTokens.push(tok);
+      } else {
+        wrapTokens.push(tok);
+      }
     }
-    return container.createDiv({ cls: classes.join(" ") });
+    if (this.plugin.isAutoSyncArmed()) {
+      frameTokens.push("is-autosync-armed");
+      wrapTokens.push("is-autosync-armed");
+    }
+
+    const frame = container.createDiv({ cls: frameTokens.join(" ") });
+    const dock = frame.createDiv({
+      cls: "vfs-hscroll-dock is-hidden",
+      attr: {
+        role: "region",
+        "aria-label": "Horizontal vault column navigation",
+      },
+    });
+    const vaultsZone = dock.createDiv({ cls: "vfs-hscroll-vaults" });
+    vaultsZone.createSpan({ cls: "vfs-hscroll-kicker", text: "Vaults" });
+    const vaultChipsHost = vaultsZone.createDiv({
+      cls: "vfs-hscroll-vault-chips",
+    });
+
+    const railZone = dock.createDiv({ cls: "vfs-hscroll-rail" });
+    const leftBtn = railZone.createEl("button", {
+      type: "button",
+      cls: "vfs-hscroll-step-btn",
+      text: "‹",
+    });
+    setTip(leftBtn, "Scroll vault columns left", "top");
+
+    const topTrack = railZone.createDiv({
+      cls: "vfs-top-hscroll-track",
+      attr: { "aria-label": "Horizontal matrix scroll bar" },
+    });
+    const spacer = topTrack.createDiv({ cls: "vfs-top-hscroll-spacer" });
+
+    const rightBtn = railZone.createEl("button", {
+      type: "button",
+      cls: "vfs-hscroll-step-btn",
+      text: "›",
+    });
+    setTip(rightBtn, "Scroll vault columns right", "top");
+
+    const tableWrap = frame.createDiv({ cls: wrapTokens.join(" ") });
+    this.bindLockedHorizontalScrollDock({
+      frame,
+      dock,
+      vaultsZone,
+      vaultChipsHost,
+      leftBtn,
+      topTrack,
+      spacer,
+      rightBtn,
+      tableWrap,
+    });
+    return tableWrap;
+  }
+
+  private bindLockedHorizontalScrollDock(refs: {
+    frame: HTMLDivElement;
+    dock: HTMLDivElement;
+    vaultsZone: HTMLDivElement;
+    vaultChipsHost: HTMLDivElement;
+    leftBtn: HTMLButtonElement;
+    topTrack: HTMLDivElement;
+    spacer: HTMLDivElement;
+    rightBtn: HTMLButtonElement;
+    tableWrap: HTMLDivElement;
+  }): void {
+    const {
+      frame,
+      dock,
+      vaultsZone,
+      vaultChipsHost,
+      leftBtn,
+      topTrack,
+      spacer,
+      rightBtn,
+      tableWrap,
+    } = refs;
+    let syncingFrom: "wrap" | "top" | null = null;
+    let lastColSignature = "";
+    let vaultChipEntries: Array<{
+      th: HTMLTableCellElement;
+      btn: HTMLButtonElement;
+      idx: number;
+    }> = [];
+    let observedTable: HTMLTableElement | null = null;
+
+    const getStickyWidth = (table: HTMLTableElement | null): number => {
+      const firstCell = table?.tHead?.rows[0]?.cells[0];
+      return firstCell ? firstCell.offsetWidth : 0;
+    };
+
+    const syncChipStatesAndButtons = (): void => {
+      if (!tableWrap.isConnected) return;
+      const wrapClientW = tableWrap.clientWidth;
+      const wrapScrollW = tableWrap.scrollWidth;
+      const maxWrapScroll = Math.max(0, wrapScrollW - wrapClientW);
+      const curLeft = tableWrap.scrollLeft;
+      leftBtn.disabled = curLeft <= 1;
+      rightBtn.disabled = curLeft >= maxWrapScroll - 1;
+
+      const table = tableWrap.querySelector("table");
+      const stickyW = getStickyWidth(table);
+      const visStart = curLeft + stickyW;
+      const visEnd = curLeft + wrapClientW;
+      for (const entry of vaultChipEntries) {
+        const colLeft = entry.th.offsetLeft;
+        const colWidth = entry.th.offsetWidth;
+        const colRight = colLeft + colWidth;
+        const overlap = Math.min(visEnd, colRight) - Math.max(visStart, colLeft);
+        const inView =
+          colWidth > 0 && overlap >= Math.min(56, Math.round(colWidth * 0.42));
+        entry.btn.toggleClass("is-in-view", inView);
+      }
+    };
+
+    const refreshMetrics = (): void => {
+      if (!tableWrap.isConnected) return;
+      const table = tableWrap.querySelector("table");
+      if (table && table !== observedTable && typeof ResizeObserver === "function") {
+        observedTable = table;
+        ro?.observe(table);
+      }
+
+      const headRow = table?.tHead?.rows[0];
+      const vaultHeaders: HTMLTableCellElement[] = [];
+      if (headRow) {
+        for (const cell of Array.from(headRow.cells)) {
+          if (cell.querySelector(".vfs-col-vault-name")) {
+            vaultHeaders.push(cell);
+          }
+        }
+      }
+
+      const nextSig = vaultHeaders
+        .map(
+          (th) =>
+            `${th.querySelector(".vfs-col-vault-name")?.textContent?.trim() || ""}:${
+              th.classList.contains("is-source-col") ? "1" : "0"
+            }`
+        )
+        .join("|");
+      if (nextSig !== lastColSignature) {
+        lastColSignature = nextSig;
+        vaultChipsHost.empty();
+        vaultChipEntries = [];
+        vaultHeaders.forEach((th, idx) => {
+          const rawLabel =
+            th.querySelector(".vfs-col-vault-name")?.textContent?.trim() ||
+            `Vault ${idx + 1}`;
+          const cleanLabel = rawLabel.replace(/^◆\s*/, "");
+          const isSource =
+            th.classList.contains("is-source-col") || rawLabel.startsWith("◆");
+          const chip = vaultChipsHost.createEl("button", {
+            type: "button",
+            cls: `vfs-hscroll-vault-pill${isSource ? " is-source" : ""}`,
+            text: cleanLabel,
+          });
+          setTip(chip, `Jump to ${cleanLabel} column`, "top");
+          chip.addEventListener("click", () => {
+            const stickyW = getStickyWidth(table);
+            const targetLeft =
+              idx === 0 ? 0 : Math.max(0, th.offsetLeft - stickyW - 8);
+            tableWrap.scrollTo({ left: targetLeft, behavior: "smooth" });
+          });
+          vaultChipEntries.push({ th, btn: chip, idx });
+        });
+      }
+
+      const wrapClientW = tableWrap.clientWidth;
+      const wrapScrollW = tableWrap.scrollWidth;
+      const maxWrapScroll = Math.max(0, wrapScrollW - wrapClientW);
+      const hasOverflow = maxWrapScroll > 2;
+      frame.toggleClass("has-hscroll", hasOverflow);
+      dock.toggleClass("is-hidden", !hasOverflow);
+      vaultsZone.toggleClass("is-hidden", vaultChipEntries.length === 0);
+
+      if (!hasOverflow) return;
+
+      const topClientW = topTrack.clientWidth;
+      const spacerW =
+        topClientW > 0 && wrapClientW > 0
+          ? Math.max(
+              topClientW + 1,
+              Math.round((topClientW * wrapScrollW) / wrapClientW)
+            )
+          : wrapScrollW;
+      spacer.setCssProps({ "--vfs-hscroll-spacer-w": `${spacerW}px` });
+
+      const maxTopScroll = Math.max(
+        0,
+        topTrack.scrollWidth - topTrack.clientWidth
+      );
+      if (maxWrapScroll > 0 && maxTopScroll > 0 && syncingFrom !== "top") {
+        syncingFrom = "wrap";
+        topTrack.scrollLeft = Math.round(
+          (tableWrap.scrollLeft / maxWrapScroll) * maxTopScroll
+        );
+        void Promise.resolve().then(() => {
+          if (syncingFrom === "wrap") syncingFrom = null;
+        });
+      }
+      syncChipStatesAndButtons();
+    };
+
+    tableWrap.addEventListener(
+      "scroll",
+      () => {
+        syncChipStatesAndButtons();
+        if (syncingFrom === "top") return;
+        const maxWrapScroll = Math.max(
+          0,
+          tableWrap.scrollWidth - tableWrap.clientWidth
+        );
+        const maxTopScroll = Math.max(
+          0,
+          topTrack.scrollWidth - topTrack.clientWidth
+        );
+        if (maxWrapScroll > 0 && maxTopScroll > 0) {
+          syncingFrom = "wrap";
+          topTrack.scrollLeft = Math.round(
+            (tableWrap.scrollLeft / maxWrapScroll) * maxTopScroll
+          );
+          void Promise.resolve().then(() => {
+            if (syncingFrom === "wrap") syncingFrom = null;
+          });
+        }
+      },
+      { passive: true }
+    );
+
+    topTrack.addEventListener(
+      "scroll",
+      () => {
+        if (syncingFrom === "wrap") return;
+        const maxWrapScroll = Math.max(
+          0,
+          tableWrap.scrollWidth - tableWrap.clientWidth
+        );
+        const maxTopScroll = Math.max(
+          0,
+          topTrack.scrollWidth - topTrack.clientWidth
+        );
+        if (maxWrapScroll > 0 && maxTopScroll > 0) {
+          syncingFrom = "top";
+          tableWrap.scrollLeft = Math.round(
+            (topTrack.scrollLeft / maxTopScroll) * maxWrapScroll
+          );
+          syncChipStatesAndButtons();
+          void Promise.resolve().then(() => {
+            if (syncingFrom === "top") syncingFrom = null;
+          });
+        }
+      },
+      { passive: true }
+    );
+
+    leftBtn.addEventListener("click", () => {
+      const step = Math.max(200, Math.round(tableWrap.clientWidth * 0.48));
+      tableWrap.scrollBy({ left: -step, behavior: "smooth" });
+    });
+
+    rightBtn.addEventListener("click", () => {
+      const step = Math.max(200, Math.round(tableWrap.clientWidth * 0.48));
+      tableWrap.scrollBy({ left: step, behavior: "smooth" });
+    });
+
+    dock.addEventListener(
+      "wheel",
+      (ev: WheelEvent) => {
+        const maxWrapScroll = Math.max(
+          0,
+          tableWrap.scrollWidth - tableWrap.clientWidth
+        );
+        if (maxWrapScroll <= 0) return;
+        const delta =
+          Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+        if (delta === 0) return;
+        ev.preventDefault();
+        tableWrap.scrollLeft += delta;
+      },
+      { passive: false }
+    );
+
+    const ro =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => refreshMetrics())
+        : null;
+    if (ro) {
+      ro.observe(tableWrap);
+      ro.observe(topTrack);
+      this.tableResizeObservers.push(ro);
+    }
+
+    void Promise.resolve().then(() => refreshMetrics());
+    const hostWin = tableWrap.ownerDocument?.defaultView;
+    if (hostWin && typeof hostWin.requestAnimationFrame === "function") {
+      hostWin.requestAnimationFrame(() => refreshMetrics());
+    }
   }
 
   private renderAutoSyncBanner(
@@ -447,7 +957,8 @@ export class FleetMatrixView extends ItemView {
         v.config.enabledInFleet &&
         v.exists &&
         v.hasObsidianDir &&
-        !v.config.excludeFromAutoSync
+        !v.config.excludeFromAutoSync &&
+        !v.config.isolatedVault
     );
     const recentLog = Array.isArray(auto.recentLog) ? auto.recentLog : [];
     const latest = recentLog[0];
@@ -639,6 +1150,7 @@ export class FleetMatrixView extends ItemView {
       }
       this.searchDebounceTimer = window.setTimeout(() => {
         this.searchDebounceTimer = null;
+        if (!this.contentEl.isConnected) return;
         this.rerenderBodyForSearch();
       }, 120);
     });
@@ -658,7 +1170,7 @@ export class FleetMatrixView extends ItemView {
       p.addEventListener("click", () => {
         this.driftFilter = opt.id;
         this.pendingScrollReset = true;
-        this.render();
+        this.render(true);
       });
     }
 
@@ -684,6 +1196,7 @@ export class FleetMatrixView extends ItemView {
     const prevLefts = Array.from(
       body.querySelectorAll<HTMLElement>(".vfs-table-wrap")
     ).map((el) => el.scrollLeft);
+    this.clearTableResizeObservers();
     body.empty();
     const activeVaults = snapshot.vaults.filter(
       (v) => v.config.enabledInFleet && v.exists && v.hasObsidianDir
@@ -735,7 +1248,7 @@ export class FleetMatrixView extends ItemView {
     }
 
     const tableWrap = this.createTableWrap(container);
-    const table = tableWrap.createEl("table", { cls: "vfs-table" });
+    const table = tableWrap.createEl("table", { cls: "vfs-table vfs-plugins-table" });
     const thead = table.createEl("thead");
     const hr = thead.createEl("tr");
     hr.createEl("th", { text: "Plugin" });
@@ -768,14 +1281,49 @@ export class FleetMatrixView extends ItemView {
   ): void {
     const tr = tbody.createEl("tr");
 
-    const metaTd = tr.createEl("td", { cls: "vfs-meta-cell" });
+    const isSuitePlugin = APORIA_SUITE_PLUGIN_IDS.has(row.id);
+    const metaTd = tr.createEl("td", {
+      cls: isSuitePlugin ? "vfs-meta-cell is-aporia-suite" : "vfs-meta-cell",
+    });
+    if (isSuitePlugin) {
+      const theme = this.contentEl.ownerDocument.body.classList.contains("theme-light")
+        ? "light"
+        : "dark";
+      const orbBtn = metaTd.createEl("button", {
+        type: "button",
+        cls: "vfs-suite-cell-orb",
+      });
+      setTip(
+        orbBtn,
+        `Aporia Atelier Suite — ${row.name} · Click to open Command Center`,
+        "top"
+      );
+      appendSafeSvg(orbBtn, renderAporiaAtelierEmblemSVG(theme, 13));
+      orbBtn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const appAny = this.app as unknown as {
+          plugins?: { plugins?: Record<string, Record<string, unknown>> };
+          commands?: {
+            commands?: Record<string, unknown>;
+            executeCommandById?: (id: string) => void;
+          };
+        };
+        const ccPlugin = appAny.plugins?.plugins?.["taxonomy-pdf-triage"];
+        if (ccPlugin && typeof ccPlugin.activateCommandCenterView === "function") {
+          (ccPlugin.activateCommandCenterView as (tab?: string) => void)("cockpit");
+          return;
+        }
+        if (appAny.commands?.commands?.["taxonomy-pdf-triage:open-command-center"]) {
+          appAny.commands.executeCommandById?.("taxonomy-pdf-triage:open-command-center");
+          return;
+        }
+        appAny.commands?.executeCommandById?.("vault-fleet-sync:open-fleet-guide");
+      });
+    }
     const titleLine = metaTd.createDiv({ cls: "vfs-plugin-title-line" });
     titleLine.createSpan({ cls: "vfs-plugin-name", text: row.name });
     titleLine.createSpan({ cls: "vfs-plugin-id", text: row.id });
-    if (row.hasDrift) {
-      const dot = titleLine.createSpan({ cls: "vfs-dot-drift" });
-      setTip(dot, "Fleet drift detected");
-    }
     if (row.description) {
       metaTd.createDiv({ cls: "vfs-plugin-desc", text: row.description });
     }
@@ -873,7 +1421,7 @@ export class FleetMatrixView extends ItemView {
     const openUninstallPluginConfirm = (targets: DiscoveredVaultStatus[]): void => {
       if (isSelfPlugin || targets.length === 0) return;
       const names = targets.map((v) => v.config.name).join(", ");
-      new ConfirmActionModal(this.app, {
+      this.openHostModal(new ConfirmActionModal(this.app, {
         title: `Uninstall ${row.name}?`,
         lines: [
           `This disables and deletes "${row.name}" (${row.id}) from ${targets.length} vault(s): ${names}.`,
@@ -898,7 +1446,7 @@ export class FleetMatrixView extends ItemView {
           }
           this.render();
         },
-      }).open();
+      }));
     };
 
     const srcInst = row.byVault[preferredSrc];
@@ -937,12 +1485,15 @@ export class FleetMatrixView extends ItemView {
           actions,
           skippedExcludedCount: 0,
         };
-        new SyncPreviewModal(
-          this.app,
-          plan,
-          async (chosen) => this.plugin.executeSyncActions(chosen),
-          () => this.render()
-        ).open();
+        this.openHostModal(
+          new SyncPreviewModal(
+            this.app,
+            plan,
+            async (chosen) => this.plugin.executeSyncActions(chosen),
+            () => this.render()
+          ),
+          dataBtn
+        );
       });
     }
 
@@ -953,11 +1504,12 @@ export class FleetMatrixView extends ItemView {
       });
       setTip(
         allOnBtn,
-        `Enable ${row.name} in all ${disabledCount} installed vault(s) where it is currently off (rollback snapshot saved)`
+        enabledCount > 0 && !isSelfPlugin
+          ? `Enable ${row.name} in all ${disabledCount} installed vault(s) where it is currently off (use ⋯ to disable all ${enabledCount} or match source)`
+          : `Enable ${row.name} in all ${disabledCount} installed vault(s) where it is currently off (rollback snapshot saved)`
       );
       allOnBtn.addEventListener("click", () => runFleetPluginToggle(true));
-    }
-    if (enabledCount > 0 && !isSelfPlugin) {
+    } else if (enabledCount > 0 && !isSelfPlugin) {
       const allOffBtn = actWrap.createEl("button", {
         cls: "vfs-mini-btn",
         text: "All off",
@@ -1081,7 +1633,7 @@ export class FleetMatrixView extends ItemView {
           this.render();
         };
         if (isSelfPlugin && v.isCurrentVault && !nextEnabled) {
-          new ConfirmActionModal(this.app, {
+          this.openHostModal(new ConfirmActionModal(this.app, {
             title: "Disable Vault Fleet Sync in this vault?",
             lines: [
               `Turning off Vault Fleet Sync in ${v.config.name} will immediately unload this view.`,
@@ -1089,7 +1641,7 @@ export class FleetMatrixView extends ItemView {
             confirmText: "Disable here",
             danger: true,
             onConfirm: doToggle,
-          }).open();
+          }));
           return;
         }
         void doToggle();
@@ -1157,7 +1709,7 @@ export class FleetMatrixView extends ItemView {
                     [v.config.path],
                     false
                   );
-                new SyncPreviewModal(
+                this.openHostModal(new SyncPreviewModal(
                   this.app,
                   {
                     sourceVaultPath: preferredSrc,
@@ -1167,7 +1719,7 @@ export class FleetMatrixView extends ItemView {
                   },
                   async (chosen) => this.plugin.executeSyncActions(chosen),
                   () => this.render()
-                ).open();
+                ));
               })
           );
         }
@@ -1325,7 +1877,7 @@ export class FleetMatrixView extends ItemView {
       container.createDiv({ cls: "vfs-empty", text: "No CSS snippets match filter." });
     } else {
       const wrap = this.createTableWrap(container);
-      const table = wrap.createEl("table", { cls: "vfs-table" });
+      const table = wrap.createEl("table", { cls: "vfs-table vfs-snippets-table" });
       const hr = table.createEl("thead").createEl("tr");
       hr.createEl("th", { text: "Snippet (.css)" });
       hr.createEl("th", { text: "Row actions" });
@@ -1431,7 +1983,7 @@ export class FleetMatrixView extends ItemView {
         const openDeleteSnippetConfirm = (targets: DiscoveredVaultStatus[]): void => {
           if (targets.length === 0) return;
           const names = targets.map((v) => v.config.name).join(", ");
-          new ConfirmActionModal(this.app, {
+          this.openHostModal(new ConfirmActionModal(this.app, {
             title: `Delete ${s.name}.css?`,
             lines: [
               `This disables and deletes ${s.name}.css from ${targets.length} vault(s): ${names}.`,
@@ -1455,15 +2007,19 @@ export class FleetMatrixView extends ItemView {
               }
               this.render();
             },
-          }).open();
+          }));
         };
 
         if (sOffCount > 0) {
           const onBtn = actWrap.createEl("button", { cls: "vfs-mini-btn", text: "All on" });
-          setTip(onBtn, `Enable ${s.name}.css in all ${sOffCount} installed non-excluded vault(s)`);
+          setTip(
+            onBtn,
+            sOnCount > 0
+              ? `Enable ${s.name}.css in all ${sOffCount} installed non-excluded vault(s) (use ⋯ to disable all ${sOnCount})`
+              : `Enable ${s.name}.css in all ${sOffCount} installed non-excluded vault(s)`
+          );
           onBtn.addEventListener("click", () => runFleetSnippetToggle(true));
-        }
-        if (sOnCount > 0) {
+        } else if (sOnCount > 0) {
           const offBtn = actWrap.createEl("button", { cls: "vfs-mini-btn", text: "All off" });
           setTip(offBtn, `Disable ${s.name}.css in all ${sOnCount} installed non-excluded vault(s)`);
           offBtn.addEventListener("click", () => runFleetSnippetToggle(false));
@@ -1767,7 +2323,7 @@ export class FleetMatrixView extends ItemView {
       });
     } else {
       const wrap = this.createTableWrap(container);
-      const table = wrap.createEl("table", { cls: "vfs-table" });
+      const table = wrap.createEl("table", { cls: "vfs-table vfs-themes-table" });
       const hr = table.createEl("thead").createEl("tr");
       hr.createEl("th", { text: "Theme" });
       hr.createEl("th", { text: "Row actions" });
@@ -1878,7 +2434,7 @@ export class FleetMatrixView extends ItemView {
         const openUninstallThemeConfirm = (targets: DiscoveredVaultStatus[]): void => {
           if (targets.length === 0) return;
           const names = targets.map((v) => v.config.name).join(", ");
-          new ConfirmActionModal(this.app, {
+          this.openHostModal(new ConfirmActionModal(this.app, {
             title: `Uninstall theme ${t.name}?`,
             lines: [
               `This removes theme "${t.name}" from ${targets.length} vault(s): ${names}.`,
@@ -1902,15 +2458,19 @@ export class FleetMatrixView extends ItemView {
               }
               this.render();
             },
-          }).open();
+          }));
         };
 
         if (tInactiveCount > 0) {
           const actAllBtn = tActWrap.createEl("button", { cls: "vfs-mini-btn", text: "Activate all" });
-          setTip(actAllBtn, `Set ${t.name} as active theme in all ${tInactiveCount} installed non-excluded vault(s)`);
+          setTip(
+            actAllBtn,
+            tActiveCount > 0
+              ? `Set ${t.name} as active theme in all ${tInactiveCount} installed non-excluded vault(s) (use ⋯ to reset active vaults to Default)`
+              : `Set ${t.name} as active theme in all ${tInactiveCount} installed non-excluded vault(s)`
+          );
           actAllBtn.addEventListener("click", () => runFleetThemeToggle(true));
-        }
-        if (tActiveCount > 0) {
+        } else if (tActiveCount > 0) {
           const defAllBtn = tActWrap.createEl("button", { cls: "vfs-mini-btn", text: "Default all" });
           setTip(defAllBtn, `Switch all ${tActiveCount} vault(s) using ${t.name} back to Obsidian default theme`);
           defAllBtn.addEventListener("click", () => runFleetThemeToggle(false));
@@ -2235,7 +2795,7 @@ export class FleetMatrixView extends ItemView {
     }
 
     const wrap = this.createTableWrap(container);
-    const table = wrap.createEl("table", { cls: "vfs-table" });
+    const table = wrap.createEl("table", { cls: "vfs-table vfs-core-table" });
     const hr = table.createEl("thead").createEl("tr");
     hr.createEl("th", { text: "Core plugin" });
     hr.createEl("th", { text: "Broadcast source state" });
@@ -2761,7 +3321,7 @@ export class FleetMatrixView extends ItemView {
             targetColumns.map((v) => v.config.path),
             "overwrite"
           );
-        new SyncPreviewModal(
+        this.openHostModal(new SyncPreviewModal(
           this.app,
           {
             sourceVaultPath: sourcePath,
@@ -2771,7 +3331,7 @@ export class FleetMatrixView extends ItemView {
           },
           async (chosen) => this.plugin.executeSyncActions(chosen),
           () => this.render()
-        ).open();
+        ));
       });
     }
 
@@ -2802,7 +3362,7 @@ export class FleetMatrixView extends ItemView {
             ...a,
             selected: a.targetVaultPath !== sourcePath,
           }));
-        new SyncPreviewModal(
+        this.openHostModal(new SyncPreviewModal(
           this.app,
           {
             sourceVaultPath: sourcePath,
@@ -2812,7 +3372,7 @@ export class FleetMatrixView extends ItemView {
           },
           async (chosen) => this.plugin.executeSyncActions(chosen),
           () => this.render()
-        ).open();
+        ));
       });
     }
 
@@ -2827,7 +3387,7 @@ export class FleetMatrixView extends ItemView {
     ctx: { sourcePath: string; sourceName: string; isMac: boolean }
   ): void {
     const bindings = cellBindings(row.byVault[vault.config.path]);
-    new ConfirmActionModal(this.app, {
+    this.openHostModal(new ConfirmActionModal(this.app, {
       title: `Remove hotkey from ${vault.config.name}?`,
       lines: [
         `Command: ${this.resolveCommandName(row.commandId)} (${row.commandId})`,
@@ -2852,7 +3412,7 @@ export class FleetMatrixView extends ItemView {
           `${vault.config.name} has no custom binding for this command.`
         );
       },
-    }).open();
+    }));
   }
 
   private confirmOverwriteHotkey(
@@ -2864,7 +3424,7 @@ export class FleetMatrixView extends ItemView {
   ): void {
     const fromBindings = cellBindings(row.byVault[fromVaultPath]);
     const toBindings = cellBindings(row.byVault[vault.config.path]);
-    new ConfirmActionModal(this.app, {
+    this.openHostModal(new ConfirmActionModal(this.app, {
       title: `Overwrite hotkey in ${vault.config.name}?`,
       lines: [
         `Command: ${this.resolveCommandName(row.commandId)} (${row.commandId})`,
@@ -2888,7 +3448,7 @@ export class FleetMatrixView extends ItemView {
           `${vault.config.name} already matches ${fromVaultName}.`
         );
       },
-    }).open();
+    }));
   }
 
   private renderHotkeyCell(
@@ -3104,10 +3664,13 @@ export class FleetMatrixView extends ItemView {
           .setTitle("Copy command ID")
           .setIcon("copy")
           .onClick(() => {
-            void navigator.clipboard
-              .writeText(row.commandId)
-              .then(() => new Notice(`Copied ${row.commandId}`))
-              .catch(() => new Notice("Clipboard is unavailable."));
+            void copyTextInHostWindow(td, row.commandId).then((ok) => {
+              if (ok) {
+                showWindowAwareNotice(td.ownerDocument, `Copied ${row.commandId}`);
+              } else {
+                showWindowAwareNotice(td.ownerDocument, "Clipboard is unavailable.");
+              }
+            });
           })
       );
       menu.showAtMouseEvent(evt);
@@ -3149,16 +3712,19 @@ export class FleetMatrixView extends ItemView {
       text: "+ Add vault",
     });
     addBtn.addEventListener("click", () => {
-      new AddVaultModal(this.app, async (rawPath, customName) => {
-        const res = this.plugin
-          .getRegistry()
-          .addManualVault(state, rawPath, customName);
-        if (res.ok) {
-          await this.plugin.saveFleetState();
-          this.render();
-        }
-        return res;
-      }).open();
+      this.openHostModal(
+        new AddVaultModal(this.app, async (rawPath, customName) => {
+          const res = this.plugin
+            .getRegistry()
+            .addManualVault(state, rawPath, customName);
+          if (res.ok) {
+            await this.plugin.saveFleetState();
+            this.render();
+          }
+          return res;
+        }),
+        addBtn
+      );
     });
 
     const hiddenCount = Object.values(state.vaults).filter((v) => v.hidden).length;
@@ -3205,6 +3771,13 @@ export class FleetMatrixView extends ItemView {
       });
 
       const isMissing = !v.exists || !v.hasObsidianDir;
+      const effPolicy = resolveEffectiveVaultPolicy(state, v.config);
+      const roleLabels: Record<VaultRoleProfile, string> = {
+        full: "Full",
+        lite: "Lite",
+        reference: "Reference",
+        custom: "Custom",
+      };
       const badges = cardTop.createDiv({ cls: "vfs-btn-row" });
       if (isMissing) {
         badges.createSpan({ cls: "vfs-badge vfs-badge-warn", text: "Not found on disk" });
@@ -3213,8 +3786,28 @@ export class FleetMatrixView extends ItemView {
       } else if (v.isOpenInObsidian) {
         badges.createSpan({ cls: "vfs-badge vfs-badge-warn", text: "Open window" });
       }
+      const roleDescriptions: Record<VaultRoleProfile, string> = {
+        full: "Full workstation role preset — broad suite access.",
+        lite: "Lite reading role preset — focused reading and citation tools.",
+        reference: "Reference archive role preset — minimal drafting/reference stack.",
+        custom: "Custom role preset — tailored exclusion rules.",
+      };
+      const roleBadge = badges.createSpan({
+        cls: "vfs-badge vfs-role-badge",
+        text: roleLabels[v.config.profile] || "Custom",
+      });
+      setTip(roleBadge, roleDescriptions[v.config.profile] || roleDescriptions.custom);
+      if (v.config.isolatedVault) {
+        badges.createSpan({
+          cls: "vfs-badge vfs-isolated-badge",
+          text: "Isolated",
+        });
+      }
       if (state.autoSync?.enabled && !isMissing) {
-        const autoIncluded = v.config.enabledInFleet && !v.config.excludeFromAutoSync;
+        const autoIncluded =
+          v.config.enabledInFleet &&
+          !v.config.excludeFromAutoSync &&
+          !v.config.isolatedVault;
         badges.createSpan({
           cls: autoIncluded
             ? "vfs-badge vfs-badge-autosync"
@@ -3273,21 +3866,27 @@ export class FleetMatrixView extends ItemView {
         });
       }
 
-      const exclCount =
-        v.config.excludedPlugins.length +
-        v.config.excludedSnippets.length +
-        v.config.excludedThemes.length +
-        v.config.excludedCorePlugins.length;
+      const exclLabel =
+        effPolicy.inheritedCount > 0
+          ? `Exclusions (${effPolicy.vaultOnlyCount} +${effPolicy.inheritedCount} inh.)`
+          : `Exclusions (${effPolicy.vaultOnlyCount})`;
 
       const exclBtn = rightBtns.createEl("button", {
         cls: "vfs-mini-btn",
-        text: `Exclusions (${exclCount})`,
+        text: exclLabel,
       });
+      setTip(
+        exclBtn,
+        `${effPolicy.vaultOnlyCount} vault-specific exclusion(s) and ${effPolicy.inheritedCount} inherited from global/role policy.`
+      );
       exclBtn.addEventListener("click", () => {
-        new VaultExclusionsModal(this.app, v.config, snapshot, async () => {
-          await this.plugin.saveFleetState();
-          this.render();
-        }).open();
+        this.openHostModal(
+          new VaultExclusionsModal(this.app, v.config, snapshot, async () => {
+            await this.plugin.saveFleetState();
+            this.render();
+          }),
+          exclBtn
+        );
       });
 
       if (!v.isCurrentVault) {
@@ -3359,7 +3958,7 @@ export class FleetMatrixView extends ItemView {
       );
       clearAllBtn.addEventListener("click", () => {
         const vaultPath = this.selectedBackupVaultPath;
-        new ConfirmActionModal(this.app, {
+        this.openHostModal(new ConfirmActionModal(this.app, {
           title: `Clear all rollback snapshots for ${selectedBkVaultName}?`,
           lines: [
             `This permanently deletes all ${backups.length} saved pre-sync snapshot(s) in ${selectedBkVaultName}'s ${this.app.vault.configDir}/.vault-fleet-backups folder.`,
@@ -3380,7 +3979,7 @@ export class FleetMatrixView extends ItemView {
             }
             this.render();
           },
-        }).open();
+        }));
       });
     }
 
@@ -3409,7 +4008,7 @@ export class FleetMatrixView extends ItemView {
         });
         restoreBtn.addEventListener("click", () => {
           const vaultPath = this.selectedBackupVaultPath;
-          new ConfirmActionModal(this.app, {
+          this.openHostModal(new ConfirmActionModal(this.app, {
             title: `Restore snapshot in ${bk.targetVaultName}?`,
             lines: [
               `${new Date(bk.createdAt).toLocaleString()}: ${bk.summary}`,
@@ -3430,7 +4029,7 @@ export class FleetMatrixView extends ItemView {
               }
               this.render();
             },
-          }).open();
+          }));
         });
 
         const deleteBtn = rowActs.createEl("button", {
@@ -3440,7 +4039,7 @@ export class FleetMatrixView extends ItemView {
         setTip(deleteBtn, "Permanently delete this rollback snapshot", "top");
         deleteBtn.addEventListener("click", () => {
           const vaultPath = this.selectedBackupVaultPath;
-          new ConfirmActionModal(this.app, {
+          this.openHostModal(new ConfirmActionModal(this.app, {
             title: `Delete rollback snapshot in ${bk.targetVaultName}?`,
             lines: [
               `${new Date(bk.createdAt).toLocaleString()} — ${bk.summary}`,
@@ -3459,9 +4058,881 @@ export class FleetMatrixView extends ItemView {
               }
               this.render();
             },
-          }).open();
+          }));
         });
       }
+    }
+  }
+
+  private parseCommaIds(raw: string): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const part of raw.split(",")) {
+      const trimmed = part.trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+    return out;
+  }
+
+  private openBlueprintPreviewModal(
+    blueprint: FleetProfileBlueprint,
+    targetVault: DiscoveredVaultStatus
+  ): void {
+    const state = this.plugin.getFleetState();
+    const sourcePath = this.selectedSourceVaultPath;
+    const plan = planBlueprintApply(
+      blueprint,
+      targetVault.config.path,
+      targetVault.config,
+      state,
+      {
+        configDirName: targetVault.configDirName || this.app.vault.configDir,
+        sourceVaultPathForPluginInstall: sourcePath,
+        applySuiteConfig: true,
+      }
+    );
+
+    const lines: string[] = [
+      `Blueprint: ${blueprint.name} (${blueprint.format})`,
+      `Target vault: ${targetVault.config.name}`,
+    ];
+    if (plan.isolatedBlocked) {
+      lines.push(
+        "Blocked: this vault is marked isolated. Turn off isolation in the inheritance table below to allow blueprint writes."
+      );
+    } else {
+      lines.push(`Plugins to enable/install: ${plan.pluginsToEnable.length}${plan.pluginsToEnable.length ? ` (${plan.pluginsToEnable.slice(0, 6).join(", ")})` : ""}`);
+      if (plan.pluginsMissingLocally.length > 0) {
+        lines.push(`Not installed locally (skipped): ${plan.pluginsMissingLocally.join(", ")}`);
+      }
+      lines.push(`CSS snippets to write: ${plan.snippetsToWrite.length}`);
+      lines.push(`Core plugin toggles to change: ${plan.corePluginChanges.length}`);
+      lines.push(`Additive hotkeys to add: ${plan.hotkeyChanges.length}`);
+      lines.push(
+        `Suite config channels to merge: ${plan.suiteChannelsToMerge.length > 0 ? plan.suiteChannelsToMerge.join(", ") : "none"}`
+      );
+      if (plan.skippedExcluded.length > 0) {
+        lines.push(`Skipped by policy exclusions: ${plan.skippedExcluded.length}`);
+      }
+    }
+
+    this.openHostModal(new ConfirmActionModal(this.app, {
+      title: plan.isolatedBlocked
+        ? `Blueprint blocked for ${targetVault.config.name}`
+        : `Apply blueprint to ${targetVault.config.name}?`,
+      lines,
+      confirmText: plan.isolatedBlocked ? "OK" : "Apply blueprint",
+      footnote: plan.isolatedBlocked
+        ? "No files were modified."
+        : "A rollback snapshot of plugin/appearance/core/hotkey configs and touched suite data.json files is saved before writing.",
+      onConfirm: () => {
+        if (plan.isolatedBlocked) return;
+        const res = applyBlueprintToVault(
+          blueprint,
+          targetVault.config.path,
+          targetVault.config,
+          this.plugin.getFleetState(),
+          this.plugin.getSyncEngine(),
+          {
+            configDirName: targetVault.configDirName || this.app.vault.configDir,
+            sourceVaultPathForPluginInstall: sourcePath,
+            applySuiteConfig: true,
+          }
+        );
+        if (res.warnings.length > 0) {
+          new Notice(`Vault Fleet Sync: ${res.warnings[0]}`, 7000);
+        } else {
+          new Notice(
+            `Vault Fleet Sync: Applied ${res.appliedCount} blueprint change(s) to ${targetVault.config.name} (rollback snapshot saved).`,
+            6000
+          );
+        }
+        this.render();
+      },
+    }));
+  }
+
+  private renderSuiteCompanionCatalog(
+    container: HTMLElement,
+    activeVaults: DiscoveredVaultStatus[]
+  ): void {
+    const appAny = this.app as unknown as {
+      plugins?: { manifests?: Record<string, unknown>; plugins?: Record<string, unknown> };
+    };
+    const manifests = appAny.plugins?.manifests || {};
+    const enabled = appAny.plugins?.plugins || {};
+    const obsidianRepos = [
+      { id: "taxonomy-zotero-sync", layer: "L0", name: "Zotero Desk & Library Sentinel", slug: "Asstrole/obsidian-taxonomy-zotero-sync" },
+      { id: "taxonomy-notetaker", layer: "L1", name: "Taxonomy Note-Taker", slug: "Asstrole/obsidian-taxonomy-notetaker" },
+      { id: "qualitative-studio", layer: "L1.5", name: "Qualitative Studio", slug: "Asstrole/obsidian-qualitative-studio" },
+      { id: "taxonomy-pdf-triage", layer: "L2", name: "Taxonomy Triage", slug: "Asstrole/obsidian-taxonomy-triage" },
+      { id: "taxonomy-constellation", layer: "L3", name: "Taxonomy Constellation", slug: "Asstrole/obsidian-taxonomy-constellation" },
+      { id: "evidence-loom", layer: "L3.5", name: "Evidence Loom", slug: "Asstrole/obsidian-evidence-loom" },
+      { id: "citation-provenance", layer: "L4", name: "Citation Provenance Auditor", slug: "Asstrole/obsidian-citation-provenance" },
+      { id: "atelier-organon", layer: "L5", name: "Atelier Organon", slug: "Asstrole/obsidian-atelier-organon" },
+      { id: "vault-fleet-sync", layer: "L5", name: "Vault Fleet Sync", slug: "Asstrole/obsidian-vault-fleet-sync" },
+    ];
+    const zoteroRepos = [
+      { layer: "L0", name: "Library Sentinel for Zotero", slug: "Asstrole/zotero-library-sentinel" },
+      { layer: "L1", name: "Taxonomy Note-Taker for Zotero", slug: "Asstrole/zotero-taxonomy-notetaker" },
+      { layer: "L2", name: "Taxonomy Triage for Zotero", slug: "Asstrole/zotero-taxonomy-triage" },
+      { layer: "L3", name: "Taxonomy Constellation for Zotero", slug: "Asstrole/zotero-taxonomy-constellation" },
+      { layer: "L4", name: "Citation Provenance for Zotero", slug: "Asstrole/zotero-citation-provenance" },
+      { layer: "L5", name: "Atelier Organon for Zotero", slug: "Asstrole/zotero-atelier-organon" },
+    ];
+    const missingObs = obsidianRepos.filter((r) => !manifests[r.id] && !enabled[r.id]);
+    const installedObsCount = obsidianRepos.length - missingObs.length;
+
+    const details = container.createEl("details", {
+      cls: "vfs-suite-catalog-drawer",
+    });
+    if (activeVaults.length <= 1 || missingObs.length > 0) details.open = true;
+    const summary = details.createEl("summary", {
+      cls: "vfs-suite-catalog-summary aa-clickable",
+    });
+    const sumLeft = summary.createDiv({ cls: "vfs-suite-catalog-sum-left" });
+    sumLeft.createSpan({
+      cls: "vfs-suite-catalog-kicker",
+      text: "Suite companion catalog",
+    });
+    sumLeft.createSpan({
+      cls: "vfs-suite-catalog-sub",
+      text: "BRAT & GitHub releases",
+    });
+    const sumRight = summary.createDiv({ cls: "vfs-suite-catalog-sum-pills" });
+    sumRight.createSpan({
+      cls: `vfs-catalog-stat-pill ${
+        missingObs.length === 0 ? "is-ok" : "is-warn"
+      }`,
+      text: `${installedObsCount}/${obsidianRepos.length} Obsidian`,
+    });
+    sumRight.createSpan({
+      cls: "vfs-catalog-stat-pill is-zotero",
+      text: "6 Zotero .xpi",
+    });
+    sumRight.createSpan({
+      cls: "vfs-catalog-stat-pill is-mcp",
+      text: "1 Python MCP",
+    });
+
+    const bodyWrap = details.createDiv({ cls: "vfs-suite-catalog-body" });
+    const note = bodyWrap.createDiv({ cls: "vfs-muted" });
+    note.setText(
+      activeVaults.length <= 1
+        ? "Install companions into this vault via BRAT (beta) or GitHub Releases, then add secondary vaults in the Vaults tab to replicate across your fleet. Offline catalog — zero background network calls."
+        : "Install any missing Aporia Atelier companions via BRAT or GitHub Releases, then replicate them across your active vaults with Sync from source. Offline catalog — zero background network calls."
+    );
+
+    if (missingObs.length > 0) {
+      const bulkRow = bodyWrap.createDiv({ cls: "vfs-btn-row" });
+      const copyAllBtn = bulkRow.createEl("button", {
+        type: "button",
+        cls: "vfs-mini-btn",
+        text: `Copy missing BRAT slugs (${missingObs.length})`,
+      });
+      copyAllBtn.addEventListener("click", () => {
+        const text = missingObs.map((r) => r.slug).join("\n");
+        void copyTextInHostWindow(copyAllBtn, text);
+        showWindowAwareNotice(
+          copyAllBtn.ownerDocument,
+          `Copied ${missingObs.length} BRAT slug(s) to clipboard.`,
+          3200
+        );
+      });
+    }
+
+    const layerToneClass = (layer: string): string => {
+      if (layer === "L0") return "is-l0";
+      if (layer === "L1") return "is-l1";
+      if (layer === "L1.5") return "is-l15";
+      if (layer === "L2") return "is-l2";
+      if (layer === "L3") return "is-l3";
+      if (layer === "L3.5") return "is-l35";
+      if (layer === "L4") return "is-l4";
+      return "is-l5";
+    };
+
+    const list = bodyWrap.createDiv({ cls: "vfs-catalog-list" });
+    for (const r of obsidianRepos) {
+      const isInstalled = Boolean(manifests[r.id] || enabled[r.id]);
+      const row = list.createDiv({ cls: "vfs-catalog-row" });
+      row.createSpan({
+        cls: `vfs-catalog-layer ${layerToneClass(r.layer)}`,
+        text: `${r.layer} · Obsidian`,
+      });
+      const descWrap = row.createDiv({ cls: "vfs-catalog-row-main" });
+      descWrap.createSpan({ cls: "vfs-catalog-name", text: r.name });
+      descWrap.createSpan({ cls: "vfs-catalog-slug", text: r.slug });
+      row.createSpan({
+        cls: `vfs-catalog-state ${isInstalled ? "is-ok" : "is-missing"}`,
+        text: isInstalled ? "Installed" : "Missing",
+      });
+      const copyBtn = row.createEl("button", {
+        type: "button",
+        cls: "vfs-mini-btn",
+        text: "Copy BRAT slug",
+      });
+      copyBtn.addEventListener("click", () => {
+        void copyTextInHostWindow(copyBtn, r.slug);
+        showWindowAwareNotice(
+          copyBtn.ownerDocument,
+          `Copied BRAT slug: ${r.slug}`,
+          2600
+        );
+      });
+      const relA = row.createEl("a", {
+        cls: "vfs-mini-btn",
+        text: "Release ↗",
+        attr: {
+          href: `https://github.com/${r.slug}/releases/latest`,
+          target: "_blank",
+          rel: "noopener noreferrer",
+        },
+      });
+      relA.setAttribute(
+        "aria-label",
+        `Open latest GitHub release for ${r.name}`
+      );
+    }
+    for (const z of zoteroRepos) {
+      const row = list.createDiv({ cls: "vfs-catalog-row" });
+      row.createSpan({
+        cls: `vfs-catalog-layer ${layerToneClass(z.layer)}`,
+        text: `${z.layer} · Zotero`,
+      });
+      const descWrap = row.createDiv({ cls: "vfs-catalog-row-main" });
+      descWrap.createSpan({ cls: "vfs-catalog-name", text: z.name });
+      descWrap.createSpan({ cls: "vfs-catalog-slug", text: z.slug });
+      const relA = row.createEl("a", {
+        cls: "vfs-mini-btn",
+        text: "⬇ .xpi release ↗",
+        attr: {
+          href: `https://github.com/${z.slug}/releases/latest`,
+          target: "_blank",
+          rel: "noopener noreferrer",
+        },
+      });
+      relA.setAttribute(
+        "aria-label",
+        `Download Zotero .xpi release for ${z.name}`
+      );
+    }
+    const mcpRow = list.createDiv({ cls: "vfs-catalog-row" });
+    mcpRow.createSpan({
+      cls: "vfs-catalog-layer is-l5",
+      text: "L5 · MCP",
+    });
+    const mcpDesc = mcpRow.createDiv({ cls: "vfs-catalog-row-main" });
+    mcpDesc.createSpan({
+      cls: "vfs-catalog-name",
+      text: "Aporia Atelier MCP Server",
+    });
+    mcpDesc.createSpan({
+      cls: "vfs-catalog-slug",
+      text: "Asstrole/aporia-atelier-mcp",
+    });
+    mcpRow.createEl("a", {
+      cls: "vfs-mini-btn",
+      text: "GitHub ↗",
+      attr: {
+        href: "https://github.com/Asstrole/aporia-atelier-mcp",
+        target: "_blank",
+        rel: "noopener noreferrer",
+      },
+    });
+  }
+
+  private renderSuiteAndBlueprintsTab(
+    container: HTMLElement,
+    snapshot: FleetSnapshot,
+    activeVaults: DiscoveredVaultStatus[]
+  ): void {
+    const state = this.plugin.getFleetState();
+    const existingVaults = snapshot.vaults.filter((v) => v.exists && v.hasObsidianDir);
+    const sourceVault =
+      existingVaults.find((v) => v.config.path === this.selectedSourceVaultPath) ||
+      existingVaults[0];
+    if (
+      !this.blueprintTargetVaultPath ||
+      !existingVaults.some((v) => v.config.path === this.blueprintTargetVaultPath)
+    ) {
+      this.blueprintTargetVaultPath = snapshot.currentVaultPath;
+    }
+    const uiTheme = container.ownerDocument.body.classList.contains("theme-light")
+      ? "light"
+      : "dark";
+
+    // ── Section 1: Aporia Atelier Suite Sync Command Deck ───────────────────
+    const suiteDeck = container.createDiv({ cls: "vfs-suite-command-deck" });
+    const suiteHead = suiteDeck.createDiv({ cls: "vfs-suite-command-top" });
+    const suiteTitleGroup = suiteHead.createDiv({
+      cls: "vfs-suite-heading-group",
+    });
+    const suiteOrbBtn = suiteTitleGroup.createEl("button", {
+      type: "button",
+      cls: "vfs-suite-heading-orb",
+    });
+    setTip(
+      suiteOrbBtn,
+      "Aporia Atelier Suite · Click to open Command Center",
+      "top"
+    );
+    appendSafeSvg(suiteOrbBtn, renderAporiaAtelierOrbSVG(34));
+    suiteOrbBtn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const appAny = this.app as unknown as {
+        plugins?: { plugins?: Record<string, Record<string, unknown>> };
+        commands?: {
+          commands?: Record<string, unknown>;
+          executeCommandById?: (id: string) => void;
+        };
+      };
+      const ccPlugin = appAny.plugins?.plugins?.["taxonomy-pdf-triage"];
+      if (ccPlugin && typeof ccPlugin.activateCommandCenterView === "function") {
+        (ccPlugin.activateCommandCenterView as (tab?: string) => void)("cockpit");
+        return;
+      }
+      if (appAny.commands?.commands?.["taxonomy-pdf-triage:open-command-center"]) {
+        appAny.commands.executeCommandById?.(
+          "taxonomy-pdf-triage:open-command-center"
+        );
+        return;
+      }
+      appAny.commands?.executeCommandById?.("vault-fleet-sync:open-fleet-guide");
+    });
+    const suiteHeadingStack = suiteTitleGroup.createDiv({
+      cls: "vfs-suite-heading-stack",
+    });
+    const suiteHeadingLine = suiteHeadingStack.createDiv({
+      cls: "vfs-suite-heading-line",
+    });
+    suiteHeadingLine.createEl("h3", {
+      cls: "vfs-section-heading vfs-suite-deck-title",
+      text: "Aporia Atelier suite sync",
+    });
+    suiteHeadingLine.createSpan({
+      cls: "vfs-suite-deck-kicker",
+      text: "5 whitelisted channels",
+    });
+
+    const suitePreviewBtn = suiteHead.createEl("button", {
+      cls: "mod-cta",
+      text: `Preview & sync from ${sourceVault?.config.name || "source"}…`,
+    });
+    suitePreviewBtn.disabled =
+      !sourceVault || this.selectedSuiteChannels.size === 0;
+
+    const guardRow = suiteDeck.createDiv({ cls: "vfs-suite-guard-strip" });
+    const guardPills = guardRow.createDiv({ cls: "vfs-suite-guard-pills" });
+    guardPills.createSpan({
+      cls: "vfs-guard-pill is-safe",
+      text: "✓ 5 portable channels",
+    });
+    guardPills.createSpan({
+      cls: "vfs-guard-pill is-shield",
+      text: "⊘ Zero API keys or caches",
+    });
+    guardPills.createSpan({
+      cls: "vfs-guard-pill is-rollback",
+      text: "↺ Pre-write rollback snapshot",
+    });
+    guardRow.createDiv({
+      cls: "vfs-suite-guard-copy",
+      text: "Broadcasts only whitelisted Aporia Atelier schemas across active vaults — API keys, run ledgers, and local Zotero annotation caches stay strictly excluded.",
+    });
+
+    this.renderSuiteCompanionCatalog(container, activeVaults);
+
+    const isChronIsolated =
+      state.syncCategories.isolateStudyChroniclesPerVault !== false;
+    const chronIsoRow = container.createDiv({
+      cls: `vfs-chronicle-shield-card ${
+        isChronIsolated ? "is-isolated" : "is-mirrored"
+      }`,
+    });
+    const chronLeft = chronIsoRow.createDiv({
+      cls: "vfs-chronicle-shield-left",
+    });
+    const shieldIconHost = chronLeft.createDiv({
+      cls: "vfs-chronicle-shield-icon",
+    });
+    appendSafeSvg(
+      shieldIconHost,
+      renderChronicleIsolationShieldSVG(isChronIsolated, uiTheme)
+    );
+    const chronIsoCopy = chronLeft.createDiv({
+      cls: "vfs-chronicle-shield-copy",
+    });
+    const chronHeadLine = chronIsoCopy.createDiv({
+      cls: "vfs-chronicle-shield-head",
+    });
+    chronHeadLine.createSpan({
+      cls: "vfs-chronicle-shield-kicker",
+      text: "Per-vault Study Chronicle isolation",
+    });
+    chronHeadLine.createSpan({
+      cls: `vfs-chronicle-shield-badge ${
+        isChronIsolated ? "is-on" : "is-off"
+      }`,
+      text: isChronIsolated ? "Active · default" : "Off · mirroring",
+    });
+    chronIsoCopy.createDiv({
+      cls: "vfs-chronicle-shield-desc",
+      text: "Keeps each vault's active Study Chronicle and run history (chronicle-history.json) independent across research vaults, even when syncing plugins or data.json.",
+    });
+    const chronIsoLabel = chronIsoRow.createEl("label", {
+      cls: "vfs-chronicle-toggle-pill",
+    });
+    const chronIsoCb = chronIsoLabel.createEl("input", { type: "checkbox" });
+    chronIsoCb.checked = isChronIsolated;
+    chronIsoLabel.createSpan({ text: "Isolate per vault" });
+    chronIsoCb.addEventListener("change", () => {
+      state.syncCategories.isolateStudyChroniclesPerVault = chronIsoCb.checked;
+      void this.plugin.saveFleetState().then(() => this.render());
+    });
+
+    const suiteRows = scanFleetSuiteAssets(
+      existingVaults,
+      this.app.vault.configDir,
+      state.customSecretPatterns || []
+    );
+
+    const suiteWrap = this.createTableWrap(container, "vfs-suite-table-wrap");
+    const suiteTable = suiteWrap.createEl("table", { cls: "vfs-table vfs-suite-table" });
+    const sThead = suiteTable.createEl("thead").createEl("tr");
+    sThead.createEl("th", { text: "Channel" });
+    sThead.createEl("th", { text: "Status" });
+    for (const v of existingVaults) {
+      const th = sThead.createEl("th", { cls: "vfs-col-vault" });
+      th.createDiv({
+        cls: "vfs-col-vault-name",
+        text: v.config.path === sourceVault?.config.path ? `◆ ${v.config.name}` : v.config.name,
+      });
+      th.createDiv({
+        cls: "vfs-col-vault-sub",
+        text: v.config.isolatedVault
+          ? "Isolated"
+          : v.config.enabledInFleet
+          ? "Active"
+          : "Paused",
+      });
+    }
+
+    const sTbody = suiteTable.createEl("tbody");
+    for (const row of suiteRows) {
+      const tr = sTbody.createEl("tr");
+      const tdCh = tr.createEl("td", { cls: "vfs-suite-ch-cell" });
+      const lbl = tdCh.createEl("label", { cls: "vfs-inline-toggle" });
+      const cb = lbl.createEl("input", { type: "checkbox" });
+      cb.checked = this.selectedSuiteChannels.has(row.channelId);
+      cb.addEventListener("change", () => {
+        if (cb.checked) this.selectedSuiteChannels.add(row.channelId);
+        else this.selectedSuiteChannels.delete(row.channelId);
+        suitePreviewBtn.disabled = !sourceVault || this.selectedSuiteChannels.size === 0;
+      });
+      lbl.createSpan({ cls: "vfs-item-title", text: row.label });
+      tdCh.createDiv({ cls: "vfs-suite-ch-desc", text: row.description });
+
+      const tdStatus = tr.createEl("td", { cls: "vfs-status-cell" });
+      tdStatus.createSpan({
+        cls: row.hasDrift ? "vfs-badge vfs-badge-warn" : "vfs-badge vfs-badge-ok",
+        text: row.hasDrift ? "Drift" : "In sync",
+      });
+
+      for (const v of existingVaults) {
+        const td = tr.createEl("td", { cls: "vfs-status-cell" });
+        const st = row.byVault[v.config.path];
+        if (v.config.isolatedVault) {
+          td.createSpan({ cls: "vfs-isolated-badge", text: "Isolated" });
+        } else if (st?.present) {
+          td.createSpan({ cls: "vfs-cell-pill is-ok", text: st.summary });
+        } else {
+          td.createSpan({ cls: "vfs-muted", text: "Not set" });
+        }
+      }
+    }
+
+    suitePreviewBtn.addEventListener("click", () => {
+      if (!sourceVault) return;
+      const targets = activeVaults.filter((v) => v.config.path !== sourceVault.config.path);
+      const channels = Array.from(this.selectedSuiteChannels);
+      const plan = planSuiteAssetSync(
+        sourceVault,
+        targets,
+        channels,
+        this.plugin.getFleetState(),
+        sourceVault.configDirName || this.app.vault.configDir
+      );
+      if (plan.actions.length === 0) {
+        new Notice(
+          `Vault Fleet Sync: All selected suite channels already match (${plan.skippedIsolatedCount} isolated skipped, ${plan.skippedExcludedCount} excluded skipped).`
+        );
+        return;
+      }
+      this.openHostModal(
+        new SuiteSyncPreviewModal(this.app, {
+          plan,
+          onConfirm: (chosenPlan) => {
+            if (chosenPlan.actions.length === 0) return;
+            const res = executeSuiteAssetSync(
+              chosenPlan,
+              this.plugin.getSyncEngine(),
+              this.plugin.getFleetState(),
+              sourceVault.configDirName || this.app.vault.configDir
+            );
+            new Notice(
+              `Vault Fleet Sync: Applied ${res.appliedCount} suite channel update(s) (${res.backups.length} rollback snapshot(s) saved).`,
+              6000
+            );
+            this.render();
+          },
+        }),
+        suitePreviewBtn
+      );
+    });
+
+    // ── Section 2: Researcher Profile Blueprints (.fleet-profile.json) ──────
+    const bpHead = container.createDiv({ cls: "vfs-preview-toolbar vfs-mt-18" });
+    bpHead.createEl("h3", {
+      cls: "vfs-section-heading",
+      text: "Researcher profile blueprints (.fleet-profile.json)",
+    });
+    const bpHeadBtns = bpHead.createDiv({ cls: "vfs-btn-row" });
+
+    const exportBtn = bpHeadBtns.createEl("button", {
+      cls: "vfs-btn",
+      text: "Export current vault",
+    });
+    const copyBpBtn = bpHeadBtns.createEl("button", {
+      cls: "vfs-mini-btn",
+      text: "Copy JSON",
+    });
+    const dlBpBtn = bpHeadBtns.createEl("button", {
+      cls: "vfs-mini-btn",
+      text: "Download file",
+    });
+
+    const bpCard = container.createDiv({ cls: "vfs-blueprint-panel" });
+    const bpRow = bpCard.createDiv({ cls: "vfs-blueprint-controls" });
+    bpRow.createSpan({ cls: "vfs-muted", text: "Target vault for blueprint apply:" });
+    const tgtSelect = bpRow.createEl("select", { cls: "dropdown" });
+    for (const v of existingVaults) {
+      const opt = tgtSelect.createEl("option", {
+        value: v.config.path,
+        text: v.config.isolatedVault ? `${v.config.name} (isolated)` : v.config.name,
+      });
+      if (v.config.path === this.blueprintTargetVaultPath) opt.selected = true;
+    }
+    tgtSelect.addEventListener("change", () => {
+      this.blueprintTargetVaultPath = tgtSelect.value;
+    });
+
+    const bpTextarea = bpCard.createEl("textarea", {
+      cls: "vfs-blueprint-textarea",
+      placeholder:
+        'Paste an "aporia-fleet-profile-v1" blueprint JSON here, click Export current vault, or load a starter preset below.',
+    });
+    bpTextarea.setAttribute("aria-label", "Profile blueprint JSON");
+    bpTextarea.value = this.blueprintDraftJson;
+    bpTextarea.addEventListener("input", () => {
+      this.blueprintDraftJson = bpTextarea.value;
+    });
+
+    const bpActions = bpCard.createDiv({ cls: "vfs-btn-row vfs-mt-8" });
+    const previewBpBtn = bpActions.createEl("button", {
+      cls: "mod-cta",
+      text: "Preview blueprint apply…",
+    });
+    bpActions.createSpan({
+      cls: "vfs-muted",
+      text: "Format: aporia-fleet-profile-v1 · zero absolute paths · secret-scrubbed",
+    });
+
+    exportBtn.addEventListener("click", () => {
+      const res = exportVaultProfileBlueprint(
+        sourceVault?.config.path || this.plugin.getCurrentVaultPath(),
+        {
+          name: `${sourceVault?.config.name || "Vault"} blueprint`,
+          description: `Exported from ${sourceVault?.config.name || "vault"} (secret-scrubbed, portable).`,
+          roleProfile: sourceVault?.config.profile || "full",
+          configDirName: sourceVault?.configDirName || this.app.vault.configDir,
+          includeSuiteConfig: true,
+          customSecretPatterns: state.customSecretPatterns || [],
+        }
+      );
+      this.blueprintDraftJson = res.json;
+      bpTextarea.value = res.json;
+      new Notice(
+        `Vault Fleet Sync: Exported blueprint "${res.blueprint.name}" (${res.scrubbedKeyCount} secret key(s) scrubbed).`
+      );
+    });
+
+    copyBpBtn.addEventListener("click", () => {
+      const text = bpTextarea.value.trim();
+      if (!text) {
+        showWindowAwareNotice(copyBpBtn.ownerDocument, "Export or load a blueprint first.");
+        return;
+      }
+      void copyTextInHostWindow(copyBpBtn, text).then((ok) => {
+        if (ok) {
+          showWindowAwareNotice(copyBpBtn.ownerDocument, "Copied blueprint JSON to clipboard.");
+        } else {
+          showWindowAwareNotice(copyBpBtn.ownerDocument, "Clipboard write unavailable.");
+        }
+      });
+    });
+
+    dlBpBtn.addEventListener("click", () => {
+      const text = bpTextarea.value.trim();
+      if (!text) {
+        new Notice("Export or load a blueprint first.");
+        return;
+      }
+      const parsed = parseAndValidateProfileBlueprint(text);
+      const slug = (parsed.ok ? parsed.blueprint.name : "vault-profile")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "vault-profile";
+      const blob = new Blob([text], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = container.createEl("a", {
+        href: url,
+        attr: { download: `${slug}.fleet-profile.json` },
+      });
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    previewBpBtn.addEventListener("click", () => {
+      const parsed = parseAndValidateProfileBlueprint(bpTextarea.value);
+      if (!parsed.ok) {
+        new Notice(`Vault Fleet Sync: ${parsed.error}`, 7000);
+        return;
+      }
+      const tgt = existingVaults.find((v) => v.config.path === this.blueprintTargetVaultPath);
+      if (!tgt) {
+        new Notice("Select a valid target vault.");
+        return;
+      }
+      this.openBlueprintPreviewModal(parsed.blueprint, tgt);
+    });
+
+    const starters = getStarterProfileBlueprints();
+    const starterGrid = container.createDiv({ cls: "vfs-blueprint-starters" });
+    for (const st of starters) {
+      const card = starterGrid.createDiv({
+        cls: `vfs-blueprint-card is-role-${st.roleProfile}`,
+      });
+      const top = card.createDiv({ cls: "vfs-blueprint-card-top" });
+      top.createSpan({ cls: "vfs-item-title", text: st.name });
+      const stRoleBadge = top.createSpan({
+        cls: "vfs-badge vfs-role-badge",
+        text: st.roleProfile,
+      });
+      setTip(stRoleBadge, `Role preset: ${st.roleProfile}`);
+      card.createDiv({ cls: "vfs-muted", text: st.description });
+      card.createDiv({
+        cls: "vfs-suite-ch-desc",
+        text: `${st.plugins.enabledIds.length} plugins · ${Object.keys(st.corePlugins).length} core rules`,
+      });
+      const btns = card.createDiv({ cls: "vfs-btn-row vfs-mt-8" });
+      const loadBtn = btns.createEl("button", {
+        cls: "vfs-mini-btn",
+        text: "Load JSON",
+      });
+      loadBtn.addEventListener("click", () => {
+        this.blueprintDraftJson = JSON.stringify(st, null, 2) + "\n";
+        bpTextarea.value = this.blueprintDraftJson;
+      });
+      const applyBtn = btns.createEl("button", {
+        cls: "vfs-mini-btn",
+        text: "Preview apply…",
+      });
+      applyBtn.addEventListener("click", () => {
+        const tgt = existingVaults.find((v) => v.config.path === this.blueprintTargetVaultPath);
+        if (!tgt) return;
+        this.openBlueprintPreviewModal(st, tgt);
+      });
+    }
+
+    // ── Section 3: Global → Vault Inheritance ───────────────────────────────
+    const inhHead = container.createDiv({ cls: "vfs-preview-toolbar vfs-mt-18" });
+    inhHead.createEl("h3", {
+      cls: "vfs-section-heading",
+      text: "Global-to-vault policy inheritance",
+    });
+
+    const gp = sanitizeGlobalPolicy(state.globalPolicy);
+    const globalCard = container.createDiv({ cls: "vfs-inherit-panel" });
+    globalCard.createDiv({
+      cls: "vfs-muted",
+      text: "Precedence: Global defaults → Role preset → minus pinned includes → plus per-vault exclusions (always win). Comma-separate item IDs.",
+    });
+    const globalGrid = globalCard.createDiv({ cls: "vfs-inherit-grid" });
+    const makeGlobalInput = (label: string, values: string[], placeholder: string): HTMLInputElement => {
+      const wrap = globalGrid.createEl("label", { cls: "vfs-inherit-field" });
+      wrap.createSpan({ cls: "vfs-inherit-label", text: label });
+      const input = wrap.createEl("input", {
+        type: "text",
+        cls: "vfs-search-input",
+        value: values.join(", "),
+        placeholder,
+      });
+      return input;
+    };
+    const inPlugins = makeGlobalInput(
+      "Default excluded plugins",
+      gp.defaultExcludedPlugins,
+      "e.g. heavy-plugin-a, demo-plugin"
+    );
+    const inSnippets = makeGlobalInput(
+      "Default excluded snippets",
+      gp.defaultExcludedSnippets,
+      "e.g. draft-watermarks"
+    );
+    const inThemes = makeGlobalInput(
+      "Default excluded themes",
+      gp.defaultExcludedThemes,
+      "e.g. ExperimentalTheme"
+    );
+    const inCore = makeGlobalInput(
+      "Default excluded core plugins",
+      gp.defaultExcludedCorePlugins,
+      "e.g. publish, sync"
+    );
+
+    const saveGlobalRow = globalCard.createDiv({ cls: "vfs-btn-row vfs-mt-8" });
+    const saveGlobalBtn = saveGlobalRow.createEl("button", {
+      cls: "vfs-btn",
+      text: "Save global defaults",
+    });
+    saveGlobalBtn.addEventListener("click", () => {
+      void (async () => {
+        const cur = this.plugin.getFleetState();
+        const nextGp = sanitizeGlobalPolicy(cur.globalPolicy);
+        nextGp.defaultExcludedPlugins = this.parseCommaIds(inPlugins.value);
+        nextGp.defaultExcludedSnippets = this.parseCommaIds(inSnippets.value);
+        nextGp.defaultExcludedThemes = this.parseCommaIds(inThemes.value);
+        nextGp.defaultExcludedCorePlugins = this.parseCommaIds(inCore.value);
+        cur.globalPolicy = nextGp;
+        await this.plugin.saveFleetState();
+        new Notice("Vault Fleet Sync: Saved global default exclusions.");
+        this.render();
+      })();
+    });
+
+    const inhWrap = this.createTableWrap(container, "vfs-inherit-table-wrap vfs-mt-10");
+    const inhTable = inhWrap.createEl("table", { cls: "vfs-table vfs-inherit-table" });
+    const iHead = inhTable.createEl("thead").createEl("tr");
+    iHead.createEl("th", { text: "Vault" });
+    iHead.createEl("th", { text: "Role" });
+    iHead.createEl("th", { text: "Inherit global" });
+    iHead.createEl("th", { text: "Isolated shield" });
+    iHead.createEl("th", { text: "Effective exclusions" });
+    iHead.createEl("th", { text: "Actions" });
+
+    const iBody = inhTable.createEl("tbody");
+    for (const v of snapshot.vaults) {
+      const eff = resolveEffectiveVaultPolicy(state, v.config);
+      const tr = iBody.createEl("tr");
+
+      const tdName = tr.createEl("td");
+      tdName.createSpan({ cls: "vfs-item-title", text: v.config.name });
+      if (v.config.isolatedVault) {
+        tdName.createSpan({ cls: "vfs-isolated-badge vfs-ml-6", text: "Isolated" });
+      }
+
+      const tdRole = tr.createEl("td");
+      const roleSel = tdRole.createEl("select", { cls: "dropdown" });
+      const roles: Array<{ id: VaultRoleProfile; label: string }> = [
+        { id: "full", label: "Full" },
+        { id: "lite", label: "Lite" },
+        { id: "reference", label: "Reference" },
+        { id: "custom", label: "Custom" },
+      ];
+      for (const r of roles) {
+        const opt = roleSel.createEl("option", { value: r.id, text: r.label });
+        if (v.config.profile === r.id) opt.selected = true;
+      }
+      roleSel.addEventListener("change", () => {
+        void (async () => {
+          v.config.profile = roleSel.value as VaultRoleProfile;
+          await this.plugin.saveFleetState();
+          this.render();
+        })();
+      });
+
+      const tdInh = tr.createEl("td", { cls: "vfs-status-cell" });
+      const inhCb = tdInh.createEl("input", { type: "checkbox" });
+      inhCb.setAttribute("aria-label", `Inherit global policy for ${v.config.name}`);
+      inhCb.checked = v.config.inheritGlobalPolicy !== false;
+      inhCb.addEventListener("change", () => {
+        void (async () => {
+          v.config.inheritGlobalPolicy = inhCb.checked;
+          await this.plugin.saveFleetState();
+          this.render();
+        })();
+      });
+
+      const tdIso = tr.createEl("td", { cls: "vfs-status-cell" });
+      const isoCb = tdIso.createEl("input", { type: "checkbox" });
+      isoCb.setAttribute("aria-label", `Isolate ${v.config.name} from fleet writes`);
+      isoCb.checked = Boolean(v.config.isolatedVault);
+      setTip(
+        isoCb,
+        "Blocks bulk sync, suite sync, blueprint apply, and auto-sync for this vault."
+      );
+      isoCb.addEventListener("change", () => {
+        void (async () => {
+          v.config.isolatedVault = isoCb.checked;
+          await this.plugin.saveFleetState();
+          this.render();
+        })();
+      });
+
+      const tdEff = tr.createEl("td");
+      const pills: Array<{ id: string; origin: "global" | "role" | "vault" }> = [
+        ...eff.effectiveExcludedPlugins.map((id) => ({ id, origin: eff.pluginOrigin[id] || "vault" })),
+        ...eff.effectiveExcludedSnippets.map((id) => ({ id: `${id}.css`, origin: eff.snippetOrigin[id] || "vault" })),
+        ...eff.effectiveExcludedThemes.map((id) => ({ id: `theme:${id}`, origin: eff.themeOrigin[id] || "vault" })),
+        ...eff.effectiveExcludedCorePlugins.map((id) => ({ id: `core:${id}`, origin: eff.coreOrigin[id] || "vault" })),
+      ];
+      if (pills.length === 0) {
+        tdEff.createSpan({ cls: "vfs-muted", text: "None" });
+      } else {
+        const stripEl = tdEff.createDiv({ cls: "vfs-origin-strip" });
+        for (const p of pills.slice(0, 5)) {
+          stripEl.createSpan({
+            cls: `vfs-origin-badge is-${p.origin}`,
+            text: `${p.id} · ${p.origin === "global" ? "Global" : p.origin === "role" ? "Role" : "Vault"}`,
+          });
+        }
+        if (pills.length > 5) {
+          stripEl.createSpan({
+            cls: "vfs-muted",
+            text: `+${pills.length - 5} more`,
+          });
+        }
+      }
+
+      const tdAct = tr.createEl("td");
+      const manageBtn = tdAct.createEl("button", {
+        cls: "vfs-mini-btn",
+        text: "Manage…",
+      });
+      manageBtn.addEventListener("click", () => {
+        this.openHostModal(
+          new VaultExclusionsModal(this.app, v.config, snapshot, async () => {
+            await this.plugin.saveFleetState();
+            this.render();
+          }),
+          manageBtn
+        );
+      });
     }
   }
 
@@ -3486,21 +4957,51 @@ export class FleetMatrixView extends ItemView {
       return;
     }
 
+    const encStatus = this.plugin.getSecretEncryptionStatus();
     const securityBox = container.createDiv({
-      cls: state.secretSync.enabled
+      cls: encStatus.locked
+        ? "vfs-callout vfs-callout-warn"
+        : state.secretSync.enabled
         ? "vfs-callout vfs-callout-ok"
         : "vfs-callout",
     });
-    securityBox.createDiv({
+    const secHead = securityBox.createDiv({ cls: "vfs-sec-head-row" });
+    secHead.createDiv({
       cls: "vfs-item-title",
       text: state.secretSync.enabled
         ? "Local SecretStorage relay is enabled on this machine"
         : "Local SecretStorage relay is off by default",
     });
+    const encBadgeCls = encStatus.locked
+      ? "vfs-enc-badge is-locked"
+      : encStatus.hasLegacyPlaintext
+      ? "vfs-enc-badge is-legacy"
+      : encStatus.isEncrypted
+      ? "vfs-enc-badge is-encrypted"
+      : "vfs-enc-badge is-fallback";
+    const encBadgeText = encStatus.locked
+      ? "Locked · OS keychain unavailable"
+      : encStatus.hasLegacyPlaintext
+      ? `Legacy plaintext (${encStatus.legacyPlaintextCount}) · encrypt recommended`
+      : encStatus.isEncrypted
+      ? `Encrypted · ${encStatus.backendLabel}`
+      : `Plaintext 0600 · ${encStatus.backendLabel}`;
+    secHead.createSpan({ cls: encBadgeCls, text: encBadgeText });
     securityBox.createDiv({
       cls: "vfs-muted",
       text: `Uses only Obsidian's native SecretStorage API. Shared keys are staged owner-only (0600) outside all vault folders at ${relayPath}, so Syncthing, Google Drive, iCloud, Obsidian Sync, and Git never see them. Plaintext keys are never shown here.`,
     });
+    if (encStatus.hasLegacyPlaintext && !encStatus.locked) {
+      const migRow = securityBox.createDiv({ cls: "vfs-btn-row vfs-mt-8" });
+      const migBtn = migRow.createEl("button", {
+        cls: "mod-cta vfs-mini-btn",
+        text: `Encrypt legacy relay now (${encStatus.legacyPlaintextCount})`,
+      });
+      migBtn.addEventListener("click", () => {
+        this.plugin.migrateSecretRelay();
+        this.render();
+      });
+    }
 
     const controlsCard = container.createDiv({ cls: "vfs-secrets-controls" });
     const togglesRow = controlsCard.createDiv({ cls: "vfs-secrets-toggles" });

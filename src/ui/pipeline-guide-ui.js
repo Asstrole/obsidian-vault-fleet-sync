@@ -1,0 +1,8196 @@
+"use strict";
+
+/* Aporia Atelier — Shared Interactive Pipeline Pill & Architecture Dialog (pipeline-guide-ui.js)
+ *
+ * Drop-in Obsidian UI module used across all 9 Aporia Atelier plugins:
+ *  - appendPipelineStagePill(parent, app, stageId): sleek compact clickable pill (20px height)
+ *  - openPipelineGuideModal(app, initialStageId, sourceEl): multi-window safe interactive
+ *    stepper dialog (Overview Table + Flow SVG + Deep-Dive Help Pages for L0 -> L5).
+ *
+ * Pure DOM construction, zero CSS overrides, zero network calls, popout-window safe.
+ */
+
+let obsidian = {};
+try {
+  obsidian = require("obsidian");
+} catch (_) {}
+const pipeCore = (typeof AporiaPipelineGuideCore !== "undefined" && AporiaPipelineGuideCore)
+  ? AporiaPipelineGuideCore
+  : require("../core/pipeline-guide-core.js");
+
+const Modal = obsidian.Modal || class ModalFallback {};
+const Notice = obsidian.Notice || function NoticeFallback() {};
+const Scope = obsidian.Scope || null;
+
+function resolveHostWin(docOrWin) {
+  if (docOrWin && typeof docOrWin.setTimeout === "function") return docOrWin;
+  if (docOrWin && docOrWin.defaultView && typeof docOrWin.defaultView.setTimeout === "function") {
+    return docOrWin.defaultView;
+  }
+  return typeof window !== "undefined" ? window : null;
+}
+
+function scheduleInWin(docOrWin, fn, ms) {
+  const w = resolveHostWin(docOrWin);
+  if (w && typeof w.setTimeout === "function") return w.setTimeout(fn, ms);
+  return setTimeout(fn, ms);
+}
+
+function cancelInWin(docOrWin, id) {
+  if (id == null) return;
+  const w = resolveHostWin(docOrWin);
+  if (w && typeof w.clearTimeout === "function") return w.clearTimeout(id);
+  return clearTimeout(id);
+}
+
+function rafInWin(docOrWin, fn) {
+  const w = resolveHostWin(docOrWin);
+  if (w && typeof w.requestAnimationFrame === "function") return w.requestAnimationFrame(fn);
+  if (typeof requestAnimationFrame === "function") return requestAnimationFrame(fn);
+  return scheduleInWin(docOrWin, fn, 16);
+}
+
+function cancelRafInWin(docOrWin, id) {
+  if (id == null) return;
+  const w = resolveHostWin(docOrWin);
+  if (w && typeof w.cancelAnimationFrame === "function") return w.cancelAnimationFrame(id);
+  if (typeof cancelAnimationFrame === "function") return cancelAnimationFrame(id);
+  return cancelInWin(docOrWin, id);
+}
+
+function getDoc(el) {
+  if (el && el.ownerDocument) return el.ownerDocument;
+  if (typeof activeDocument !== "undefined" && activeDocument) return activeDocument;
+  return typeof document !== "undefined" ? document : null;
+}
+
+function ensureAccessibleModalClose(modal, closeFn, titleLabel) {
+  const modalEl = modal && (modal.modalEl || modal);
+  if (!modalEl || typeof modalEl.querySelector !== "function") return null;
+  const onCloseClick = typeof closeFn === "function"
+    ? closeFn
+    : () => {
+        if (modal && typeof modal.close === "function") modal.close();
+      };
+  const closeAria = titleLabel ? `Close ${titleLabel} (Esc)` : "Close dialog (Esc)";
+  const existing = modalEl.querySelector(".modal-close-button, .modal-header-button");
+  if (existing) {
+    if (!existing.getAttribute("aria-label")) {
+      existing.setAttribute("aria-label", closeAria);
+    }
+    if (String(existing.tagName || "").toUpperCase() !== "BUTTON") {
+      if (!existing.getAttribute("role")) existing.setAttribute("role", "button");
+      if (!existing.hasAttribute("tabindex")) existing.setAttribute("tabindex", "0");
+    }
+    return existing;
+  }
+  const doc = modalEl.ownerDocument || (typeof document !== "undefined" ? document : null);
+  if (!doc || typeof doc.createElement !== "function") return null;
+  const btn = doc.createElement("div");
+  btn.className = "modal-close-button";
+  btn.setAttribute("role", "button");
+  btn.setAttribute("tabindex", "0");
+  btn.setAttribute("aria-label", "Close dialog (Esc)");
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    onCloseClick();
+  });
+  btn.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      onCloseClick();
+    }
+  });
+  modalEl.insertBefore(btn, modalEl.firstChild || null);
+  return btn;
+}
+
+function isTopmostModalInDoc(modalOrEl) {
+  const rawEl = modalOrEl && (modalOrEl.containerEl || modalOrEl.modalEl || modalOrEl);
+  if (!rawEl || typeof rawEl !== "object") return true;
+  const doc = rawEl.ownerDocument || getDoc(rawEl);
+  if (!doc || typeof doc.querySelectorAll !== "function") return true;
+  if (
+    typeof doc.querySelector === "function" &&
+    doc.querySelector(
+      ".aa-cart-drawer-backdrop, .aa-cart-lightbox-backdrop, .ao-doc-lightbox-backdrop, .ao-floating-popover, .tpt-layout-popover:not([hidden]), .el-inline-dialog-backdrop, body > .menu"
+    )
+  ) {
+    return false;
+  }
+  const container =
+    rawEl.classList && typeof rawEl.classList.contains === "function" && rawEl.classList.contains("modal-container")
+      ? rawEl
+      : typeof rawEl.closest === "function"
+      ? rawEl.closest(".modal-container") || rawEl
+      : rawEl;
+  const all = doc.querySelectorAll(".modal-container");
+  if (!all || !all.length) return true;
+  return all[all.length - 1] === container;
+}
+
+async function copyTextInHostWindow(anchorEl, text) {
+  const str = String(text == null ? "" : text);
+  const doc = (anchorEl && anchorEl.nodeType === 9) ? anchorEl : getDoc(anchorEl);
+  const win = (doc && doc.defaultView) || (typeof window !== "undefined" ? window : null);
+  try {
+    if (win && win.navigator && win.navigator.clipboard && typeof win.navigator.clipboard.writeText === "function") {
+      await win.navigator.clipboard.writeText(str);
+      return true;
+    }
+  } catch (_) {}
+  try {
+    if (doc && doc.body && typeof doc.createElement === "function") {
+      const ta = doc.createElement("textarea");
+      ta.value = str;
+      ta.setAttribute("readonly", "");
+      ta.className = "aa-offscreen-measure";
+      doc.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = typeof doc.execCommand === "function" ? Boolean(doc.execCommand("copy")) : false;
+      if (ta.parentNode) ta.parentNode.removeChild(ta);
+      if (ok) return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+function syncActiveWindowForTarget(win) {
+  if (!win || win.closed) return false;
+  const g = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : {});
+  if (g.__aaSyncingActiveWindow) return false;
+  try {
+    if (typeof activeWindow !== "undefined" && activeWindow === win) return false;
+  } catch (_) {}
+  g.__aaSyncingActiveWindow = true;
+  try {
+    const EvCtor = (win && typeof win.FocusEvent === "function")
+      ? win.FocusEvent
+      : (typeof FocusEvent === "function" ? FocusEvent : Event);
+    if (typeof win.dispatchEvent === "function") {
+      win.dispatchEvent(new EvCtor("focus"));
+      return true;
+    }
+  } catch (_) {
+  } finally {
+    g.__aaSyncingActiveWindow = false;
+  }
+  return false;
+}
+
+function closeObsidianMenuCleanly(menu) {
+  if (!menu) return;
+  try { if (typeof menu.closeSubmenu === "function") menu.closeSubmenu(); } catch (_) {}
+  try { if (typeof menu.hide === "function") menu.hide(); } catch (_) {}
+  try { if (typeof menu.close === "function") menu.close(); } catch (_) {}
+  try {
+    if (menu.dom && menu.dom.parentNode) {
+      menu.dom.parentNode.removeChild(menu.dom);
+    }
+  } catch (_) {}
+}
+
+function dismissOrphanDomMenusInDoc(doc, allDocs) {
+  if (!doc || typeof doc.querySelectorAll !== "function") return 0;
+  let stale = doc.querySelectorAll("body > .menu");
+  if (!stale || stale.length === 0) return 0;
+  const g = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : {});
+  const fireHeadMousedown = (targetDoc) => {
+    if (!targetDoc) return;
+    const hostEl = targetDoc.head || targetDoc.documentElement;
+    if (!hostEl || typeof hostEl.dispatchEvent !== "function") return;
+    const w = targetDoc.defaultView || (typeof window !== "undefined" ? window : null);
+    const MouseCtor = (w && typeof w.MouseEvent === "function")
+      ? w.MouseEvent
+      : (typeof MouseEvent === "function" ? MouseEvent : Event);
+    g.__aaDispatchingMenuDismiss = true;
+    try {
+      hostEl.dispatchEvent(new MouseCtor("mousedown", { bubbles: true, cancelable: true }));
+    } catch (_) {
+    } finally {
+      g.__aaDispatchingMenuDismiss = false;
+    }
+  };
+
+  // First try native Obsidian Menu.handleClickOutside on the menu's own window so submenus + keyScope pop cleanly
+  fireHeadMousedown(doc);
+  stale = doc.querySelectorAll("body > .menu");
+
+  // If a mis-bound menu attached its mousedown listener to a sibling popout/main window, trigger native close there too
+  if (stale.length > 0 && Array.isArray(allDocs)) {
+    for (let i = 0; i < allDocs.length; i++) {
+      const other = allDocs[i];
+      if (!other || other === doc) continue;
+      fireHeadMousedown(other);
+      stale = doc.querySelectorAll("body > .menu");
+      if (stale.length === 0) break;
+    }
+  }
+
+  // Last-resort DOM removal if any dead orphan .menu still survives
+  let removed = 0;
+  stale = doc.querySelectorAll("body > .menu");
+  for (let i = 0; i < stale.length; i++) {
+    if (stale[i] && stale[i].parentNode) {
+      try {
+        stale[i].parentNode.removeChild(stale[i]);
+        removed++;
+      } catch (_) {}
+    }
+  }
+  return removed;
+}
+
+function dismissActiveWorkspaceMenu(targetDoc, app) {
+  const g = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : {});
+  const rec = g.__aaActiveWorkspaceMenu;
+  if (rec) {
+    g.__aaActiveWorkspaceMenu = null;
+    if (typeof rec.cleanup === "function") {
+      try { rec.cleanup(); } catch (_) {}
+    }
+    if (rec.menu) {
+      closeObsidianMenuCleanly(rec.menu);
+    }
+  }
+  const guardApp = app || (rec && rec.app) || (typeof window !== "undefined" && window.app) || null;
+  if (guardApp && guardApp.__aaMultiWindowMenuGuard && typeof guardApp.__aaMultiWindowMenuGuard.dismissAllMenus === "function") {
+    try {
+      guardApp.__aaMultiWindowMenuGuard.dismissAllMenus({ targetDoc: targetDoc || null, skipWorkspaceActive: true });
+    } catch (_) {}
+  }
+  const docsToSweep = [];
+  const pushDoc = (d) => {
+    if (d && typeof d.querySelectorAll === "function" && docsToSweep.indexOf(d) === -1) docsToSweep.push(d);
+  };
+  pushDoc(targetDoc);
+  if (rec && rec.doc) pushDoc(rec.doc);
+  if (guardApp) {
+    const openDocs = collectWorkspaceOpenDocs(guardApp, targetDoc || (rec && rec.doc) || null);
+    for (let i = 0; i < openDocs.length; i++) pushDoc(openDocs[i]);
+  }
+  if (typeof document !== "undefined") pushDoc(document);
+  for (let dIdx = 0; dIdx < docsToSweep.length; dIdx++) {
+    const sweepDoc = docsToSweep[dIdx];
+    try {
+      if (sweepDoc && sweepDoc.__aaFloatingSuiteDocks && typeof sweepDoc.__aaFloatingSuiteDocks.forEach === "function") {
+        Array.from(sweepDoc.__aaFloatingSuiteDocks).forEach((d) => {
+          if (d && typeof d.destroyPop === "function" && !(typeof d.isPinned === "function" && d.isPinned())) {
+            d.destroyPop();
+          }
+        });
+      } else if (sweepDoc && sweepDoc.__aaActiveFloatingSuiteDock && typeof sweepDoc.__aaActiveFloatingSuiteDock.destroyPop === "function") {
+        if (!(typeof sweepDoc.__aaActiveFloatingSuiteDock.isPinned === "function" && sweepDoc.__aaActiveFloatingSuiteDock.isPinned())) {
+          sweepDoc.__aaActiveFloatingSuiteDock.destroyPop();
+        }
+      }
+    } catch (_) {}
+    try {
+      dismissOrphanDomMenusInDoc(sweepDoc, docsToSweep);
+    } catch (_) {}
+  }
+}
+
+if (typeof globalThis !== "undefined") {
+  globalThis.__aaDismissActiveWorkspaceMenu = dismissActiveWorkspaceMenu;
+}
+
+function resolveDocAndLeafFromContext(app, ctxA, ctxB) {
+  let hostDoc = null;
+  let ownerLeaf = null;
+  const tryEl = (el) => {
+    if (!el) return;
+    if (!hostDoc) {
+      if (el.nodeType === 9) hostDoc = el;
+      else if (el.ownerDocument) hostDoc = el.ownerDocument;
+      else if (el.document && el.document.nodeType === 9) hostDoc = el.document;
+    }
+  };
+  if (ctxA && ctxA.leaf) ownerLeaf = ctxA.leaf;
+  else if (ctxB && ctxB.leaf) ownerLeaf = ctxB.leaf;
+  else if (ctxA && ctxA.containerEl && typeof ctxA.getViewState === "function") ownerLeaf = ctxA;
+  else if (ctxB && ctxB.containerEl && typeof ctxB.getViewState === "function") ownerLeaf = ctxB;
+
+  tryEl(ctxA && ctxA.containerEl);
+  tryEl(ctxA && ctxA.cm && ctxA.cm.dom);
+  tryEl(ctxB && ctxB.containerEl);
+  tryEl(ctxB && ctxB.cm && ctxB.cm.dom);
+  tryEl(ownerLeaf && ownerLeaf.containerEl);
+
+  if (!ownerLeaf && hostDoc && app && app.workspace && typeof app.workspace.iterateAllLeaves === "function") {
+    const recentLeaf = typeof app.workspace.getMostRecentLeaf === "function" ? app.workspace.getMostRecentLeaf() : null;
+    if (recentLeaf && recentLeaf.containerEl && recentLeaf.containerEl.ownerDocument === hostDoc) {
+      ownerLeaf = recentLeaf;
+    }
+  }
+  if (!hostDoc) {
+    hostDoc = (typeof activeDocument !== "undefined" && activeDocument) || (typeof document !== "undefined" ? document : null);
+  }
+  return {
+    hostDoc,
+    ownerLeaf,
+    ownerViewType: ownerLeaf && ownerLeaf.view && typeof ownerLeaf.view.getViewType === "function" ? String(ownerLeaf.view.getViewType() || "") : "",
+    ownerFilePath: ownerLeaf && ownerLeaf.view && ownerLeaf.view.file && ownerLeaf.view.file.path ? String(ownerLeaf.view.file.path) : "",
+  };
+}
+
+function installSuiteMultiWindowMenuGuard(app, ownerId) {
+  if (!app || !app.workspace) return null;
+  const key = String(ownerId || "suite");
+  let guard = app.__aaMultiWindowMenuGuard;
+  if (guard && !guard.disposed) {
+    guard.owners.add(key);
+    if (typeof guard.syncOpenWindows === "function") guard.syncOpenWindows();
+    return guard;
+  }
+
+  const g = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : {});
+  const trackedMenus = new Set();
+  const winCleanups = new Map();
+  const wsRefs = [];
+  const pendingTimers = new Set();
+
+  const getAllDocs = () => collectWorkspaceOpenDocs(app, null);
+
+  const pruneDisconnected = () => {
+    const now = Date.now();
+    for (const rec of Array.from(trackedMenus)) {
+      if (!rec || !rec.menu) {
+        trackedMenus.delete(rec);
+        continue;
+      }
+      if (rec.menu.dom && !rec.menu.dom.isConnected && now - rec.openedAt > 400) {
+        trackedMenus.delete(rec);
+      }
+    }
+  };
+
+  const dismissAllMenus = (opts) => {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const exceptMenu = o.except || null;
+    const onlyWin = o.onlyWin || null;
+    const exceptWin = o.exceptWin || null;
+    const allDocs = getAllDocs();
+
+    if (!o.skipWorkspaceActive && g.__aaActiveWorkspaceMenu) {
+      const wrec = g.__aaActiveWorkspaceMenu;
+      const wWin = (wrec.doc && wrec.doc.defaultView) || null;
+      const matchesWin = (!onlyWin || wWin === onlyWin) && (!exceptWin || wWin !== exceptWin);
+      if (matchesWin && (!exceptMenu || wrec.menu !== exceptMenu)) {
+        g.__aaActiveWorkspaceMenu = null;
+        if (typeof wrec.cleanup === "function") {
+          try { wrec.cleanup(); } catch (_) {}
+        }
+        closeObsidianMenuCleanly(wrec.menu);
+      }
+    }
+
+    for (const rec of Array.from(trackedMenus)) {
+      if (!rec || !rec.menu) {
+        trackedMenus.delete(rec);
+        continue;
+      }
+      if (exceptMenu && rec.menu === exceptMenu) continue;
+      if (onlyWin && rec.hostWin !== onlyWin) continue;
+      if (exceptWin && rec.hostWin === exceptWin) continue;
+      trackedMenus.delete(rec);
+      closeObsidianMenuCleanly(rec.menu);
+    }
+
+    if (o.sweepOrphans) {
+      for (let i = 0; i < allDocs.length; i++) {
+        const d = allDocs[i];
+        const dw = d && d.defaultView;
+        if (onlyWin && dw !== onlyWin) continue;
+        if (exceptWin && dw === exceptWin) continue;
+        dismissOrphanDomMenusInDoc(d, allDocs);
+      }
+    }
+  };
+
+  const trackMenu = (menu, hostDoc, ownerInfo) => {
+    if (!menu) return;
+    pruneDisconnected();
+    const doc = hostDoc || (typeof activeDocument !== "undefined" && activeDocument) || (typeof document !== "undefined" ? document : null);
+    const hostWin = (doc && doc.defaultView) || (typeof window !== "undefined" ? window : null);
+    if (hostWin) {
+      attachWindow(hostWin);
+      syncActiveWindowForTarget(hostWin);
+    }
+    dismissAllMenus({ except: menu, sweepOrphans: true });
+    const info = ownerInfo || {};
+    trackedMenus.add({
+      menu,
+      hostDoc: doc,
+      hostWin,
+      ownerLeaf: info.ownerLeaf || null,
+      ownerViewType: info.ownerViewType || "",
+      ownerFilePath: info.ownerFilePath || "",
+      openedAt: Date.now(),
+    });
+  };
+
+  const attachWindow = (win) => {
+    if (!win || win.closed || winCleanups.has(win)) return;
+    const doc = win.document;
+    if (!doc || typeof doc.addEventListener !== "function") return;
+    const handlers = [];
+    const bind = (target, type, fn, capture) => {
+      if (!target || typeof target.addEventListener !== "function") return;
+      target.addEventListener(type, fn, capture);
+      handlers.push({ target, type, fn, capture });
+    };
+
+    const isInsideMenuOrActiveAnchor = (tgt) => {
+      if (!tgt) return false;
+      if (typeof tgt.closest === "function" && tgt.closest(".menu")) return true;
+      const wrec = g.__aaActiveWorkspaceMenu;
+      if (wrec && wrec.anchorEl && (tgt === wrec.anchorEl || (typeof wrec.anchorEl.contains === "function" && wrec.anchorEl.contains(tgt)))) {
+        return true;
+      }
+      return false;
+    };
+
+    const onOutsidePointer = (ev) => {
+      if (g.__aaDispatchingMenuDismiss) return;
+      syncActiveWindowForTarget(win);
+      if (isInsideMenuOrActiveAnchor(ev && ev.target)) return;
+      const hadMenuInDoc = Boolean(doc.querySelector("body > .menu"));
+      dismissAllMenus({ exceptWin: null, sweepOrphans: false });
+      // Immediately clear any menus left open in OTHER windows
+      const allDocs = getAllDocs();
+      for (let i = 0; i < allDocs.length; i++) {
+        const other = allDocs[i];
+        if (other && other !== doc && other.querySelector("body > .menu")) {
+          dismissOrphanDomMenusInDoc(other, allDocs);
+        }
+      }
+      // If a menu was ALREADY open in this doc and survives Obsidian's native click-outside, dismiss it cleanly on next tick
+      if (hadMenuInDoc) {
+        const sched = (win && typeof win.setTimeout === "function") ? win.setTimeout.bind(win) : setTimeout;
+        const t = sched(() => {
+          pendingTimers.delete(t);
+          if (guard.disposed || win.closed) return;
+          if (doc.querySelector("body > .menu")) {
+            // Only sweep if no fresh menu was legitimately opened during this exact pointer cycle
+            let hasFresh = false;
+            const now = Date.now();
+            for (const rec of trackedMenus) {
+              if (rec.hostDoc === doc && now - rec.openedAt < 40) { hasFresh = true; break; }
+            }
+            if (!hasFresh) {
+              dismissOrphanDomMenusInDoc(doc, getAllDocs());
+            }
+          }
+        }, 0);
+        pendingTimers.add(t);
+      }
+    };
+
+    const onContextMenu = (ev) => {
+      if (g.__aaDispatchingMenuDismiss) return;
+      // CRITICAL: resync Obsidian activeWindow BEFORE Obsidian builds/shows the new context menu
+      syncActiveWindowForTarget(win);
+      if (ev && ev.target && typeof ev.target.closest === "function" && ev.target.closest(".menu")) return;
+      // Dismiss ANY open menu across ALL windows BEFORE the new menu opens -> zero duplicate stacked menus!
+      dismissAllMenus({ sweepOrphans: true });
+    };
+
+    const onKeyDown = (ev) => {
+      if (!ev || ev.key !== "Escape") return;
+      if (trackedMenus.size === 0 && !g.__aaActiveWorkspaceMenu && !doc.querySelector("body > .menu")) return;
+      dismissAllMenus({ onlyWin: win, sweepOrphans: false });
+      const sched = (win && typeof win.setTimeout === "function") ? win.setTimeout.bind(win) : setTimeout;
+      const t = sched(() => {
+        pendingTimers.delete(t);
+        if (guard.disposed || win.closed) return;
+        if (doc.querySelector("body > .menu")) {
+          dismissOrphanDomMenusInDoc(doc, getAllDocs());
+        }
+      }, 0);
+      pendingTimers.add(t);
+    };
+
+    const onFocusChange = () => {
+      try {
+        if (win.electronWindow && typeof win.electronWindow.isFocused === "function") {
+          const isFocused = Boolean(win.electronWindow.isFocused());
+          if (isFocused) {
+            syncActiveWindowForTarget(win);
+            dismissAllMenus({ exceptWin: win, sweepOrphans: true });
+          } else {
+            dismissAllMenus({ onlyWin: win, sweepOrphans: true });
+          }
+        }
+      } catch (_) {}
+    };
+
+    const onBlur = () => {
+      dismissAllMenus({ onlyWin: win, sweepOrphans: true });
+    };
+
+    const onVisibility = () => {
+      if (doc.hidden || (typeof doc.visibilityState === "string" && doc.visibilityState !== "visible")) {
+        dismissAllMenus({ onlyWin: win, sweepOrphans: true });
+      }
+    };
+
+    const detachWin = () => {
+      dismissAllMenus({ onlyWin: win, sweepOrphans: true });
+      for (let i = 0; i < handlers.length; i++) {
+        const h = handlers[i];
+        try { h.target.removeEventListener(h.type, h.fn, h.capture); } catch (_) {}
+      }
+      handlers.length = 0;
+      winCleanups.delete(win);
+    };
+
+    bind(doc, "pointerdown", onOutsidePointer, true);
+    bind(doc, "mousedown", onOutsidePointer, true);
+    bind(doc, "contextmenu", onContextMenu, true);
+    bind(doc, "keydown", onKeyDown, true);
+    bind(doc, "visibilitychange", onVisibility, false);
+    bind(win, "focuschange", onFocusChange, false);
+    bind(win, "blur", onBlur, false);
+    bind(win, "pagehide", detachWin, false);
+
+    winCleanups.set(win, detachWin);
+  };
+
+  const syncOpenWindows = () => {
+    const docs = getAllDocs();
+    for (let i = 0; i < docs.length; i++) {
+      const w = docs[i] && docs[i].defaultView;
+      if (w) attachWindow(w);
+    }
+    if (typeof window !== "undefined") attachWindow(window);
+  };
+
+  const dismissOnLeafOrLayoutChange = (reason, newLeaf) => {
+    pruneDisconnected();
+    const now = Date.now();
+    const newLeafDoc = newLeaf && newLeaf.containerEl ? newLeaf.containerEl.ownerDocument : null;
+    for (const rec of Array.from(trackedMenus)) {
+      let shouldClose = false;
+      const leaf = rec.ownerLeaf;
+      if (leaf) {
+        const curType = leaf.view && typeof leaf.view.getViewType === "function" ? String(leaf.view.getViewType() || "") : "";
+        const curPath = leaf.view && leaf.view.file && leaf.view.file.path ? String(leaf.view.file.path) : "";
+        const detached = Boolean(leaf.containerEl && !leaf.containerEl.isConnected);
+        if (detached || (rec.ownerViewType && curType !== rec.ownerViewType) || (rec.ownerFilePath && curPath !== rec.ownerFilePath)) {
+          shouldClose = true;
+        }
+      } else if (reason === "layout-change") {
+        shouldClose = true;
+      }
+      if (!shouldClose && reason === "active-leaf-change") {
+        if (newLeafDoc && rec.hostDoc && newLeafDoc !== rec.hostDoc) {
+          shouldClose = true;
+        } else if (now - rec.openedAt > 250 && leaf && newLeaf && newLeaf !== leaf) {
+          shouldClose = true;
+        }
+      }
+      if (shouldClose) {
+        trackedMenus.delete(rec);
+        closeObsidianMenuCleanly(rec.menu);
+      }
+    }
+    // Also sweep untracked menus when a tab closes to an empty view or workspace layout changes after menu settle
+    if (reason === "layout-change") {
+      const allDocs = getAllDocs();
+      for (let i = 0; i < allDocs.length; i++) {
+        const d = allDocs[i];
+        if (!d || typeof d.querySelector !== "function" || !d.querySelector("body > .menu")) continue;
+        let hasLiveTracked = false;
+        for (const rec of trackedMenus) {
+          if (rec.hostDoc === d) { hasLiveTracked = true; break; }
+        }
+        if (!hasLiveTracked && !(g.__aaActiveWorkspaceMenu && g.__aaActiveWorkspaceMenu.doc === d)) {
+          dismissOrphanDomMenusInDoc(d, allDocs);
+        }
+      }
+    }
+  };
+
+  const bindWs = (evtName, fn) => {
+    if (typeof app.workspace.on === "function") {
+      try {
+        const ref = app.workspace.on(evtName, fn);
+        if (ref) wsRefs.push(ref);
+      } catch (_) {}
+    }
+  };
+
+  bindWs("editor-menu", (menu, editor, info) => {
+    const ctx = resolveDocAndLeafFromContext(app, info, editor);
+    trackMenu(menu, ctx.hostDoc, ctx);
+  });
+  bindWs("file-menu", (menu, _file, _source, leaf) => {
+    const ctx = resolveDocAndLeafFromContext(app, leaf, null);
+    trackMenu(menu, ctx.hostDoc, ctx);
+  });
+  bindWs("leaf-menu", (menu, leaf) => {
+    const ctx = resolveDocAndLeafFromContext(app, leaf, null);
+    trackMenu(menu, ctx.hostDoc, ctx);
+  });
+  bindWs("active-leaf-change", (leaf) => {
+    dismissOnLeafOrLayoutChange("active-leaf-change", leaf);
+  });
+  bindWs("layout-change", () => {
+    syncOpenWindows();
+    dismissOnLeafOrLayoutChange("layout-change", null);
+  });
+  bindWs("window-open", (wsWin) => {
+    const w = (wsWin && wsWin.win) || (wsWin && wsWin.doc && wsWin.doc.defaultView) || null;
+    if (w) attachWindow(w);
+  });
+  bindWs("window-close", (wsWin) => {
+    const w = (wsWin && wsWin.win) || (wsWin && wsWin.doc && wsWin.doc.defaultView) || null;
+    if (w && winCleanups.has(w)) {
+      try { winCleanups.get(w)(); } catch (_) {}
+    }
+  });
+
+  guard = {
+    disposed: false,
+    owners: new Set([key]),
+    trackedMenus,
+    attachWindow,
+    syncOpenWindows,
+    trackMenu,
+    dismissAllMenus,
+    dispose() {
+      if (this.disposed) return;
+      this.disposed = true;
+      for (const t of Array.from(pendingTimers)) {
+        try { clearTimeout(t); } catch (_) {}
+      }
+      pendingTimers.clear();
+      dismissAllMenus({ sweepOrphans: false });
+      for (const fn of Array.from(winCleanups.values())) {
+        try { fn(); } catch (_) {}
+      }
+      winCleanups.clear();
+      for (let i = 0; i < wsRefs.length; i++) {
+        try {
+          if (typeof app.workspace.offref === "function") app.workspace.offref(wsRefs[i]);
+        } catch (_) {}
+      }
+      wsRefs.length = 0;
+      if (app.__aaMultiWindowMenuGuard === this) {
+        delete app.__aaMultiWindowMenuGuard;
+      }
+    },
+  };
+
+  app.__aaMultiWindowMenuGuard = guard;
+  syncOpenWindows();
+  return guard;
+}
+
+function teardownSuiteMultiWindowMenuGuard(app, ownerId) {
+  if (!app || !app.__aaMultiWindowMenuGuard) return false;
+  const guard = app.__aaMultiWindowMenuGuard;
+  const key = String(ownerId || "suite");
+  guard.owners.delete(key);
+  if (guard.owners.size === 0) {
+    guard.dispose();
+    return true;
+  }
+  return false;
+}
+
+function showTrackedWorkspaceMenu(app, menu, anchorEl, ev, opts) {
+  if (!menu) return false;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const triggerEl = anchorEl || (ev && (ev.currentTarget || ev.target)) || null;
+  const doc = o.doc || (triggerEl && triggerEl.ownerDocument) || (ev && ev.view && ev.view.document) || getDoc(triggerEl);
+  const hostWin = (doc && doc.defaultView) || (typeof window !== "undefined" ? window : null);
+
+  if (app && app.__aaMultiWindowMenuGuard && typeof app.__aaMultiWindowMenuGuard.syncOpenWindows === "function") {
+    try { app.__aaMultiWindowMenuGuard.syncOpenWindows(); } catch (_) {}
+  }
+  if (hostWin) syncActiveWindowForTarget(hostWin);
+  dismissActiveWorkspaceMenu(doc, app);
+
+  if (typeof menu.setParentElement === "function" && anchorEl) {
+    try { menu.setParentElement(anchorEl); } catch (_) {}
+  }
+
+  const g = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : {});
+  const docs = collectWorkspaceOpenDocs(app, doc);
+  let cleaned = false;
+  let armTimer = null;
+  const boundHandlers = [];
+  const addBound = (target, type, fn, capture) => {
+    if (!target || typeof target.addEventListener !== "function") return;
+    target.addEventListener(type, fn, capture);
+    boundHandlers.push({ target, type, fn, capture });
+  };
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (armTimer) {
+      cancelInWin(hostWin, armTimer);
+      armTimer = null;
+    }
+    for (let i = 0; i < boundHandlers.length; i++) {
+      const bh = boundHandlers[i];
+      try { bh.target.removeEventListener(bh.type, bh.fn, bh.capture); } catch (_) {}
+    }
+    boundHandlers.length = 0;
+    if (g.__aaActiveWorkspaceMenu && g.__aaActiveWorkspaceMenu.menu === menu) {
+      g.__aaActiveWorkspaceMenu = null;
+    }
+  };
+
+  const rec = { menu, anchorEl: anchorEl || null, doc, app: app || null, cleanup };
+  g.__aaActiveWorkspaceMenu = rec;
+
+  if (typeof menu.onHide === "function") {
+    const prevHide = typeof menu.hideCallback === "function" ? menu.hideCallback : null;
+    try {
+      menu.onHide(() => {
+        cleanup();
+        if (prevHide) prevHide();
+      });
+    } catch (_) {}
+  }
+
+  try {
+    if (o.position && typeof menu.showAtPosition === "function") {
+      menu.showAtPosition(o.position, doc);
+    } else if (anchorEl && !o.useEventPosition && typeof anchorEl.getBoundingClientRect === "function" && typeof menu.showAtPosition === "function") {
+      const r = anchorEl.getBoundingClientRect();
+      const vw = (hostWin && hostWin.innerWidth) || 1200;
+      const vh = (hostWin && hostWin.innerHeight) || 800;
+      const pos = {
+        x: Math.max(8, Math.min(vw - 24, Math.round(r.left))),
+        y: Math.max(8, Math.min(vh - 24, Math.round(o.preferAbove ? r.top : (r.bottom + 4)))),
+      };
+      menu.showAtPosition(pos, doc);
+    } else if (ev && typeof menu.showAtMouseEvent === "function") {
+      menu.showAtMouseEvent(ev);
+    } else if (typeof menu.showAtPosition === "function") {
+      menu.showAtPosition({ x: (ev && ev.clientX) || 120, y: (ev && ev.clientY) || 60 }, doc);
+    }
+  } catch (_) {
+    cleanup();
+    return false;
+  }
+
+  const isInsideMenu = (target) => Boolean(target && typeof target.closest === "function" && target.closest(".menu"));
+  const isOnAnchor = (target) =>
+    Boolean(anchorEl && target && (target === anchorEl || (typeof anchorEl.contains === "function" && anchorEl.contains(target))));
+  const suppressedAnchors = g.__aaSuppressedMenuAnchors || null;
+
+  const onFocusLost = () => dismissActiveWorkspaceMenu(doc, app);
+  const onFocusChange = (w) => () => {
+    try {
+      if (w && w.electronWindow && typeof w.electronWindow.isFocused === "function" && !w.electronWindow.isFocused()) {
+        dismissActiveWorkspaceMenu(doc, app);
+      }
+    } catch (_) {}
+  };
+  const onVisibility = (vev) => {
+    const d = (vev && vev.target) || doc;
+    if (!d || d.hidden || (typeof d.visibilityState === "string" && d.visibilityState !== "visible")) {
+      dismissActiveWorkspaceMenu(doc, app);
+    }
+  };
+
+  const seenWins = new Set();
+  for (let i = 0; i < docs.length; i++) {
+    const d = docs[i];
+    addBound(d, "visibilitychange", onVisibility, false);
+    const w = d && d.defaultView;
+    if (w && !seenWins.has(w)) {
+      seenWins.add(w);
+      addBound(w, "blur", onFocusLost, false);
+      addBound(w, "focuschange", onFocusChange(w), false);
+    }
+  }
+  if (hostWin && !seenWins.has(hostWin)) {
+    seenWins.add(hostWin);
+    addBound(hostWin, "blur", onFocusLost, false);
+    addBound(hostWin, "focuschange", onFocusChange(hostWin), false);
+  }
+  if (hostWin) addBound(hostWin, "pagehide", onFocusLost, false);
+
+  const scheduleArm = (hostWin && typeof hostWin.setTimeout === "function") ? hostWin.setTimeout.bind(hostWin) : setTimeout;
+  armTimer = scheduleArm(() => {
+    armTimer = null;
+    if (g.__aaActiveWorkspaceMenu !== rec) return;
+    const onOutsidePointer = (mev) => {
+      if (g.__aaDispatchingMenuDismiss) return;
+      if (isInsideMenu(mev && mev.target)) return;
+      if (isOnAnchor(mev && mev.target) && suppressedAnchors) {
+        suppressedAnchors.set(anchorEl, Date.now() + 320);
+      }
+      dismissActiveWorkspaceMenu(doc, app);
+    };
+    const onFocusIn = (fev) => {
+      const tgt = fev && fev.target;
+      if (!tgt || tgt === doc || tgt === hostWin || (doc && tgt === doc.body)) return;
+      if (isInsideMenu(tgt) || isOnAnchor(tgt)) return;
+      dismissActiveWorkspaceMenu(doc, app);
+    };
+    const onKey = (kev) => {
+      if (kev && kev.key === "Escape") dismissActiveWorkspaceMenu(doc, app);
+    };
+    for (let i = 0; i < docs.length; i++) {
+      const d = docs[i];
+      addBound(d, "pointerdown", onOutsidePointer, true);
+      addBound(d, "mousedown", onOutsidePointer, true);
+      addBound(d, "contextmenu", onOutsidePointer, true);
+      addBound(d, "focusin", onFocusIn, true);
+      addBound(d, "keydown", onKey, true);
+    }
+  }, 0);
+
+  return true;
+}
+
+function openModalInHostDoc(modal, sourceEl) {
+  if (!modal || typeof modal.open !== "function") return modal;
+  const doc = (sourceEl && sourceEl.nodeType === 9) ? sourceEl : getDoc(sourceEl);
+  if (doc) modal.hostDoc = doc;
+  if (sourceEl && !modal.sourceEl) modal.sourceEl = sourceEl;
+  dismissActiveWorkspaceMenu(doc);
+  const win = doc && doc.defaultView ? doc.defaultView : null;
+  try {
+    if (win && typeof win.focus === "function") win.focus();
+  } catch (_) {}
+
+  // Adopt connected container into target hostDoc BEFORE subclass onOpen() runs so ResizeObserver/ownerDocument match
+  const hadOwnOnOpen = Object.prototype.hasOwnProperty.call(modal, "onOpen");
+  const prevOnOpen = modal.onOpen;
+  if (doc && doc.body && typeof prevOnOpen === "function") {
+    modal.onOpen = function (...args) {
+      try {
+        if (
+          this.containerEl &&
+          this.containerEl.isConnected &&
+          (this.containerEl.ownerDocument !== doc || this.containerEl.parentNode !== doc.body)
+        ) {
+          doc.body.appendChild(this.containerEl);
+        }
+      } catch (_) {}
+      return prevOnOpen.apply(this, args);
+    };
+  }
+
+  let opened;
+  try {
+    opened = modal.open();
+  } finally {
+    if (doc && doc.body && typeof prevOnOpen === "function") {
+      if (hadOwnOnOpen) modal.onOpen = prevOnOpen;
+      else delete modal.onOpen;
+    }
+  }
+
+  // Delegating wrappers (e.g. QuickGuideModal.open() -> openStudioGuideModal) never connect wrapper.containerEl;
+  // return the delegated modal and NEVER append an empty disconnected ghost .modal-container!
+  if (opened && opened !== modal && opened.containerEl) {
+    return opened;
+  }
+  if (!modal.containerEl || !modal.containerEl.isConnected) {
+    return modal;
+  }
+
+  try {
+    if (doc && modal.containerEl && (modal.containerEl.ownerDocument !== doc || modal.containerEl.parentNode !== doc.body) && doc.body) {
+      doc.body.appendChild(modal.containerEl);
+    }
+    ensureAccessibleModalClose(modal);
+    if (win && typeof win.addEventListener === "function" && !modal.__aaHostEscBound) {
+      modal.__aaHostEscBound = true;
+      const onKey = (ev) => {
+        if (ev.key === "Escape") {
+          if (ev.defaultPrevented) return;
+          if (!isTopmostModalInDoc(modal.containerEl || modal.modalEl)) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+          modal.close();
+        }
+      };
+      const onWinPageHide = () => {
+        try { modal.close(); } catch (_) {}
+      };
+      win.addEventListener("keydown", onKey, true);
+      const isSecondaryWin = typeof window !== "undefined" && win !== window;
+      if (isSecondaryWin) {
+        try { win.addEventListener("pagehide", onWinPageHide, { once: true }); } catch (_) {}
+      }
+      const origOnClose = typeof modal.onClose === "function" ? modal.onClose.bind(modal) : null;
+      modal.onClose = function (...args) {
+        try { win.removeEventListener("keydown", onKey, true); } catch (_) {}
+        if (isSecondaryWin) {
+          try { win.removeEventListener("pagehide", onWinPageHide); } catch (_) {}
+        }
+        modal.__aaHostEscBound = false;
+        let ret;
+        try {
+          if (origOnClose) ret = origOnClose(...args);
+        } finally {
+          // Detach reparented popout modal shells so Obsidian never leaves an orphaned dark .modal-bg behind
+          try {
+            if (
+              modal.containerEl &&
+              typeof document !== "undefined" &&
+              modal.containerEl.ownerDocument !== document &&
+              modal.containerEl.parentNode
+            ) {
+              modal.containerEl.parentNode.removeChild(modal.containerEl);
+            }
+          } catch (_) {}
+        }
+        return ret;
+      };
+    }
+  } catch (_) {}
+  return modal;
+}
+
+function setCssVar(el, name, value) {
+  if (!el || !el.style) return;
+  if (typeof el.style.setProperty === "function") {
+    el.style.setProperty(name, value);
+  } else {
+    el.style[name] = value;
+  }
+}
+
+function getTheme(el) {
+  const doc = getDoc(el);
+  return doc && doc.body && doc.body.classList && typeof doc.body.classList.contains === "function" && doc.body.classList.contains("theme-light")
+    ? "light"
+    : "dark";
+}
+
+function appendSafeSvg(host, svgMarkup) {
+  if (!host || !svgMarkup || typeof DOMParser !== "function") return;
+  try {
+    const parsed = new DOMParser().parseFromString(svgMarkup, "image/svg+xml");
+    const svgRoot = parsed && parsed.documentElement;
+    if (svgRoot && svgRoot.nodeName && svgRoot.nodeName.toLowerCase() === "svg") {
+      const doc = getDoc(host);
+      if (doc && typeof doc.importNode === "function") {
+        const docUrlBase = String(doc.URL || "").split("#")[0];
+        const baseUriBase = String(doc.baseURI || "").split("#")[0];
+        const hasPopoutBaseMismatch = Boolean(
+          docUrlBase &&
+            baseUriBase &&
+            docUrlBase !== baseUriBase &&
+            typeof doc.createElementNS === "function" &&
+            typeof XMLSerializer === "function" &&
+            String(svgMarkup).indexOf("url(#") !== -1 &&
+            !(typeof svgRoot.querySelector === "function" && svgRoot.querySelector("[data-guide-step]"))
+        );
+        if (hasPopoutBaseMismatch) {
+          const ns = "http://www.w3.org/2000/svg";
+          const wrap = doc.createElementNS(ns, "svg");
+          const copyAttrs = ["viewBox", "width", "height", "role", "aria-label", "aria-hidden", "class"];
+          for (let i = 0; i < copyAttrs.length; i++) {
+            const a = copyAttrs[i];
+            if (svgRoot.hasAttribute(a)) wrap.setAttribute(a, svgRoot.getAttribute(a));
+          }
+          const vbRaw = String(svgRoot.getAttribute("viewBox") || "").trim();
+          const vb = vbRaw ? vbRaw.split(/[\s,]+/) : ["0", "0", svgRoot.getAttribute("width") || "76", svgRoot.getAttribute("height") || "46"];
+          const img = doc.createElementNS(ns, "image");
+          img.setAttribute("x", vb[0] || "0");
+          img.setAttribute("y", vb[1] || "0");
+          img.setAttribute("width", vb[2] || "100%");
+          img.setAttribute("height", vb[3] || "100%");
+          img.setAttribute("href", "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svgRoot)));
+          wrap.appendChild(img);
+          host.appendChild(wrap);
+          return;
+        }
+        host.appendChild(doc.importNode(svgRoot, true));
+      }
+    }
+  } catch (_) {}
+}
+
+function renderAporiaEmblemSvg(theme, size) {
+  const isLight = theme === "light";
+  const sz = size || 15;
+  const ring = isLight ? "#4F46E5" : "#6366F1";
+  const spark = isLight ? "#7C3AED" : "#A78BFA";
+  const apex = isLight ? "#6D28D9" : "#8B5CF6";
+  const bar = isLight ? "#5B21B6" : "#7C3AED";
+  const nodeStroke = isLight ? "#DDD6FE" : "#C4B5FD";
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="${sz}" height="${sz}" role="img" aria-label="Aporia Atelier">`,
+    `<path d="M 19.8 4.2 A 11.4 11.4 0 1 0 23.8 8.2" fill="none" stroke="${ring}" stroke-width="1.75" stroke-linecap="round"/>`,
+    `<circle cx="22.3" cy="5.7" r="1.5" fill="${spark}"/>`,
+    `<path d="M 8.6 20.4 L 14 7.0 L 19.4 20.4" fill="none" stroke="${apex}" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<line x1="10.6" y1="15.8" x2="17.4" y2="15.8" stroke="${bar}" stroke-width="1.45" stroke-linecap="round"/>`,
+    `<circle cx="14" cy="15.8" r="1.75" fill="${bar}" stroke="${nodeStroke}" stroke-width="0.9"/>`,
+    `</svg>`,
+  ].join("");
+}
+
+function isStagePluginActive(app, stage) {
+  if (!app || !stage || !stage.obsidianPluginId) return false;
+  const enabled = app.plugins && app.plugins.enabledPlugins;
+  if (enabled && typeof enabled.has === "function" && enabled.has(stage.obsidianPluginId)) return true;
+  const reg = typeof window !== "undefined" ? window.__researcherSuiteRegistry : null;
+  if (reg && typeof reg.getPlugin === "function" && reg.getPlugin(stage.obsidianPluginId)) return true;
+  return false;
+}
+
+function collectObsidianPipelineTelemetry(app, originStageId) {
+  const activeStageIds = [];
+  for (const st of pipeCore.PIPELINE_STAGES) {
+    if (isStagePluginActive(app, st)) activeStageIds.push(st.id);
+  }
+  let paletteSlots = null;
+  let objectiveCount = 0;
+  let zoteroOnline = false;
+  try {
+    const plugs = (app && app.plugins && app.plugins.plugins) || {};
+    const tpt = plugs["taxonomy-pdf-triage"];
+    const tnt = plugs["taxonomy-notetaker"];
+    const tzs = plugs["taxonomy-zotero-sync"];
+    if (tpt && typeof tpt.resolveActiveTaxonomy === "function") {
+      const tax = tpt.resolveActiveTaxonomy();
+      if (tax && Array.isArray(tax.slots)) paletteSlots = tax.slots;
+    } else if (tnt && tnt.settings && Array.isArray(tnt.settings.slots)) {
+      paletteSlots = tnt.settings.slots;
+    }
+    if (tpt && tpt.settings && Array.isArray(tpt.settings.researchProfiles)) {
+      objectiveCount = tpt.settings.researchProfiles.filter((p) => p && p.enabled !== false).length;
+    }
+    if (tzs && typeof tzs.getHealth === "function") {
+      const h = tzs.getHealth();
+      zoteroOnline = Boolean(h && h.zoteroLocalOnline);
+    }
+  } catch (_) {}
+  return pipeCore.computePipelineCohesionSummary(activeStageIds, {
+    paletteSlots,
+    objectiveCount,
+    zoteroOnline,
+    originStageId,
+  });
+}
+
+function launchStagePlugin(app, stage) {
+  if (!app || !stage) return false;
+  const cmds = app.commands && app.commands.commands ? app.commands.commands : {};
+  if (stage.obsidianOpenCmd && cmds[stage.obsidianOpenCmd]) {
+    app.commands.executeCommandById(stage.obsidianOpenCmd);
+    return true;
+  }
+  const fallback = Object.keys(cmds).find((id) => id.startsWith(stage.obsidianPluginId + ":open-"));
+  if (fallback) {
+    app.commands.executeCommandById(fallback);
+    return true;
+  }
+  new Notice(`${stage.obsidianPluginName} is not enabled in this vault.`);
+  return false;
+}
+
+class AporiaPipelineGuideModal extends Modal {
+  constructor(app, originStageId, initialPage) {
+    super(app);
+    this.originStage = pipeCore.getPipelineStageById(originStageId);
+    this.activePage = initialPage || "overview";
+  }
+
+  onOpen() {
+    this.modalEl.addClass("aa-pipe-modal");
+    this.modalEl.__aaPipeGuideModal = this;
+    this._cssChangeRef =
+      this.app && this.app.workspace && typeof this.app.workspace.on === "function"
+        ? this.app.workspace.on("css-change", () => {
+            if (this.contentEl && this.contentEl.isConnected) this.render();
+          })
+        : null;
+    this.render();
+  }
+
+  render() {
+    const box = this.contentEl;
+    box.empty();
+    const theme = getTheme(box);
+    const isLight = theme === "light";
+
+    // Unified Branded Header (76x46 Bento + micro stage pill under Bento + ALL-CAPS colored title + 1-line subtitle)
+    const uhead = renderUnifiedHeader(box, this.app, {
+      variant: "modal",
+      extraClass: "aa-pipe-head",
+      tone: "aporia",
+      stageId: this.originStage && this.originStage.id ? this.originStage.id : "l0",
+      bentoSvg: pipeCore.renderPipelineHeaderBentoSVG(theme),
+      title: "Aporia Atelier — Research Pipeline Guide",
+      subtitle: "Click any stage step below to explore its role, workflow handoffs, and companion Obsidian + Zotero plugins.",
+    });
+    const brandPair = uhead.rightEl;
+    appendBetaBadge(brandPair, this.app, {
+      sourcePluginId: this.originStage && this.originStage.obsidianPluginId,
+      sourcePluginName: "Aporia Atelier Pipeline Guide",
+    });
+    appendSuiteDoctorButton(brandPair, this.app, {
+      compact: true,
+      sourcePluginId: this.originStage && this.originStage.obsidianPluginId,
+      sourcePluginName: (this.originStage && this.originStage.obsidianPluginName) || "Aporia Atelier",
+    });
+    const brandOrb = brandPair.createSpan({ cls: "aa-pipe-orb-seal", attr: { "aria-label": "Aporia Atelier Research Suite" } });
+    appendSafeSvg(brandOrb, renderAporiaEmblemSvg(theme, 20));
+
+    // Top Step-by-Step Chevron Selector (Overview > Study Chronicle > L0 > L1 > L1.5 > L2 > L3 > L3.5 > L4 > L5 > L5)
+    const stepper = box.createDiv({ cls: "aa-pipe-stepper" });
+    const pages = [
+      { id: "overview", stepLabel: "Overview Table", colorDark: "#a78bfa", colorLight: "#5b21b6" },
+      { id: "chronicle", stepLabel: "Study Chronicle", colorDark: "#818cf8", colorLight: "#4338ca" },
+      ...pipeCore.PIPELINE_STAGES,
+    ];
+
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i];
+      const isAct = this.activePage === p.id;
+      const isOrigin = p.id === this.originStage.id;
+      const accent = isLight ? p.colorLight : p.colorDark;
+      const btn = stepper.createEl("button", {
+        type: "button",
+        cls: `aa-pipe-step-btn${isAct ? " is-active" : ""}${isOrigin ? " is-origin" : ""}`,
+      });
+      setCssVar(btn, "--aa-step-c", accent);
+      const dot = btn.createSpan({ cls: "aa-pipe-step-dot" });
+      setCssVar(dot, "--aa-step-c", accent);
+      btn.createSpan({ text: p.stepLabel });
+      if (isOrigin) btn.createSpan({ cls: "aa-pipe-here-tag", text: "HERE" });
+      btn.setAttribute("aria-label", p.stageName ? `${p.shortLabel}: ${p.stageName}` : p.stepLabel);
+      btn.addEventListener("click", () => {
+        this.activePage = p.id;
+        this.render();
+      });
+      if (i < pages.length - 1) {
+        stepper.createSpan({ cls: "aa-pipe-chev", text: "›" });
+      }
+    }
+
+    // Active Stage Content
+    const body = box.createDiv({ cls: "aa-pipe-body" });
+    if (this.activePage === "overview") {
+      this.renderOverview(body, theme, isLight);
+    } else if (this.activePage === "chronicle") {
+      this.renderChronicleGuidePage(body, theme, isLight);
+    } else {
+      const st = pipeCore.getPipelineStageById(this.activePage);
+      this.renderStageDetail(body, st, isLight);
+    }
+
+    // Footer Stepper Controls (flex-wrap safe, zero clipping)
+    const footer = box.createDiv({ cls: "aa-pipe-footer" });
+    const curIdx = pages.findIndex((x) => x.id === this.activePage);
+    const prevBtn = footer.createEl("button", { type: "button", cls: "aa-pipe-nav-btn", text: "← Previous" });
+    prevBtn.disabled = curIdx <= 0;
+    prevBtn.addEventListener("click", () => {
+      if (curIdx > 0) {
+        this.activePage = pages[curIdx - 1].id;
+        this.render();
+      }
+    });
+
+    const nextBtn = footer.createEl("button", { type: "button", cls: "aa-pipe-nav-btn", text: "Next Stage →" });
+    nextBtn.disabled = curIdx < 0 || curIdx >= pages.length - 1;
+    nextBtn.addEventListener("click", () => {
+      if (curIdx >= 0 && curIdx < pages.length - 1) {
+        this.activePage = pages[curIdx + 1].id;
+        this.render();
+      }
+    });
+
+    const spacer = footer.createDiv({ cls: "aa-pipe-footer-spacer" });
+    void spacer;
+
+    if (this.activePage !== "overview") {
+      const ovBtn = footer.createEl("button", { type: "button", cls: "aa-pipe-nav-btn", text: "Overview Table" });
+      ovBtn.addEventListener("click", () => {
+        this.activePage = "overview";
+        this.render();
+      });
+      if (this.activePage !== "chronicle") {
+        const activeSt = pipeCore.getPipelineStageById(this.activePage);
+        if (typeof pipeCore.getRecommendedNextStage === "function") {
+          const nextRec = pipeCore.getRecommendedNextStage(activeSt.id);
+          if (nextRec && nextRec.id !== activeSt.id) {
+            const recBtn = footer.createEl("button", {
+              type: "button",
+              cls: "aa-pipe-nav-btn",
+              text: `Next Handoff: ${nextRec.stepLabel} →`,
+            });
+            recBtn.addEventListener("click", () => {
+              this.activePage = nextRec.id;
+              this.render();
+            });
+          }
+        }
+        if (isStagePluginActive(this.app, activeSt)) {
+          const launchBtn = footer.createEl("button", {
+            type: "button",
+            cls: "aa-pipe-nav-btn is-accent",
+            text: `Open ${activeSt.obsidianPluginName}`,
+          });
+          launchBtn.addEventListener("click", () => {
+            this.close();
+            launchStagePlugin(this.app, activeSt);
+          });
+        }
+      }
+    }
+
+    const doneBtn = footer.createEl("button", { type: "button", cls: "aa-pipe-nav-btn mod-cta", text: "Got it" });
+    doneBtn.addEventListener("click", () => this.close());
+  }
+
+  renderOverview(body, theme, isLight) {
+    if (typeof pipeCore.renderPipelineTelemetryRibbonSVG === "function") {
+      const pulseWrap = body.createDiv({ cls: "aa-pipe-flow-wrap" });
+      const summary = collectObsidianPipelineTelemetry(this.app, this.originStage.id);
+      appendSafeSvg(pulseWrap, pipeCore.renderPipelineTelemetryRibbonSVG(summary, theme));
+    }
+    if (typeof pipeCore.renderChronicleTrafficLightsSVG === "function") {
+      const chronRt = getObsidianChronicleRuntime(this.app);
+      const activeSummary = chronRt.getTrafficLights();
+      const lightsWrap = body.createDiv({ cls: "aa-pipe-flow-wrap" });
+      appendSafeSvg(lightsWrap, pipeCore.renderChronicleTrafficLightsSVG(activeSummary, theme, { compact: false }));
+      lightsWrap.querySelectorAll(".aa-chron-light-node").forEach((node) => {
+        if (node.classList) node.classList.add("aa-clickable");
+        node.addEventListener("click", () => {
+          this.activePage = "chronicle";
+          this.render();
+        });
+      });
+    }
+    const flowWrap = body.createDiv({ cls: "aa-pipe-flow-wrap" });
+    appendSafeSvg(flowWrap, pipeCore.renderPipelineFlowSVG(this.originStage.id, theme));
+    flowWrap.querySelectorAll(".aa-pipe-svg-node").forEach((node) => {
+      node.addEventListener("click", () => {
+        const sid = node.getAttribute("data-stage-id");
+        if (sid) {
+          this.activePage = sid;
+          this.render();
+        }
+      });
+    });
+
+    const tblWrap = body.createDiv({ cls: "aa-pipe-table-wrap" });
+    const tbl = tblWrap.createEl("table", { cls: "aa-pipe-table" });
+    const hr = tbl.createEl("thead").createEl("tr");
+    ["Stage", "Role in Pipeline", "Obsidian & Zotero Plugins", "Status", "Action"].forEach((h) => hr.createEl("th", { text: h }));
+    const tb = tbl.createEl("tbody");
+
+    for (const st of pipeCore.PIPELINE_STAGES) {
+      const active = isStagePluginActive(this.app, st);
+      const isOrigin = st.id === this.originStage.id;
+      const tr = tb.createEl("tr", { cls: isOrigin ? "is-origin-row" : "" });
+
+      const tdPill = tr.createEl("td");
+      const pBtn = tdPill.createEl("button", { type: "button", cls: "aa-stage-pill is-table-pill" });
+      applyStagePillColors(pBtn, st, isLight);
+      pBtn.createSpan({ cls: "aa-stage-dot" });
+      pBtn.createSpan({ text: st.shortLabel });
+      pBtn.addEventListener("click", () => {
+        this.activePage = st.id;
+        this.render();
+      });
+
+      const tdRole = tr.createEl("td");
+      tdRole.createDiv({ cls: "aa-pipe-cell-strong", text: st.stageName + (isOrigin ? " (Current)" : "") });
+      tdRole.createDiv({ cls: "aa-pipe-cell-muted", text: st.tagline });
+
+      const tdPlugins = tr.createEl("td");
+      tdPlugins.createDiv({ cls: "aa-pipe-cell-strong", text: st.obsidianPluginName });
+      tdPlugins.createDiv({ cls: "aa-pipe-cell-muted", text: `Zotero / Companion: ${st.zoteroPluginName}` });
+
+      const tdStatus = tr.createEl("td");
+      tdStatus.createSpan({
+        cls: `aa-pipe-status ${active ? "is-on" : "is-off"}`,
+        text: active ? "Active" : "Optional",
+      });
+
+      const tdAct = tr.createEl("td");
+      const actRow = tdAct.createDiv({ cls: "aa-pipe-row-acts" });
+      const infoBtn = actRow.createEl("button", { type: "button", cls: "aa-pipe-mini-btn", text: "Guide" });
+      infoBtn.addEventListener("click", () => {
+        this.activePage = st.id;
+        this.render();
+      });
+      if (active) {
+        const openBtn = actRow.createEl("button", { type: "button", cls: "aa-pipe-mini-btn is-open", text: "Open" });
+        openBtn.addEventListener("click", () => {
+          this.close();
+          launchStagePlugin(this.app, st);
+        });
+      }
+    }
+  }
+
+  renderStageDetail(body, st, isLight) {
+    const accent = isLight ? st.colorLight : st.colorDark;
+    const hero = body.createDiv({ cls: "aa-pipe-detail-hero" });
+    setCssVar(hero, "--aa-stage-c", accent);
+    const heroTop = hero.createDiv({ cls: "aa-pipe-detail-top" });
+    const badge = heroTop.createSpan({ cls: "aa-stage-pill" });
+    applyStagePillColors(badge, st, isLight);
+    badge.createSpan({ cls: "aa-stage-dot" });
+    badge.createSpan({ text: st.shortLabel });
+    heroTop.createEl("h3", { cls: "aa-pipe-detail-title", text: st.stageName });
+    const active = isStagePluginActive(this.app, st);
+    heroTop.createSpan({ cls: `aa-pipe-status ${active ? "is-on" : "is-off"}`, text: active ? "Installed & Active" : "Optional Module" });
+    hero.createDiv({ cls: "aa-pipe-detail-tag", text: st.tagline });
+
+    if (st.id === "l5-fleet" && typeof pipeCore.renderMcpArchitectureGuideSVG === "function") {
+      const mcpWrap = body.createDiv({ cls: "aa-pipe-flow-wrap", attr: { style: "margin-top:8px;" } });
+      appendSafeSvg(mcpWrap, pipeCore.renderMcpArchitectureGuideSVG(getTheme(body)));
+    }
+
+    // 3-Column Handoff Context (Receives -> Does Here -> Hands Off)
+    const handoffs = body.createDiv({ cls: "aa-pipe-handoffs" });
+    for (const [kicker, text] of [
+      ["← RECEIVES FROM", st.receivesFrom],
+      ["◆ WHAT YOU DO HERE", st.doesHere],
+      ["HANDS OFF TO →", st.handsOffTo],
+    ]) {
+      const card = handoffs.createDiv({ cls: "aa-pipe-handoff-card" });
+      const k = card.createDiv({ cls: "aa-pipe-handoff-kicker", text: kicker });
+      setCssVar(k, "--aa-stage-c", accent);
+      card.createDiv({ cls: "aa-pipe-handoff-text", text });
+    }
+
+    // Companion Plugins + 3 Practical Workflows
+    const lower = body.createDiv({ cls: "aa-pipe-lower" });
+    const compCard = lower.createDiv({ cls: "aa-pipe-info-box" });
+    compCard.createDiv({ cls: "aa-pipe-box-title", text: "Suite Plugins in This Stage" });
+    compCard.createDiv({ cls: "aa-pipe-cell-strong", text: `Obsidian: ${st.obsidianPluginName}` });
+    compCard.createDiv({ cls: "aa-pipe-cell-muted", text: `Zotero / Companion: ${st.zoteroPluginName}` });
+    compCard.createDiv({
+      cls: "aa-pipe-cell-muted",
+      text: "Every Aporia Atelier plugin works 100% standalone offline and automatically upgrades when neighboring stages are installed.",
+    });
+    const stageGuideMap = {
+      l0: "zotero-desk",
+      l1: "taxonomy-notetaker",
+      l1_5: "qualitative-studio",
+      l2: "research-radar",
+      l3: "taxonomy-constellation",
+      l3_5: "evidence-loom",
+      l4: "citation-provenance",
+      "l5-ai": "atelier-organon",
+      "l5-fleet": "vault-fleet-sync",
+    };
+    const mappedGuideId = stageGuideMap[st.id];
+    if (mappedGuideId && typeof pipeCore.getStudioGuideSpec === "function") {
+      const gRow = compCard.createDiv({ cls: "aa-pipe-row-acts", attr: { style: "margin-top:8px;" } });
+      const gBtn = gRow.createEl("button", { type: "button", cls: "aa-pipe-mini-btn is-open", text: "Open Stage Visual Guide" });
+      gBtn.addEventListener("click", () => {
+        openStudioGuideModal(this.app, mappedGuideId, { sourceEl: gBtn });
+      });
+    }
+
+    const wfCard = lower.createDiv({ cls: "aa-pipe-info-box" });
+    wfCard.createDiv({ cls: "aa-pipe-box-title", text: "Core Researcher Workflows" });
+    const ul = wfCard.createEl("ul", { cls: "aa-pipe-wf-list" });
+    for (const item of st.workflows || []) {
+      ul.createEl("li", { text: item });
+    }
+
+    if (st.methodsNote) {
+      const methBox = body.createDiv({ cls: "aa-pipe-info-box", attr: { style: "margin-top:10px;" } });
+      const methHead = methBox.createDiv({ attr: { style: "display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;" } });
+      methHead.createDiv({ cls: "aa-pipe-box-title", text: "🎓 Methodological Transparency Note (Chapter 3 / Peer Review)" });
+      const cpMethBtn = methHead.createEl("button", { type: "button", cls: "aa-pipe-mini-btn", text: "Copy Methods Note" });
+      mountCopySheetsIcon(cpMethBtn, 12);
+      cpMethBtn.addEventListener("click", async () => {
+        const copied = await copyTextInHostWindow(cpMethBtn, st.methodsNote);
+        showWindowAwareNotice(
+          getDoc(cpMethBtn),
+          copied ? `Copied constructivist-safe ${st.layerCode} methods sentence to clipboard.` : "Clipboard unavailable."
+        );
+      });
+      methBox.createDiv({ cls: "aa-pipe-cell-muted", attr: { style: "margin-top:4px;" }, text: st.methodsNote });
+    }
+
+    if (typeof pipeCore.getChronicleLevelSpec === "function") {
+      const spec = pipeCore.getChronicleLevelSpec(st.id);
+      const rt = getObsidianChronicleRuntime(this.app);
+      const activeChron = rt.getDisplayedChronicle();
+      const lights = rt.getTrafficLights(activeChron);
+      const stLight = (lights && lights.byLevel && lights.byLevel[spec.code]) || null;
+      const nextRec = typeof pipeCore.getRecommendedNextStage === "function" ? pipeCore.getRecommendedNextStage(st.id) : null;
+      const chronBox = body.createDiv({ cls: "aa-pipe-info-box", attr: { style: "margin-top:10px;" } });
+      chronBox.createDiv({
+        cls: "aa-pipe-box-title",
+        text: `Study Chronicle — ${spec.code} Stage Reporting (${stLight ? `${stLight.glyph} ${stLight.statusLabel}` : "Unrun"} in "${activeChron.studyName}")`,
+      });
+      chronBox.createDiv({
+        cls: "aa-pipe-cell-muted",
+        text: `Records ${spec.code} (${spec.title}) metrics, run timestamps, and cohort identifiers into Pinnable Run History, standalone "${spec.code}.md" slices, and /06_Study_Chronicle/ Share Kits.${nextRec && nextRec.id !== st.id ? ` Recommended Next Handoff → ${nextRec.shortLabel} (${nextRec.obsidianPluginName}).` : ""}`,
+      });
+      const actBar = chronBox.createDiv({ cls: "aa-pipe-row-acts", attr: { style: "margin-top:8px;flex-wrap:wrap;gap:6px;" } });
+      const snapBtn = actBar.createEl("button", { type: "button", cls: "aa-pipe-mini-btn is-open", text: `📸 Record ${spec.code}` });
+      snapBtn.addEventListener("click", async () => {
+        const res = await rt.captureAndSaveLevel(spec.code, { writeVaultMd: true });
+        if (res && res.unrun) {
+          showWindowAwareNotice(getDoc(snapBtn), res.message);
+          return;
+        }
+        showWindowAwareNotice(getDoc(snapBtn), `Recorded ${spec.code} into Study Chronicle (${res.studyName}).`);
+        this.activePage = "chronicle";
+        this.render();
+      });
+      const sliceBtn = actBar.createEl("button", { type: "button", cls: "aa-pipe-mini-btn", text: `💾 Save ${spec.code}.md` });
+      sliceBtn.addEventListener("click", async () => {
+        const path = await rt.exportSingleLevelMarkdown(spec.code);
+        showWindowAwareNotice(getDoc(sliceBtn), `Saved standalone stage report: ${path}`);
+      });
+      const openChronBtn = actBar.createEl("button", { type: "button", cls: "aa-pipe-mini-btn", text: "Open Study Chronicle Page" });
+      openChronBtn.addEventListener("click", () => {
+        this.activePage = "chronicle";
+        this.render();
+      });
+    }
+  }
+
+  renderChronicleGuidePage(body, theme, isLight) {
+    const rt = getObsidianChronicleRuntime(this.app);
+    const chron = rt.getDisplayedChronicle();
+    const traffic = rt.getTrafficLights(chron);
+    const originSpec = pipeCore.getChronicleLevelSpec(this.originStage.id);
+
+    const hero = body.createDiv({ cls: "aa-pipe-detail-hero" });
+    setCssVar(hero, "--aa-stage-c", isLight ? "#4338ca" : "#818cf8");
+    const heroTop = hero.createDiv({ cls: "aa-pipe-detail-top" });
+    heroTop.createEl("h3", {
+      cls: "aa-pipe-detail-title",
+      text: `Study Chronicle — ${chron.studyName} (${rt.isInspecting() ? "👁️ Inspecting Read-Only" : "⚡ Active Study"})`,
+    });
+    heroTop.createSpan({
+      cls: `aa-pipe-status ${traffic.overallStatus === "orange" ? "is-off" : "is-on"}`,
+      text: `${traffic.overallGlyph} ${traffic.overallLabel}`,
+    });
+    hero.createDiv({
+      cls: "aa-pipe-detail-tag",
+      text: "Final (9th) tab (📜 Study Chronicle) in Aporia Atelier Command Center: running L0 → L5 project ledger, pinnable 50-run history, surgical Overall & Single-Level .md saves, 1-click /06_Study_Chronicle/ Share Kit staging, disk .md/.zip loading, and safe Inspect vs. Make-Active switching.",
+    });
+
+    if (typeof pipeCore.renderChronicleExecutiveFunnelSVG === "function") {
+      const funnelWrap = body.createDiv({ cls: "aa-pipe-flow-wrap", attr: { style: "margin-top:8px;" } });
+      appendSafeSvg(funnelWrap, pipeCore.renderChronicleExecutiveFunnelSVG(chron, traffic, theme));
+    }
+
+    const cards = body.createDiv({ cls: "aa-pipe-handoffs" });
+    for (const [kicker, text] of [
+      [
+        "🟢 / 🟠 / ⚫ STATUS LIGHTS & SENTINEL",
+        "Green = recorded & aligned with upstream stages. Orange = upstream stage updated (showing metric deltas) OR Library Sentinel flagged cohort staleness (Auto / On / Off across 6 hygiene checks). Grey = Unrun.",
+      ],
+      [
+        "💾 SURGICAL .MD & /06_STUDY_CHRONICLE/ KIT",
+        "Save the Overall Study Chronicle (preserving manual prose outside sync markers), export Study L0.md … L5.md slices, or click 🎁 + Share Kit / 🎁 + Kit to bundle Chronicles and Stage_Slices into your 6-folder Colleague Share Kit (.zip).",
+      ],
+      [
+        "👁️ INSPECT, 💻 DISK LOAD & ⚡ MAKE ACTIVE",
+        "Load vault Chronicles or click 💻 Load Chronicle .md From Disk… (with wrong-file guards) in safe Read-Only Inspect Mode by default. Click ⚡ Make Entire Chronicle Active only when ready (with 1-click ↩ Undo Activation).",
+      ],
+    ]) {
+      const card = cards.createDiv({ cls: "aa-pipe-handoff-card" });
+      const k = card.createDiv({ cls: "aa-pipe-handoff-kicker", text: kicker });
+      setCssVar(k, "--aa-stage-c", isLight ? "#4338ca" : "#818cf8");
+      card.createDiv({ cls: "aa-pipe-handoff-text", text });
+    }
+
+    const ctrlBox = body.createDiv({ cls: "aa-pipe-info-box", attr: { style: "margin-top:10px;" } });
+    ctrlBox.createDiv({ cls: "aa-pipe-box-title", text: `Quick Study Chronicle Actions (Current Stage: ${originSpec.code})` });
+    const btnRow = ctrlBox.createDiv({ cls: "aa-pipe-row-acts", attr: { style: "flex-wrap:wrap;gap:6px;margin-top:6px;" } });
+
+    const recAllBtn = btnRow.createEl("button", { type: "button", cls: "aa-pipe-mini-btn is-open", text: "🔄 Snapshot Active Suite (L0–L5)" });
+    recAllBtn.addEventListener("click", async () => {
+      const res = await rt.captureAllInstalledLevels({ writeVaultMd: true });
+      const capStr = res.capturedCodes && res.capturedCodes.length ? ` (${res.capturedCodes.join(", ")})` : "";
+      showWindowAwareNotice(getDoc(recAllBtn), `Captured ${res.capturedCount} active stage(s)${capStr}.`);
+      this.render();
+    });
+
+    const recStageBtn = btnRow.createEl("button", { type: "button", cls: "aa-pipe-mini-btn", text: `📸 Record ${originSpec.code}` });
+    recStageBtn.addEventListener("click", async () => {
+      const res = await rt.captureAndSaveLevel(originSpec.code, { writeVaultMd: true });
+      if (res && res.unrun) {
+        showWindowAwareNotice(getDoc(recStageBtn), res.message);
+        return;
+      }
+      showWindowAwareNotice(getDoc(recStageBtn), `Recorded ${originSpec.code} run to Study Chronicle.`);
+      this.render();
+    });
+
+    const saveFullBtn = btnRow.createEl("button", { type: "button", cls: "aa-pipe-mini-btn", text: "💾 Save Overall Chronicle (.md)" });
+    saveFullBtn.addEventListener("click", async () => {
+      const p = await rt.writeOverallMarkdown();
+      showWindowAwareNotice(getDoc(saveFullBtn), `Saved Overall Study Chronicle: ${p}`);
+    });
+
+    const saveSliceBtn = btnRow.createEl("button", { type: "button", cls: "aa-pipe-mini-btn", text: `💾 Save ${originSpec.code}.md` });
+    saveSliceBtn.addEventListener("click", async () => {
+      const p = await rt.exportSingleLevelMarkdown(originSpec.code);
+      showWindowAwareNotice(getDoc(saveSliceBtn), `Saved ${p}`);
+    });
+
+    const tpt = this.app && this.app.plugins && this.app.plugins.plugins && this.app.plugins.plugins["taxonomy-pdf-triage"];
+    if (tpt && typeof tpt.openStudyChronicleGuideModal === "function") {
+      const fullGuideBtn = btnRow.createEl("button", { type: "button", cls: "aa-pipe-mini-btn", text: "📖 Open Complete 6-Tab Chronicle Guide" });
+      fullGuideBtn.addEventListener("click", () => {
+        const hostEl = fullGuideBtn;
+        this.close();
+        tpt.openStudyChronicleGuideModal("overview", hostEl);
+      });
+    }
+    if (tpt && typeof tpt.activateCommandCenterView === "function") {
+      const ccBtn = btnRow.createEl("button", { type: "button", cls: "aa-pipe-mini-btn is-open", text: "🎛️ Open Study Chronicle in Command Center" });
+      ccBtn.addEventListener("click", () => {
+        this.close();
+        tpt.activateCommandCenterView("chronicle");
+      });
+    }
+  }
+
+  onClose() {
+    if (this.modalEl && this.modalEl.__aaPipeGuideModal === this) {
+      this.modalEl.__aaPipeGuideModal = null;
+    }
+    if (this._cssChangeRef && this.app && this.app.workspace && typeof this.app.workspace.offref === "function") {
+      try { this.app.workspace.offref(this._cssChangeRef); } catch (_) {}
+    }
+    this._cssChangeRef = null;
+    this.contentEl.empty();
+  }
+}
+
+function applyStagePillColors(el, stage, isLight) {
+  setCssVar(el, "--aa-stage-c-dark", stage.colorDark);
+  setCssVar(el, "--aa-stage-bg-dark", stage.bgDark);
+  setCssVar(el, "--aa-stage-bd-dark", stage.borderDark);
+  setCssVar(el, "--aa-stage-c-light", stage.colorLight);
+  setCssVar(el, "--aa-stage-bg-light", stage.bgLight);
+  setCssVar(el, "--aa-stage-bd-light", stage.borderLight);
+  setCssVar(el, "--aa-stage-c", isLight ? stage.colorLight : stage.colorDark);
+  setCssVar(el, "--aa-stage-bg", isLight ? stage.bgLight : stage.bgDark);
+  setCssVar(el, "--aa-stage-bd", isLight ? stage.borderLight : stage.borderDark);
+}
+
+function openPipelineGuideModal(app, stageId, sourceEl, initialPage) {
+  let srcEl = sourceEl;
+  let page = initialPage;
+  if (typeof sourceEl === "string" && !initialPage) {
+    page = sourceEl;
+    srcEl = null;
+  }
+  const doc = (srcEl && srcEl.nodeType === 9) ? srcEl : getDoc(srcEl);
+  if (doc && typeof doc.querySelectorAll === "function") {
+    const containers = doc.querySelectorAll(".modal-container");
+    const topContainer = containers.length ? containers[containers.length - 1] : null;
+    const existingModalEl =
+      topContainer && typeof topContainer.querySelector === "function"
+        ? topContainer.querySelector(".modal.aa-pipe-modal:not(.aa-sguide-modal)")
+        : null;
+    const existingInst = existingModalEl && existingModalEl.__aaPipeGuideModal;
+    if (existingInst && typeof existingInst.render === "function") {
+      const nextStage = pipeCore.getPipelineStageById(stageId);
+      existingInst.originStage = nextStage;
+      existingInst.activePage =
+        initialPage && initialPage !== "overview"
+          ? initialPage
+          : (nextStage && nextStage.id) || page || "overview";
+      existingInst.render();
+      return existingInst;
+    }
+  }
+  const modal = new AporiaPipelineGuideModal(app, stageId, page || "overview");
+  return openModalInHostDoc(modal, srcEl);
+}
+
+function appendPipelineStagePill(parent, app, stageId, opts) {
+  if (!parent) return null;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const stage = pipeCore.getPipelineStageById(stageId);
+  const isLight = getTheme(parent) === "light";
+  const isMicro = Boolean(o.micro);
+  const isTight = Boolean(o.tight);
+  const btn = parent.createEl("button", {
+    type: "button",
+    cls: `aa-stage-pill${o.compact ? " is-compact" : ""}${isMicro ? " is-micro" : ""}${isTight ? " is-tight" : ""}`,
+  });
+  applyStagePillColors(btn, stage, isLight);
+  if (isMicro) {
+    const parts = String(stage.shortLabel || "").split(/\s*·\s*/);
+    const microName = o.microLabel || (stage.id === "l5-ai" ? "ORGANON" : parts[1] || "");
+    btn.createSpan({ cls: "aa-micro-code", text: parts[0] || stage.layerCode });
+    if (microName) btn.createSpan({ cls: "aa-micro-name", text: microName });
+  } else if (isTight) {
+    btn.createSpan({ text: String(stage.shortLabel || "").replace(/\s*·\s*/g, " ") });
+  } else {
+    btn.createSpan({ cls: "aa-stage-dot" });
+    btn.createSpan({ text: stage.shortLabel });
+  }
+  const tip = `${stage.shortLabel} — ${stage.stageName}: ${stage.tagline} · Click to open Aporia Atelier Pipeline Guide`;
+  btn.setAttribute("aria-label", tip);
+  btn.setAttribute("data-tooltip-position", o.tooltipPos || "bottom");
+  const targetStageId = stage.guidePageId || stage.id;
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    openPipelineGuideModal(app, targetStageId, btn, o.initialPage || "overview");
+  });
+  return btn;
+}
+
+const CANONICAL_SUITE_DOCK_DEFS = [
+  {
+    target: "zotero-desk",
+    stage: "L0",
+    pluginId: "taxonomy-zotero-sync",
+    viewTypes: ["taxonomy-zotero-sync-cc", "taxonomy-zotero-sync-view"],
+    icon: "library",
+    tone: "zotero",
+    label: "Zotero Desk",
+    tip: "L0 · Zotero Desk — Open Library & Sync",
+    openMethod: "openCommandCenter",
+    openArg: "sync",
+    commandId: "taxonomy-zotero-sync:open-command-center",
+  },
+  {
+    target: "library-sentinel",
+    stage: "L0",
+    pluginId: "taxonomy-zotero-sync",
+    viewTypes: ["taxonomy-zotero-sync-sentinel", "taxonomy-zotero-sync-sentinel-sidebar"],
+    icon: "shield-check",
+    tone: "sentinel",
+    label: "Library Sentinel",
+    tip: "L0 · Library Sentinel — Open Right Sidebar (APA 7, Preprints, Filenames & Hygiene)",
+    openMethod: "openSentinelSidebar",
+    commandId: "taxonomy-zotero-sync:open-sentinel-sidebar",
+  },
+  {
+    target: "taxonomy-notetaker",
+    stage: "L1",
+    pluginId: "taxonomy-notetaker",
+    viewTypes: [],
+    icon: "highlighter",
+    tone: "notetaker",
+    label: "Taxonomy Note-Taker",
+    tip: "L1 · Taxonomy Note-Taker — Open 9-Slot Coding Palette & Quick Guide",
+    openMethod: "openQuickStartGuide",
+    altMethod: "openQuickStartModal",
+    commandId: "taxonomy-notetaker:taxonomy-quick-start-guide",
+  },
+  {
+    target: "qualitative-studio",
+    stage: "L1.5",
+    pluginId: "qualitative-studio",
+    viewTypes: ["qualitative-studio-workspace", "qualitative-studio-view", "qualitative-studio"],
+    icon: "tags",
+    tone: "qual",
+    label: "Qualitative Studio",
+    tip: "L1.5 · Qualitative Studio — Open CAQDAS Workspace",
+    openMethod: "activateView",
+    commandId: "qualitative-studio:open-qualitative-studio",
+  },
+  {
+    target: "command-center",
+    stage: "L2",
+    pluginId: "taxonomy-pdf-triage",
+    viewTypes: ["taxonomy-command-center", "tpt-command-center"],
+    icon: "layout-dashboard",
+    tone: "cc",
+    label: "Aporia Atelier Command",
+    tip: "L2 · Taxonomy Triage — Open Aporia Atelier Command",
+    openMethod: "activateCommandCenterView",
+    openArg: "objectives",
+    commandId: "taxonomy-pdf-triage:open-command-center",
+  },
+  {
+    target: "research-radar",
+    stage: "L2",
+    pluginId: "taxonomy-pdf-triage",
+    viewTypes: ["taxonomy-research-radar", "tpt-research-radar"],
+    icon: "radar",
+    tone: "radar",
+    label: "Research Radar",
+    tip: "L2 · Research Radar — Open Live Right Sidebar",
+    openMethod: "activateResearchRadarView",
+    commandId: "taxonomy-pdf-triage:open-research-radar",
+  },
+  {
+    target: "taxonomy-constellation",
+    stage: "L3",
+    pluginId: "taxonomy-constellation",
+    viewTypes: ["taxonomy-constellation-view", "taxonomy-constellation"],
+    icon: "sparkles",
+    tone: "constellation",
+    label: "Taxonomy Constellation",
+    tip: "L3 · Taxonomy Constellation — Open Visual Literature Canvas",
+    openMethod: "activateView",
+    commandId: "taxonomy-constellation:open-constellation",
+  },
+  {
+    target: "evidence-loom",
+    stage: "L3.5",
+    pluginId: "evidence-loom",
+    viewTypes: ["evidence-loom-workspace", "evidence-loom-view", "evidence-loom"],
+    icon: "layers",
+    tone: "loom",
+    label: "Evidence Loom",
+    tip: "L3.5 · Evidence Loom — Open Manuscript Outliner",
+    openMethod: "activateView",
+    commandId: "evidence-loom:open-evidence-loom",
+  },
+  {
+    target: "citation-provenance",
+    stage: "L4",
+    pluginId: "citation-provenance",
+    viewTypes: ["citation-provenance-audit", "citation-provenance"],
+    icon: "shield-check",
+    tone: "shield",
+    label: "Citation Provenance Auditor",
+    tip: "L4 · Citation Provenance Auditor — Open Audit Sidebar",
+    openMethod: "activateView",
+    commandId: "citation-provenance:open-sidebar",
+  },
+  {
+    target: "atelier-organon",
+    stage: "L5",
+    pluginId: "atelier-organon",
+    viewTypes: ["atelier-organon-view", "atelier-organon-workbench", "atelier-organon"],
+    icon: "compass",
+    tone: "organon",
+    label: "Atelier Organon",
+    tip: "L5 · Atelier Organon — Open AI Workbench",
+    openMethod: "activateWorkbench",
+    altMethod: "activateView",
+    commandId: "atelier-organon:open-workbench",
+  },
+  {
+    target: "vault-fleet-sync",
+    stage: "L5",
+    pluginId: "vault-fleet-sync",
+    viewTypes: ["vault-fleet-matrix-view", "vault-fleet-matrix", "vault-fleet-sync"],
+    icon: "folder-sync",
+    tone: "fleet",
+    label: "Vault Fleet Sync",
+    tip: "L5 · Vault Fleet Sync — Open Fleet Matrix",
+    openMethod: "activateMatrixView",
+    commandId: "vault-fleet-sync:open-fleet-matrix",
+  },
+];
+
+function renderSuiteCompanionDock(host, app, opts) {
+  if (!host || typeof host.createDiv !== "function") return null;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const plugins = (app && app.plugins && app.plugins.plugins) || {};
+  const cmds = (app && app.commands && app.commands.commands) || {};
+  const selfTarget = String(o.selfTarget || "").trim().toLowerCase();
+  const items = CANONICAL_SUITE_DOCK_DEFS.filter(
+    (d) => d.target !== selfTarget && Boolean(plugins[d.pluginId])
+  );
+  if (!items.length) return null;
+
+  if (o.includeSeparator) {
+    host.createSpan({ cls: "aa-suite-dock-sep" });
+  }
+  const dock = host.createDiv({
+    cls: `aa-suite-dock${o.compact ? " is-compact" : ""}${o.extraClass ? " " + o.extraClass : ""}`,
+  });
+  const setIconFn = obsidian && typeof obsidian.setIcon === "function" ? obsidian.setIcon : null;
+
+  const focusTargetWindow = (def, sourceBtn) => {
+    try {
+      const ws = app && app.workspace;
+      if (!ws || typeof ws.getLeavesOfType !== "function") return;
+      const srcDoc = getDoc(sourceBtn);
+      for (const vt of def.viewTypes || []) {
+        const leaves = ws.getLeavesOfType(vt) || [];
+        if (leaves.length && leaves[0].view && leaves[0].view.containerEl) {
+          const leafDoc = leaves[0].view.containerEl.ownerDocument;
+          if (leafDoc && leafDoc.defaultView && typeof leafDoc.defaultView.focus === "function") {
+            leafDoc.defaultView.focus();
+          }
+          if (srcDoc && leafDoc && srcDoc !== leafDoc) {
+            showWindowAwareNotice(srcDoc, `Focused existing ${def.label} window.`, 2600);
+          }
+          return;
+        }
+      }
+    } catch (_) {}
+  };
+
+  for (const item of items) {
+    const btn = dock.createEl("button", {
+      type: "button",
+      cls: `aa-suite-btn is-dock-${item.tone}${o.btnClass ? " " + o.btnClass : ""}`,
+    });
+    btn.setAttribute("data-suite-target", item.target);
+    btn.setAttribute("data-suite-stage", item.stage);
+    btn.setAttribute("aria-label", item.tip);
+    btn.setAttribute("data-tooltip-position", o.tooltipPos || "bottom");
+    if (setIconFn) {
+      setIconFn(btn, item.icon);
+    } else {
+      btn.textContent = item.label[0];
+    }
+    btn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof o.onOpenCompanion === "function") {
+        const handled = o.onOpenCompanion(item.target, btn, item);
+        if (handled !== false) return;
+      }
+      const inst = plugins[item.pluginId];
+      let res;
+      if (inst && item.openMethod && typeof inst[item.openMethod] === "function") {
+        res = item.openArg !== undefined ? inst[item.openMethod](item.openArg, undefined, btn) : inst[item.openMethod](btn);
+      } else if (inst && item.altMethod && typeof inst[item.altMethod] === "function") {
+        res = inst[item.altMethod](btn);
+      } else if (item.commandId && cmds[item.commandId] && app && app.commands && typeof app.commands.executeCommandById === "function") {
+        app.commands.executeCommandById(item.commandId);
+      }
+      Promise.resolve(res)
+        .then(() => focusTargetWindow(item, btn))
+        .catch(() => {});
+    });
+  }
+  return dock;
+}
+
+function getPinnedSuiteBarKeys(app) {
+  const hostObj = app || (typeof globalThis !== "undefined" ? globalThis : null);
+  if (!hostObj) return new Set();
+  const existing = hostObj.__aaPinnedSuiteBarKeys;
+  if (existing && typeof existing.has === "function" && typeof existing.add === "function" && typeof existing.delete === "function") {
+    return existing;
+  }
+  const s = new Set(Array.isArray(existing) ? existing : []);
+  hostObj.__aaPinnedSuiteBarKeys = s;
+  return s;
+}
+
+function ensurePinnedSuiteDockWatcher(app) {
+  if (!app || !app.workspace || typeof app.workspace.on !== "function") return null;
+  if (app.__aaPinnedSuiteDockWatcher && app.__aaPinnedSuiteDockWatcher.controllers) {
+    return app.__aaPinnedSuiteDockWatcher;
+  }
+  const controllers = new Set();
+  const refs = [];
+  const offAll = () => {
+    if (refs.length && app.workspace && typeof app.workspace.offref === "function") {
+      while (refs.length) {
+        try { app.workspace.offref(refs.pop()); } catch (_) {}
+      }
+    } else {
+      refs.length = 0;
+    }
+  };
+  const sweep = () => {
+    for (const ctrl of Array.from(controllers)) {
+      if (!ctrl || !ctrl.rootEl || ctrl.rootEl.isConnected === false) {
+        if (ctrl && typeof ctrl.teardownController === "function") {
+          try { ctrl.teardownController(); } catch (_) {}
+        }
+        controllers.delete(ctrl);
+        continue;
+      }
+      if (typeof ctrl.syncVisibility === "function") {
+        try { ctrl.syncVisibility(); } catch (_) {}
+      }
+    }
+    if (controllers.size === 0) offAll();
+  };
+  const ensureSubscribed = () => {
+    if (refs.length || !app.workspace || typeof app.workspace.on !== "function") return;
+    try { refs.push(app.workspace.on("active-leaf-change", sweep)); } catch (_) {}
+    try { refs.push(app.workspace.on("layout-change", sweep)); } catch (_) {}
+  };
+  const teardown = () => {
+    for (const ctrl of Array.from(controllers)) {
+      if (ctrl && typeof ctrl.destroyPop === "function") {
+        try { ctrl.destroyPop({ keepPinned: true }); } catch (_) {}
+      }
+    }
+    controllers.clear();
+    offAll();
+  };
+  app.__aaPinnedSuiteDockWatcher = {
+    controllers,
+    register(ctrl) {
+      for (const prev of Array.from(controllers)) {
+        if (!prev || !prev.rootEl || prev.rootEl.isConnected === false || prev.ownerHost === ctrl.ownerHost) {
+          if (prev && prev !== ctrl && typeof prev.destroyPop === "function") {
+            try { prev.destroyPop({ keepPinned: true }); } catch (_) {}
+          }
+          controllers.delete(prev);
+        }
+      }
+      controllers.add(ctrl);
+      ensureSubscribed();
+    },
+    unregister(ctrl) {
+      controllers.delete(ctrl);
+      if (controllers.size === 0) offAll();
+    },
+    sweep,
+    teardown,
+  };
+  return app.__aaPinnedSuiteDockWatcher;
+}
+
+function renderUnifiedHeader(host, app, opts) {
+  if (!host || typeof host.createDiv !== "function") return null;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const variant = o.variant === "sidebar" ? "sidebar" : o.variant === "modal" ? "modal" : "workspace";
+  const stageId = o.stageId || "l0";
+  const tone =
+    o.tone ||
+    (pipeCore && typeof pipeCore.resolveHeaderTone === "function"
+      ? pipeCore.resolveHeaderTone(o.guideId || o.selfTarget || stageId || o.title)
+      : "aporia");
+  const theme = o.theme || getTheme(host);
+
+  const clsParts = ["aa-uhead", `is-${variant}`];
+  if (o.inModal) clsParts.push("is-in-modal");
+  if (o.extraClass) clsParts.push(o.extraClass);
+
+  const rootEl = host.createDiv({
+    cls: clsParts.join(" "),
+    attr: { "data-aa-tone": tone },
+  });
+
+  const leftEl = rootEl.createDiv({ cls: "aa-uhead-left" });
+  const logoColEl = leftEl.createDiv({ cls: "aa-logo-stage-col aa-uhead-logo-col" });
+  const logoHostEl = logoColEl.createDiv({
+    cls: `aa-uhead-bento${o.logoClass ? " " + o.logoClass : ""}`,
+  });
+  const svgMarkup =
+    o.bentoSvg ||
+    (pipeCore && typeof pipeCore.renderStudioGuideBentoLogoSVG === "function"
+      ? pipeCore.renderStudioGuideBentoLogoSVG(o.guideId || o.selfTarget || stageId, theme)
+      : pipeCore.renderPipelineHeaderBentoSVG(theme));
+  if (svgMarkup) {
+    appendSafeSvg(logoHostEl, svgMarkup);
+  }
+  let stagePillEl = null;
+  if (stageId && o.hideStagePill !== true) {
+    stagePillEl = appendPipelineStagePill(logoColEl, app, stageId, {
+      micro: true,
+      initialPage: o.stageInitialPage,
+      microLabel: o.microLabel,
+    });
+  }
+
+  const stackEl = leftEl.createDiv({ cls: "aa-uhead-stack aa-ws-title-stack" });
+  const titleRowEl = stackEl.createDiv({ cls: "aa-uhead-title-row" });
+  const titleTag = o.titleTag || (variant === "workspace" ? "h2" : variant === "sidebar" ? "span" : o.inModal ? "h2" : "div");
+  const titleEl = titleRowEl.createEl(titleTag, {
+    cls: `aa-uhead-title ${variant === "modal" ? "aa-pipe-title" : "aa-ws-title"}${o.titleClass ? " " + o.titleClass : ""}`,
+    text: String(o.title || ""),
+  });
+  if (o.titleTip) {
+    titleEl.setAttribute("aria-label", o.titleTip);
+    titleEl.setAttribute("data-tooltip-position", "bottom");
+  }
+  if (o.kbdBadge) {
+    titleRowEl.createSpan({ cls: "aa-uhead-kbd", text: String(o.kbdBadge) });
+  }
+
+  let rightEl;
+  if (variant === "sidebar") {
+    rightEl = titleRowEl.createDiv({
+      cls: `aa-uhead-right is-sidebar-right${o.rightClass ? " " + o.rightClass : ""}`,
+    });
+  }
+
+  const subrowEl = stackEl.createDiv({ cls: "aa-uhead-subrow" });
+  if (variant !== "sidebar") {
+    rightEl = rootEl.createDiv({
+      cls: `aa-uhead-right${o.rightClass ? " " + o.rightClass : ""}`,
+    });
+  }
+
+  let backBtn = null;
+  let fwdBtn = null;
+  let dockEl = null;
+  let appsCueEl = null;
+
+  const attachFloatingSuitePopover = (floatOpts) => {
+    const fo = floatOpts && typeof floatOpts === "object" ? floatOpts : {};
+    const isWorkspace = Boolean(fo.isWorkspace);
+    const cueEl = fo.cueEl;
+    const navNode = fo.navWrap || null;
+    const pinKey = `${variant}:${String(o.selfTarget || o.stageId || o.tone || "").trim().toLowerCase()}:${String(o.title || "").trim().toLowerCase()}`;
+    const pinnedSet = getPinnedSuiteBarKeys(app);
+    const isPinned = () => Boolean(pinnedSet.has(pinKey));
+
+    const existingDocForCleanup = (rootEl && rootEl.ownerDocument) || (typeof document !== "undefined" ? document : null);
+    if (existingDocForCleanup) {
+      if (existingDocForCleanup.__aaFloatingSuiteDocks && typeof existingDocForCleanup.__aaFloatingSuiteDocks.forEach === "function") {
+        for (const prevDock of Array.from(existingDocForCleanup.__aaFloatingSuiteDocks)) {
+          if (!prevDock || prevDock.ownerHost === host || !prevDock.rootEl || prevDock.rootEl.isConnected === false) {
+            if (prevDock && typeof prevDock.teardownController === "function") {
+              try { prevDock.teardownController(); } catch (_) {}
+            } else if (prevDock && typeof prevDock.destroyPop === "function") {
+              try { prevDock.destroyPop({ keepPinned: true }); } catch (_) {}
+            }
+            existingDocForCleanup.__aaFloatingSuiteDocks.delete(prevDock);
+          }
+        }
+      } else if (
+        existingDocForCleanup.__aaActiveFloatingSuiteDock &&
+        typeof existingDocForCleanup.__aaActiveFloatingSuiteDock.destroyPop === "function"
+      ) {
+        const prevDock = existingDocForCleanup.__aaActiveFloatingSuiteDock;
+        if (prevDock.ownerHost === host || !prevDock.rootEl || prevDock.rootEl.isConnected === false) {
+          try { prevDock.destroyPop({ keepPinned: true }); } catch (_) {}
+        }
+      }
+    }
+
+    let closeTimer = null;
+    let popEl = null;
+    let suppressHoverUntil = 0;
+    let lastPointerType = "mouse";
+    let activePopCleanup = null;
+    let controllerWinCleanup = null;
+    const toggleClassSafe = (el, cls, on) => {
+      if (!el) return;
+      if (typeof el.toggleClass === "function") {
+        el.toggleClass(cls, Boolean(on));
+      } else if (el.classList && typeof el.classList.toggle === "function") {
+        el.classList.toggle(cls, Boolean(on));
+      } else if (on && typeof el.addClass === "function") {
+        el.addClass(cls);
+      } else if (!on && typeof el.removeClass === "function") {
+        el.removeClass(cls);
+      }
+    };
+    const syncCueState = () => {
+      const p = isPinned();
+      const open = Boolean(popEl && popEl.isConnected);
+      if (cueEl) {
+        if (typeof cueEl.setAttribute === "function") {
+          cueEl.setAttribute("aria-expanded", open ? "true" : "false");
+          cueEl.setAttribute("aria-pressed", p ? "true" : "false");
+        }
+        cueEl.textContent = p ? "Apps ▴" : "Apps ▾";
+        toggleClassSafe(cueEl, "is-pinned", p);
+        toggleClassSafe(cueEl, "is-open", open);
+      }
+      if (popEl) {
+        toggleClassSafe(popEl, "is-pinned", p);
+      }
+      toggleClassSafe(rootEl, "is-floating-dock-open", open);
+      toggleClassSafe(rootEl, "is-floating-dock-pinned", p);
+    };
+    const setPinned = (next) => {
+      if (next) pinnedSet.add(pinKey);
+      else pinnedSet.delete(pinKey);
+      syncCueState();
+    };
+    const isOwnerVisible = () => {
+      if (!rootEl || rootEl.isConnected === false) return false;
+      const hostDoc = rootEl.ownerDocument;
+      const bodyRect =
+        hostDoc && hostDoc.body && typeof hostDoc.body.getBoundingClientRect === "function"
+          ? hostDoc.body.getBoundingClientRect()
+          : null;
+      const hasRealLayout = Boolean(bodyRect && bodyRect.width > 0 && bodyRect.height > 0);
+      if (hasRealLayout && typeof rootEl.getBoundingClientRect === "function") {
+        const r = rootEl.getBoundingClientRect();
+        if (!r || r.width <= 0 || r.height <= 0) return false;
+      } else if ("offsetParent" in rootEl && rootEl.offsetParent === null && hasRealLayout) {
+        return false;
+      }
+      const win = hostDoc && hostDoc.defaultView;
+      if (win && typeof win.getComputedStyle === "function") {
+        let cur = rootEl;
+        while (cur && cur.nodeType === 1) {
+          const cs = win.getComputedStyle(cur);
+          if (cs && (cs.display === "none" || cs.visibility === "hidden")) return false;
+          cur = cur.parentElement;
+        }
+      }
+      return true;
+    };
+    const cancelClose = () => {
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+    };
+    const destroyPop = (destroyOpts) => {
+      const dOpts = destroyOpts && typeof destroyOpts === "object" ? destroyOpts : {};
+      if (dOpts.unpin) {
+        pinnedSet.delete(pinKey);
+      }
+      cancelClose();
+      if (typeof activePopCleanup === "function") {
+        const fn = activePopCleanup;
+        activePopCleanup = null;
+        try { fn(); } catch (_) {}
+      }
+      if (navNode && navNode.parentNode) {
+        try { navNode.parentNode.removeChild(navNode); } catch (_) {}
+      }
+      if (popEl) {
+        try { popEl.remove(); } catch (_) {}
+        popEl = null;
+      }
+      syncCueState();
+      const hostDoc = (rootEl && rootEl.ownerDocument) || (typeof document !== "undefined" ? document : null);
+      if (hostDoc && hostDoc.__aaActiveFloatingSuiteDock && hostDoc.__aaActiveFloatingSuiteDock.destroyPop === destroyPop) {
+        hostDoc.__aaActiveFloatingSuiteDock = null;
+      }
+    };
+    const scheduleClose = (delayMs = 170) => {
+      if (isPinned()) {
+        cancelClose();
+        return;
+      }
+      cancelClose();
+      closeTimer = setTimeout(() => {
+        closeTimer = null;
+        if (!isPinned()) destroyPop();
+      }, delayMs);
+    };
+    const hotzones = isWorkspace
+      ? [logoColEl, logoHostEl, stagePillEl, titleRowEl, titleEl, cueEl]
+      : [subrowEl, logoHostEl, stagePillEl, titleEl, cueEl];
+    const isInsideDockHotzone = (node) => {
+      if (!node) return false;
+      if (popEl && typeof popEl.contains === "function" && popEl.contains(node)) return true;
+      for (const z of hotzones) {
+        if (z && (z === node || (typeof z.contains === "function" && z.contains(node)))) return true;
+      }
+      return false;
+    };
+    const positionPop = (targetPop) => {
+      if (!targetPop) return;
+      const hostDoc = (rootEl && rootEl.ownerDocument) || (typeof document !== "undefined" ? document : null);
+      const anchorEl = (host && typeof host.getBoundingClientRect === "function") ? host : rootEl;
+      if (!hostDoc || !anchorEl || typeof anchorEl.getBoundingClientRect !== "function") return;
+      const rect = anchorEl.getBoundingClientRect();
+      const win = hostDoc.defaultView || (typeof window !== "undefined" ? window : null);
+      const vw = (win && win.innerWidth) || 1280;
+      const vh = (win && win.innerHeight) || 800;
+
+      if (isWorkspace) {
+        const titleRect = typeof titleRowEl.getBoundingClientRect === "function" ? titleRowEl.getBoundingClientRect() : rect;
+        const logoRect = typeof logoColEl.getBoundingClientRect === "function" ? logoColEl.getBoundingClientRect() : null;
+        const popW = targetPop.offsetWidth || 312;
+        const popH = targetPop.offsetHeight || 36;
+        const rawLeft = Math.round(titleRect && titleRect.width > 0 ? titleRect.left : rect.left);
+        const leftPx = Math.max(6, Math.min(rawLeft, Math.max(6, vw - popW - 6)));
+        const anchorBottom = (titleRect && titleRect.height > 0)
+          ? Math.round(titleRect.bottom + 5)
+          : Math.round(((logoRect && logoRect.bottom) || rect.bottom) + 2);
+        const topPx = (anchorBottom + popH > vh - 6)
+          ? Math.max(6, Math.round(((titleRect && titleRect.top) || rect.top) - popH - 4))
+          : anchorBottom;
+        if (targetPop.style) {
+          targetPop.style.left = leftPx + "px";
+          targetPop.style.top = topPx + "px";
+        }
+      } else {
+        const subRect = typeof subrowEl.getBoundingClientRect === "function" ? subrowEl.getBoundingClientRect() : null;
+        const logoRect = typeof logoColEl.getBoundingClientRect === "function" ? logoColEl.getBoundingClientRect() : null;
+        const naturalBottom = (subRect && subRect.height > 0)
+          ? Math.min(rect.bottom, Math.max(subRect.bottom + 5, (logoRect && logoRect.height > 0 && logoRect.height <= 56 ? logoRect.bottom + 4 : subRect.bottom + 5)))
+          : rect.bottom;
+        const cardW = Math.round(rect.width || 0);
+        if (targetPop.style && cardW > 0) {
+          targetPop.style.minWidth = cardW + "px";
+        }
+        const popW = Math.max(targetPop.offsetWidth || 268, cardW);
+        const popH = targetPop.offsetHeight || 33;
+        const isRightSide = (rect.left + (rect.width || 0) / 2) > (vw / 2);
+        const rawLeft = isRightSide
+          ? Math.round(rect.right - popW)
+          : Math.round(rect.left);
+        const leftPx = Math.max(6, Math.min(rawLeft, Math.max(6, vw - popW - 4)));
+        const topPx = (naturalBottom + 3 + popH > vh - 6)
+          ? Math.max(6, Math.round(rect.top - popH - 3))
+          : Math.round(naturalBottom + 2);
+        if (targetPop.style) {
+          targetPop.style.left = leftPx + "px";
+          targetPop.style.top = topPx + "px";
+        }
+      }
+    };
+    const openPop = (openOpts) => {
+      const oo = openOpts && typeof openOpts === "object" ? openOpts : {};
+      if (!oo.force && !isPinned() && Date.now() < suppressHoverUntil) return;
+      cancelClose();
+      const hostDoc = (rootEl && rootEl.ownerDocument) || (typeof document !== "undefined" ? document : null);
+      const anchorEl = (host && typeof host.getBoundingClientRect === "function") ? host : rootEl;
+      if (!hostDoc || !hostDoc.body || !anchorEl || typeof anchorEl.getBoundingClientRect !== "function") return;
+      if (rootEl.isConnected === false || !isOwnerVisible()) return;
+      if (popEl && popEl.isConnected) {
+        syncCueState();
+        positionPop(popEl);
+        if (oo.focusFirst && typeof popEl.querySelector === "function") {
+          const firstBtn = popEl.querySelector("button.aa-ws-nav-btn:not(:disabled), button.aa-suite-btn:not(:disabled)");
+          if (firstBtn && typeof firstBtn.focus === "function") {
+            try { firstBtn.focus({ preventScroll: true }); } catch (_) { firstBtn.focus(); }
+          }
+        }
+        return;
+      }
+
+      if (hostDoc.__aaFloatingSuiteDocks && typeof hostDoc.__aaFloatingSuiteDocks.forEach === "function") {
+        for (const d of Array.from(hostDoc.__aaFloatingSuiteDocks)) {
+          if (!d || d.destroyPop === destroyPop) continue;
+          if (!d.rootEl || d.rootEl.isConnected === false) {
+            try { d.destroyPop({ keepPinned: true }); } catch (_) {}
+            hostDoc.__aaFloatingSuiteDocks.delete(d);
+          } else if (!(typeof d.isPinned === "function" && d.isPinned())) {
+            try { d.destroyPop(); } catch (_) {}
+          }
+        }
+      } else if (hostDoc.__aaActiveFloatingSuiteDock && hostDoc.__aaActiveFloatingSuiteDock.destroyPop !== destroyPop) {
+        if (!(typeof hostDoc.__aaActiveFloatingSuiteDock.isPinned === "function" && hostDoc.__aaActiveFloatingSuiteDock.isPinned())) {
+          try { hostDoc.__aaActiveFloatingSuiteDock.destroyPop(); } catch (_) {}
+        }
+      }
+      try {
+        hostDoc.body.querySelectorAll(".aa-floating-suite-popover, .tzs-floating-suite-popover").forEach((el) => {
+          if (!el) return;
+          if (el.__aaOwnerRoot && el.__aaOwnerRoot.isConnected !== false && typeof el.__aaIsPinned === "function" && el.__aaIsPinned()) {
+            return;
+          }
+          el.remove();
+        });
+      } catch (_) {}
+
+      const popCls = `aa-floating-suite-popover${isWorkspace ? " is-workspace-pop" : ""}${isPinned() ? " is-pinned" : ""}`;
+      const pop = hostDoc.body.createDiv
+        ? hostDoc.body.createDiv({
+            cls: popCls,
+            attr: {
+              "data-aa-tone": tone,
+              role: "toolbar",
+              "aria-label": "Aporia Atelier companion apps",
+            },
+          })
+        : hostDoc.createElement("div");
+      if (!hostDoc.body.createDiv) {
+        pop.className = popCls;
+        pop.setAttribute("data-aa-tone", tone);
+        pop.setAttribute("role", "toolbar");
+        pop.setAttribute("aria-label", "Aporia Atelier companion apps");
+        hostDoc.body.appendChild(pop);
+      }
+      pop.__aaOwnerRoot = rootEl;
+      pop.__aaIsPinned = isPinned;
+
+      let dockHost = pop;
+      if (isWorkspace) {
+        dockHost = pop.createDiv
+          ? pop.createDiv({ cls: "aa-floating-suite-bar" })
+          : (() => {
+              const d = hostDoc.createElement("div");
+              d.className = "aa-floating-suite-bar";
+              pop.appendChild(d);
+              return d;
+            })();
+        if (navNode) {
+          if (o.navView) updateBoundWorkspaceNavButtonState(o.navView);
+          dockHost.appendChild(navNode);
+        }
+      }
+
+      renderSuiteCompanionDock(dockHost, app, {
+        selfTarget: o.selfTarget || "",
+        compact: !isWorkspace,
+        includeSeparator: Boolean(isWorkspace && navNode),
+        extraClass: `aa-floating-suite-dock${isWorkspace ? " is-workspace-dock" : ""}${o.dockClass ? " " + o.dockClass : ""}`,
+        btnClass: o.dockBtnClass || "",
+        onOpenCompanion: typeof o.onOpenCompanion === "function"
+          ? (target, btn) => {
+              if (!isPinned()) destroyPop();
+              return o.onOpenCompanion(target, btn);
+            }
+          : undefined,
+      });
+      pop.addEventListener("click", (ev) => {
+        const clickedBtn = ev && ev.target && typeof ev.target.closest === "function" ? ev.target.closest("button") : null;
+        if (clickedBtn) {
+          if (clickedBtn.disabled) return;
+          if (!isPinned()) scheduleClose(20);
+          return;
+        }
+        if (
+          ev &&
+          cueEl &&
+          typeof cueEl.getBoundingClientRect === "function" &&
+          typeof ev.clientX === "number" &&
+          typeof ev.clientY === "number"
+        ) {
+          const cr = cueEl.getBoundingClientRect();
+          if (cr && cr.width > 0 && ev.clientX >= cr.left - 2 && ev.clientX <= cr.right + 2 && ev.clientY >= cr.top - 2 && ev.clientY <= cr.bottom + 2) {
+            togglePinFromAction(ev);
+          }
+        }
+      });
+
+      positionPop(pop);
+      const win = hostDoc.defaultView || (typeof window !== "undefined" ? window : null);
+
+      pop.addEventListener("mouseenter", cancelClose);
+      pop.addEventListener("mouseleave", () => scheduleClose(240));
+      pop.addEventListener("focusin", cancelClose);
+      pop.addEventListener("focusout", (fev) => {
+        if (isPinned()) return;
+        const next = fev && fev.relatedTarget;
+        if (!next || !isInsideDockHotzone(next)) {
+          scheduleClose(180);
+        }
+      });
+      pop.addEventListener("keydown", (kev) => {
+        if (kev.key === "ArrowRight" || kev.key === "ArrowLeft" || kev.key === "Home" || kev.key === "End") {
+          const btns = Array.from(pop.querySelectorAll("button.aa-ws-nav-btn:not(:disabled), button.aa-suite-btn:not(:disabled)"));
+          if (!btns.length) return;
+          const curI = btns.indexOf(hostDoc.activeElement);
+          let nextI = 0;
+          if (kev.key === "ArrowRight") nextI = curI >= 0 ? (curI + 1) % btns.length : 0;
+          else if (kev.key === "ArrowLeft") nextI = curI > 0 ? curI - 1 : btns.length - 1;
+          else if (kev.key === "End") nextI = btns.length - 1;
+          kev.preventDefault();
+          try { btns[nextI].focus({ preventScroll: true }); } catch (_) { btns[nextI].focus(); }
+        }
+      });
+
+      const onDocPointerDown = (pev) => {
+        if (isPinned()) return;
+        const t = pev && pev.target;
+        if (isInsideDockHotzone(t)) return;
+        destroyPop();
+      };
+      const onDocKeyDown = (kev) => {
+        if (kev.key === "Escape") {
+          if (
+            typeof hostDoc.querySelector === "function" &&
+            hostDoc.querySelector(".modal-container, .aa-cart-drawer-backdrop, .aa-cart-lightbox-backdrop, .ao-doc-lightbox-backdrop, body > .menu")
+          ) {
+            if (!isPinned()) destroyPop();
+            return;
+          }
+          kev.preventDefault();
+          kev.stopPropagation();
+          if (typeof kev.stopImmediatePropagation === "function") kev.stopImmediatePropagation();
+          setPinned(false);
+          suppressHoverUntil = Date.now() + 220;
+          destroyPop();
+          if (cueEl && typeof cueEl.focus === "function") {
+            try { cueEl.focus({ preventScroll: true }); } catch (_) { cueEl.focus(); }
+          }
+        }
+      };
+      if (typeof hostDoc.addEventListener === "function") {
+        hostDoc.addEventListener("pointerdown", onDocPointerDown, true);
+        hostDoc.addEventListener("mousedown", onDocPointerDown, true);
+      }
+      if (win && typeof win.addEventListener === "function") {
+        win.addEventListener("keydown", onDocKeyDown, true);
+      }
+      const wsRefs = [];
+      if (app && app.workspace && typeof app.workspace.on === "function") {
+        const onWsChange = () => {
+          if (!isPinned()) {
+            destroyPop();
+            return;
+          }
+          if (!isOwnerVisible()) {
+            destroyPop({ keepPinned: true });
+          } else if (popEl && popEl.isConnected) {
+            positionPop(popEl);
+          }
+        };
+        try { wsRefs.push(app.workspace.on("active-leaf-change", onWsChange)); } catch (_) {}
+      }
+      activePopCleanup = () => {
+        if (typeof hostDoc.removeEventListener === "function") {
+          try { hostDoc.removeEventListener("pointerdown", onDocPointerDown, true); } catch (_) {}
+          try { hostDoc.removeEventListener("mousedown", onDocPointerDown, true); } catch (_) {}
+        }
+        if (win && typeof win.removeEventListener === "function") {
+          try { win.removeEventListener("keydown", onDocKeyDown, true); } catch (_) {}
+        }
+        if (wsRefs.length && app && app.workspace && typeof app.workspace.offref === "function") {
+          for (const ref of wsRefs) {
+            try { app.workspace.offref(ref); } catch (_) {}
+          }
+        }
+      };
+
+      popEl = pop;
+      syncCueState();
+      hostDoc.__aaActiveFloatingSuiteDock = { destroyPop, isPinned, rootEl, ownerHost: host };
+
+      if (oo.focusFirst && typeof pop.querySelector === "function") {
+        const firstBtn = pop.querySelector("button.aa-ws-nav-btn:not(:disabled), button.aa-suite-btn:not(:disabled)");
+        if (firstBtn && typeof firstBtn.focus === "function") {
+          try { firstBtn.focus({ preventScroll: true }); } catch (_) { firstBtn.focus(); }
+        }
+      }
+    };
+
+    const isSubrowUtilityTarget = (ev) => {
+      const t = ev && ev.target;
+      return Boolean(t && typeof t.closest === "function" && t.closest(".tpt-radar-bento-tools, .aa-uhead-subrow-tools"));
+    };
+    const togglePinFromAction = (ev, optsToggle) => {
+      if (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      if (isPinned()) {
+        setPinned(false);
+        suppressHoverUntil = Date.now() + 260;
+        destroyPop();
+      } else {
+        setPinned(true);
+        suppressHoverUntil = 0;
+        openPop(Object.assign({ force: true }, optsToggle || {}));
+      }
+    };
+    if (cueEl && typeof cueEl.addEventListener === "function") {
+      cueEl.addEventListener("pointerdown", (ev) => {
+        lastPointerType = (ev && ev.pointerType) || "mouse";
+      });
+      cueEl.addEventListener("click", (ev) => {
+        const fromKeyboard = Boolean(ev && ev.detail === 0);
+        togglePinFromAction(ev, { focusFirst: fromKeyboard });
+      });
+      cueEl.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowDown") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          suppressHoverUntil = 0;
+          openPop({ force: true, focusFirst: true });
+        } else if (ev.key === "Enter" || ev.key === " ") {
+          togglePinFromAction(ev, { focusFirst: true });
+        }
+      });
+    }
+    const hoverTargets = isWorkspace ? [logoColEl, titleRowEl] : [logoHostEl, stagePillEl, titleEl];
+    for (const z of hoverTargets) {
+      if (!z || typeof z.addEventListener !== "function") continue;
+      z.addEventListener("pointerdown", (ev) => {
+        lastPointerType = (ev && ev.pointerType) || "mouse";
+      });
+      z.addEventListener("mouseenter", () => {
+        if (lastPointerType === "touch" || lastPointerType === "pen") return;
+        openPop();
+      });
+      z.addEventListener("mouseleave", () => scheduleClose(220));
+    }
+    if (!isWorkspace && subrowEl && typeof subrowEl.addEventListener === "function") {
+      subrowEl.addEventListener("pointerdown", (ev) => {
+        lastPointerType = (ev && ev.pointerType) || "mouse";
+      });
+      subrowEl.addEventListener("click", (ev) => {
+        if (isSubrowUtilityTarget(ev)) return;
+        if (ev && cueEl && (ev.target === cueEl || (typeof cueEl.contains === "function" && cueEl.contains(ev.target)))) return;
+        togglePinFromAction(ev);
+      });
+      subrowEl.addEventListener("mouseenter", (ev) => {
+        if (lastPointerType === "touch" || lastPointerType === "pen") return;
+        if (isSubrowUtilityTarget(ev)) return;
+        openPop();
+      });
+      subrowEl.addEventListener("mouseover", (ev) => {
+        if (lastPointerType === "touch" || lastPointerType === "pen") return;
+        if (isSubrowUtilityTarget(ev)) {
+          scheduleClose(90);
+          return;
+        }
+        openPop();
+      });
+      subrowEl.addEventListener("mouseleave", () => scheduleClose(220));
+    }
+    if (leftEl && typeof leftEl.addEventListener === "function") {
+      leftEl.addEventListener("mouseover", (ev) => {
+        const t = ev && ev.target;
+        if (rightEl && t && typeof rightEl.contains === "function" && rightEl.contains(t)) return;
+        if (t && typeof t.closest === "function" && t.closest(".tpt-radar-bento-tools")) return;
+        if (popEl && popEl.isConnected) cancelClose();
+      });
+    }
+    if (rightEl && typeof rightEl.addEventListener === "function") {
+      if (isWorkspace) {
+        rightEl.addEventListener("mouseover", (ev) => {
+          if (ev && ev.target === rightEl) return;
+          scheduleClose(90);
+        });
+      } else {
+        rightEl.addEventListener("mouseenter", () => scheduleClose(90));
+      }
+    }
+    if (host && typeof host.addEventListener === "function") {
+      host.addEventListener("mouseleave", () => scheduleClose(190));
+    } else if (typeof rootEl.addEventListener === "function") {
+      rootEl.addEventListener("mouseleave", () => scheduleClose(190));
+    }
+
+    const watcher = ensurePinnedSuiteDockWatcher(app);
+    const controllerDoc = (rootEl && rootEl.ownerDocument) || (typeof document !== "undefined" ? document : null);
+    const controllerWin = controllerDoc && controllerDoc.defaultView;
+    const controllerEntry = {
+      destroyPop,
+      isPinned,
+      rootEl,
+      ownerHost: host,
+      syncVisibility: () => {
+        if (!rootEl || rootEl.isConnected === false) {
+          controllerEntry.teardownController();
+          return;
+        }
+        syncCueState();
+        if (!isPinned()) {
+          if (popEl && popEl.isConnected) destroyPop();
+          return;
+        }
+        if (!isOwnerVisible()) {
+          if (popEl && popEl.isConnected) destroyPop({ keepPinned: true });
+          return;
+        }
+        if (!popEl || !popEl.isConnected) {
+          openPop({ force: true });
+        } else {
+          positionPop(popEl);
+        }
+      },
+      teardownController: () => {
+        destroyPop({ keepPinned: true });
+        if (typeof controllerWinCleanup === "function") {
+          const fn = controllerWinCleanup;
+          controllerWinCleanup = null;
+          try { fn(); } catch (_) {}
+        }
+        if (controllerDoc && controllerDoc.__aaFloatingSuiteDocks) {
+          try { controllerDoc.__aaFloatingSuiteDocks.delete(controllerEntry); } catch (_) {}
+        }
+        if (watcher) {
+          try { watcher.unregister(controllerEntry); } catch (_) {}
+        }
+      },
+    };
+    if (controllerDoc) {
+      if (!controllerDoc.__aaFloatingSuiteDocks) {
+        controllerDoc.__aaFloatingSuiteDocks = new Set();
+      }
+      controllerDoc.__aaFloatingSuiteDocks.add(controllerEntry);
+    }
+    if (watcher) {
+      watcher.register(controllerEntry);
+    }
+    if (controllerWin && typeof controllerWin.addEventListener === "function") {
+      const onWinClose = () => controllerEntry.teardownController();
+      const onWinResize = () => {
+        if (popEl && popEl.isConnected) positionPop(popEl);
+      };
+      controllerWin.addEventListener("pagehide", onWinClose, false);
+      controllerWin.addEventListener("unload", onWinClose, false);
+      controllerWin.addEventListener("resize", onWinResize, false);
+      controllerWinCleanup = () => {
+        try { controllerWin.removeEventListener("pagehide", onWinClose, false); } catch (_) {}
+        try { controllerWin.removeEventListener("unload", onWinClose, false); } catch (_) {}
+        try { controllerWin.removeEventListener("resize", onWinResize, false); } catch (_) {}
+      };
+    }
+
+    syncCueState();
+    if (isPinned()) {
+      setTimeout(() => {
+        if (rootEl && rootEl.isConnected !== false && isPinned() && isOwnerVisible()) {
+          openPop({ force: true });
+        }
+      }, 0);
+    }
+
+    rootEl.__aaDestroyFloatingDock = () => controllerEntry.teardownController();
+  };
+
+  if (variant === "workspace") {
+    let navWrap = null;
+    if (o.showNav !== false && o.navView) {
+      navWrap = subrowEl.createDiv({ cls: "aa-uhead-nav" });
+      const setIconFn = obsidian && typeof obsidian.setIcon === "function" ? obsidian.setIcon : null;
+      backBtn = navWrap.createEl("button", { type: "button", cls: "aa-ws-nav-btn" });
+      if (setIconFn) setIconFn(backBtn, "arrow-left");
+      else backBtn.textContent = "←";
+      backBtn.setAttribute("aria-label", "Navigate back");
+      backBtn.setAttribute("data-tooltip-position", "bottom");
+      fwdBtn = navWrap.createEl("button", { type: "button", cls: "aa-ws-nav-btn" });
+      if (setIconFn) setIconFn(fwdBtn, "arrow-right");
+      else fwdBtn.textContent = "→";
+      fwdBtn.setAttribute("aria-label", "Navigate forward");
+      fwdBtn.setAttribute("data-tooltip-position", "bottom");
+      bindWorkspaceNavButtons(o.navView, backBtn, fwdBtn, o.navOpts || {});
+    }
+    if (o.floatingDock === false) {
+      if (o.showDock !== false) {
+        dockEl = renderSuiteCompanionDock(subrowEl, app, {
+          selfTarget: o.selfTarget || "",
+          includeSeparator: Boolean(backBtn),
+          onOpenCompanion: o.onOpenCompanion,
+          extraClass: o.dockClass || "",
+          btnClass: o.dockBtnClass || "",
+        });
+      }
+    } else {
+      if (navWrap) {
+        if (typeof navWrap.remove === "function") navWrap.remove();
+        else if (navWrap.parentNode) navWrap.parentNode.removeChild(navWrap);
+      }
+      if (o.subtitle) {
+        subrowEl.createDiv({
+          cls: `aa-uhead-sub aa-pipe-sub${o.subtitleClass ? " " + o.subtitleClass : ""}`,
+          text: String(o.subtitle),
+        });
+      }
+      const plugins = (app && app.plugins && app.plugins.plugins) || {};
+      const selfTarget = String(o.selfTarget || "").trim().toLowerCase();
+      const hasCompanionItems = CANONICAL_SUITE_DOCK_DEFS.some(
+        (d) => d.target !== selfTarget && Boolean(plugins[d.pluginId])
+      );
+      if (o.showDock !== false && (hasCompanionItems || Boolean(navWrap))) {
+        appsCueEl = titleRowEl.createEl("button", {
+          type: "button",
+          cls: "aa-uhead-apps-cue is-workspace-cue",
+          text: "Apps ▾",
+          attr: {
+            "aria-haspopup": "toolbar",
+            "aria-expanded": "false",
+            "aria-pressed": "false",
+            "aria-label": "Toggle Aporia Atelier companion apps & workspace navigation",
+          },
+        });
+        attachFloatingSuitePopover({
+          isWorkspace: true,
+          cueEl: appsCueEl,
+          navWrap,
+        });
+      }
+    }
+  } else if (variant === "sidebar") {
+    if (o.floatingDock === false) {
+      if (o.showDock !== false) {
+        dockEl = renderSuiteCompanionDock(subrowEl, app, {
+          selfTarget: o.selfTarget || "",
+          compact: true,
+          includeSeparator: false,
+          onOpenCompanion: o.onOpenCompanion,
+          extraClass: o.dockClass || "",
+          btnClass: o.dockBtnClass || "",
+        });
+      }
+      if (o.subtitle) {
+        stackEl.createDiv({
+          cls: `aa-uhead-byline${o.subtitleClass ? " " + o.subtitleClass : ""}`,
+          text: String(o.subtitle),
+        });
+      }
+    } else {
+      subrowEl.addClass("is-sidebar-deadspace");
+      subrowEl.createSpan({
+        cls: `aa-uhead-byline${o.subtitleClass ? " " + o.subtitleClass : ""}`,
+        text: o.subtitle ? String(o.subtitle) : "",
+      });
+      if (o.showDock !== false) {
+        appsCueEl = subrowEl.createEl("button", {
+          type: "button",
+          cls: "aa-uhead-apps-cue",
+          text: "Apps ▾",
+          attr: {
+            "aria-haspopup": "toolbar",
+            "aria-expanded": "false",
+            "aria-pressed": "false",
+            "aria-label": "Toggle Aporia Atelier companion apps",
+          },
+        });
+        attachFloatingSuitePopover({
+          isWorkspace: false,
+          cueEl: appsCueEl,
+          navWrap: null,
+        });
+      }
+    }
+  } else {
+    if (o.subtitle) {
+      subrowEl.createDiv({
+        cls: `aa-uhead-sub aa-pipe-sub${o.subtitleClass ? " " + o.subtitleClass : ""}`,
+        text: String(o.subtitle),
+      });
+    }
+  }
+
+  return {
+    rootEl,
+    leftEl,
+    logoColEl,
+    logoHostEl,
+    stagePillEl,
+    stackEl,
+    titleRowEl,
+    titleEl,
+    subrowEl,
+    rightEl,
+    backBtn,
+    fwdBtn,
+    dockEl,
+    appsCueEl,
+    destroyPop: typeof rootEl.__aaDestroyFloatingDock === "function" ? rootEl.__aaDestroyFloatingDock : null,
+  };
+}
+
+function teardownFloatingSuiteDocks(app) {
+  if (app && app.__aaPinnedSuiteDockWatcher && typeof app.__aaPinnedSuiteDockWatcher.teardown === "function") {
+    try { app.__aaPinnedSuiteDockWatcher.teardown(); } catch (_) {}
+  }
+  const docs = collectWorkspaceOpenDocs(app, typeof document !== "undefined" ? document : null);
+  for (let i = 0; i < docs.length; i++) {
+    const d = docs[i];
+    if (!d) continue;
+    try {
+      if (d.__aaFloatingSuiteDocks && typeof d.__aaFloatingSuiteDocks.forEach === "function") {
+        Array.from(d.__aaFloatingSuiteDocks).forEach((entry) => {
+          if (entry && typeof entry.teardownController === "function") entry.teardownController();
+          else if (entry && typeof entry.destroyPop === "function") entry.destroyPop({ keepPinned: true });
+        });
+      }
+      if (d.__aaActiveFloatingSuiteDock && typeof d.__aaActiveFloatingSuiteDock.destroyPop === "function") {
+        d.__aaActiveFloatingSuiteDock.destroyPop({ keepPinned: true });
+      }
+    } catch (_) {}
+    try {
+      if (d.body && typeof d.body.querySelectorAll === "function") {
+        d.body.querySelectorAll(".aa-floating-suite-popover, .tzs-floating-suite-popover").forEach((el) => {
+          if (el && el.parentNode) el.parentNode.removeChild(el);
+        });
+      }
+    } catch (_) {}
+  }
+}
+
+function renderDoctorPulseSvg(size) {
+  const sz = size || 14;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`,
+    `<path d="M3.5 3.5h2.5 M12 3.5h2.5 M4.8 3.5v4.7a4.2 4.2 0 0 0 8.4 0V3.5"/>`,
+    `<path d="M9 12.4v3.1a4.8 4.8 0 0 0 9.6 0v-2.7"/>`,
+    `<circle cx="18.6" cy="10.2" r="2.3"/>`,
+    `</svg>`,
+  ].join("");
+}
+
+const FALLBACK_REPO_MAP = {
+  "taxonomy-zotero-sync": { repo: "obsidian-taxonomy-zotero-sync", name: "Zotero Desk" },
+  "taxonomy-notetaker": { repo: "obsidian-taxonomy-notetaker", name: "Taxonomy Note-Taker" },
+  "qualitative-studio": { repo: "obsidian-qualitative-studio", name: "Qualitative Studio" },
+  "taxonomy-pdf-triage": { repo: "obsidian-taxonomy-triage", name: "Taxonomy Triage & Command Center" },
+  "taxonomy-constellation": { repo: "obsidian-taxonomy-constellation", name: "Taxonomy Constellation" },
+  "evidence-loom": { repo: "obsidian-evidence-loom", name: "Evidence Loom" },
+  "citation-provenance": { repo: "obsidian-citation-provenance", name: "Citation Provenance Auditor" },
+  "atelier-organon": { repo: "obsidian-atelier-organon", name: "Atelier Organon" },
+  "vault-fleet-sync": { repo: "obsidian-vault-fleet-sync", name: "Vault Fleet Sync" },
+};
+
+const FALLBACK_SUITE_REPOS = [
+  { id: "taxonomy-zotero-sync", repo: "obsidian-taxonomy-zotero-sync", name: "Zotero Desk", platform: "obsidian", layer: "L0" },
+  { id: "taxonomy-notetaker", repo: "obsidian-taxonomy-notetaker", name: "Taxonomy Note-Taker", platform: "obsidian", layer: "L1" },
+  { id: "qualitative-studio", repo: "obsidian-qualitative-studio", name: "Qualitative Studio", platform: "obsidian", layer: "L1.5" },
+  { id: "taxonomy-pdf-triage", repo: "obsidian-taxonomy-triage", name: "Taxonomy Triage & Command Center", platform: "obsidian", layer: "L2" },
+  { id: "taxonomy-constellation", repo: "obsidian-taxonomy-constellation", name: "Taxonomy Constellation", platform: "obsidian", layer: "L3" },
+  { id: "evidence-loom", repo: "obsidian-evidence-loom", name: "Evidence Loom", platform: "obsidian", layer: "L3.5" },
+  { id: "citation-provenance", repo: "obsidian-citation-provenance", name: "Citation Provenance Auditor", platform: "obsidian", layer: "L4" },
+  { id: "atelier-organon", repo: "obsidian-atelier-organon", name: "Atelier Organon", platform: "obsidian", layer: "L5" },
+  { id: "vault-fleet-sync", repo: "obsidian-vault-fleet-sync", name: "Vault Fleet Sync", platform: "obsidian", layer: "L5" },
+  { id: "zotero-library-sentinel@asstrole", repo: "zotero-library-sentinel", name: "Library Sentinel (Zotero)", platform: "zotero", layer: "L0" },
+  { id: "zotero-taxonomy-notetaker@asstrole", repo: "zotero-taxonomy-notetaker", name: "Taxonomy Note-Taker (Zotero)", platform: "zotero", layer: "L1" },
+  { id: "zotero-taxonomy-triage@asstrole", repo: "zotero-taxonomy-triage", name: "Taxonomy Triage (Zotero)", platform: "zotero", layer: "L2" },
+  { id: "zotero-taxonomy-constellation@asstrole", repo: "zotero-taxonomy-constellation", name: "Taxonomy Constellation (Zotero)", platform: "zotero", layer: "L3" },
+  { id: "zotero-citation-provenance@asstrole", repo: "zotero-citation-provenance", name: "Citation Provenance (Zotero)", platform: "zotero", layer: "L4" },
+  { id: "zotero-atelier-organon@asstrole", repo: "zotero-atelier-organon", name: "Atelier Organon (Zotero)", platform: "zotero", layer: "L5" },
+  { id: "aporia-atelier-mcp", repo: "aporia-atelier-mcp", name: "Aporia Atelier MCP", platform: "mcp", layer: "L5" },
+];
+
+function scrubFallbackText(raw) {
+  return String(raw || "")
+    .replace(/(^|[^A-Za-z0-9])(?:AIza[0-9A-Za-z_-]{20,}|sk-(?:ant-(?:api\d+-)?|proj-|or-v1-|live-|test-)?[0-9A-Za-z_-]{16,}|gsk_[0-9A-Za-z_]{20,}|(?:xai|pplx)-[0-9A-Za-z_-]{20,}|hf_[0-9A-Za-z]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16})\b/g, "$1<REDACTED_API_KEY>")
+    .replace(/(^|[^A-Za-z0-9])(?:gh[pousr]_[0-9A-Za-z_]{20,}|github_pat_[0-9A-Za-z_]{20,})\b/g, "$1<REDACTED_TOKEN>")
+    .replace(/(^|[^A-Za-z0-9])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "$1<REDACTED_JWT>")
+    .replace(/(Bearer\s+)[0-9A-Za-z._~+/=-]{16,}/gi, "$1<REDACTED_TOKEN>")
+    .replace(/(["']?(?:api[_-]?key|token|secret|password|zoteroApiKey|frontierApiKey|fastApiKey)["']?\s*[:=]\s*["']?)[^\s"',}\]]{8,}/gi, "$1<REDACTED>")
+    .replace(/obsidian:\/\/[^\s"'`<>|)]+/gi, "<REDACTED_OBSIDIAN_URI>")
+    .replace(/"(?:file:\/\/\/|\/(?:var\/home|home|Users|root|run\/media|media|mnt)\/|~\/|[A-Za-z]:[\\/](?![\\/])|\\\\[A-Za-z0-9._-]+\\)[^"\r\n]+"/g, '"<LOCAL_PATH>"')
+    .replace(/'(?:file:\/\/\/|\/(?:var\/home|home|Users|root|run\/media|media|mnt)\/|~\/|[A-Za-z]:[\\/](?![\\/])|\\\\[A-Za-z0-9._-]+\\)[^'\r\n]+'/g, "'<LOCAL_PATH>'")
+    .replace(/`(?:file:\/\/\/|\/(?:var\/home|home|Users|root|run\/media|media|mnt)\/|~\/|[A-Za-z]:[\\/](?![\\/])|\\\\[A-Za-z0-9._-]+\\)[^`\r\n]+`/g, "`<LOCAL_PATH>`")
+    .replace(/file:\/\/\/(?:[^\s/"'`<>|,);\]}]+(?:[ \t]+[^\s/"'`<>|,);\]}]+){0,4}\/)*[^\s/"'`<>|,);\]}]+(?:(?:[ \t]+[^\s/"'`<>|,);\]}]+){1,5}\.[A-Za-z0-9]{1,8})?/gi, "<LOCAL_PATH>")
+    .replace(/\/(?:var\/home|home|Users|root|run\/media|media|mnt)\/(?:[^\s/"'`<>|,);\]}{}]+(?:[ \t]+[^\s/"'`<>|,);\]}{}]+){0,4}\/)*[^\s/"'`<>|,);\]}{}]+(?:(?:[ \t]+[^\s/"'`<>|,);\]}{}]+){1,5}\.[A-Za-z0-9]{1,8})?/g, "<LOCAL_PATH>")
+    .replace(/((?:^|[\s"'`(<\[=]))~\/(?:[^\s/"'`<>|,);\]}{}]+(?:[ \t]+[^\s/"'`<>|,);\]}{}]+){0,4}\/)*[^\s/"'`<>|,);\]}{}]+(?:(?:[ \t]+[^\s/"'`<>|,);\]}{}]+){1,5}\.[A-Za-z0-9]{1,8})?/g, "$1<LOCAL_PATH>")
+    .replace(/((?:^|[\s"'`(<\[=]))[A-Za-z]:[\\/](?![\\/])(?:[^\s\\/"'`<>|,);\]}{}*?]+(?:[ \t]+[^\s\\/"'`<>|,);\]}{}*?]+){0,5}[\\/])*[^\s\\/"'`<>|,);\]}{}*?]+(?:(?:[ \t]+[^\s\\/"'`<>|,);\]}{}*?]+){1,5}\.[A-Za-z0-9]{1,8})?/g, "$1<LOCAL_PATH>")
+    .replace(/((?:^|[\s"'`(<\[=]))\\\\[A-Za-z0-9._-]+\\(?:[^\s\\/"'`<>|,);\]}{}*?]+(?:[ \t]+[^\s\\/"'`<>|,);\]}{}*?]+){0,5}\\)*[^\s\\/"'`<>|,);\]}{}*?]+(?:(?:[ \t]+[^\s\\/"'`<>|,);\]}{}*?]+){1,5}\.[A-Za-z0-9]{1,8})?/g, "$1<LOCAL_PATH>")
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "<REDACTED_EMAIL>")
+    .replace(/(zotero:\/\/[a-z_-]+\/(?:users|groups)\/|zotero\.org\/(?:users|groups)\/)\d+/gi, "$1<LIB_ID>")
+    .replace(/(\/(?:users|groups)\/)\d+(?=\/items\b|\/collections\b|\/searches\b|\/tags\b|[/?#]|$)/gi, "$1<LIB_ID>")
+    .replace(/([?&](?:libraryID|userId|userID|groupId|groupID)=)\d+/gi, "$1<LIB_ID>")
+    .replace(/(["']?(?:libraryID|userId|userID|groupId|groupID)["']?\s*[:=]\s*)\d+/g, "$1<LIB_ID>");
+}
+
+function neutralizeFallbackBreakouts(input) {
+  return String(input == null ? "" : input)
+    .replace(/`{3,}/g, "` ` `")
+    .replace(/~{3,}/g, "~ ~ ~")
+    .replace(/<!--/g, "&lt;!--")
+    .replace(/-->/g, "-- >")
+    .replace(/\]\(\s*</g, "]&#40;&lt;")
+    .replace(/\]\(\s*\/\//g, "]&#40;/&#47;")
+    .replace(/\]\(\s*(&#[xX]?[0-9a-fA-F]+;|[a-zA-Z][a-zA-Z0-9+.\-\t\r\n ]*:)/gi, "]&#40;$1")
+    .replace(/(^|[\r\n])([ \t]{0,3}\[[^\]]{1,120}\]:[ \t]*)(?=[^\r\n])/g, "$1\\$2")
+    .replace(/<(\/?[a-zA-Z][a-zA-Z0-9:-]*)(?=[\s/>])/g, (full, tag) => {
+      if (/^(?:REDACTED(?:_[A-Z0-9]+)*|LOCAL_PATH|LIB_ID)$/.test(tag)) return full;
+      return "&lt;" + tag;
+    })
+    .replace(/(^|[\r\n]\s{0,3})(#{1,6})(?=\s)/g, "$1\\$2")
+    .replace(/(\s)(#{2,6})(?=\s)/g, "$1\\$2");
+}
+
+function renderDoctorBentoSvg(theme) {
+  const isLight = theme === "light";
+  const bg = isLight ? "#f8fafc" : "#0b111c";
+  const cell = isLight ? "#ffffff" : "#111a2b";
+  const stroke = isLight ? "#cbd5e1" : "#1e3a4c";
+  const emerald = isLight ? "#059669" : "#10b981";
+  const teal = isLight ? "#0d9488" : "#2dd4bf";
+  const violet = isLight ? "#6d28d9" : "#a78bfa";
+  const muted = isLight ? "#64748b" : "#94a3b8";
+  const gradId = "aa-doc-fb-" + (isLight ? "l" : "d") + "-" + Math.floor(Math.random() * 1e6);
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 38" width="60" height="36" role="img" aria-label="Suite Doctor logo">`,
+    `<defs><linearGradient id="${gradId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#059669"/><stop offset="0.58" stop-color="#0d9488"/><stop offset="1" stop-color="#4f46e5"/></linearGradient></defs>`,
+    `<rect x="0.5" y="0.5" width="63" height="37" rx="8.5" fill="${bg}" stroke="${stroke}" stroke-width="1"/>`,
+    `<rect x="4" y="4" width="24" height="30" rx="6" fill="url(#${gradId})"/>`,
+    `<circle cx="9.6" cy="11.2" r="1.2" fill="#ffffff"/>`,
+    `<circle cx="16.4" cy="11.2" r="1.2" fill="#ffffff"/>`,
+    `<path d="M9.8 11.6 V16.0 A3.2 3.2 0 0 0 16.2 16.0 V11.6" fill="none" stroke="#ffffff" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<path d="M13.0 19.2 V22.4 A4.2 4.2 0 0 0 21.4 22.4 V19.7" fill="none" stroke="#ffffff" stroke-opacity="0.96" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<circle cx="21.4" cy="17.0" r="2.8" fill="#ffffff" fill-opacity="0.18" stroke="#ffffff" stroke-width="1.55"/>`,
+    `<circle cx="21.4" cy="17.0" r="1.05" fill="#a7f3d0"/>`,
+    `<path d="M28 13.5 C31 13.5 31 11 34 11 M28 24.5 C31 24.5 31 27 34 27" fill="none" stroke="${teal}" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/>`,
+    `<circle cx="31" cy="19" r="1.25" fill="${emerald}"/>`,
+    `<rect x="34" y="4.5" width="26" height="13" rx="3.5" fill="${cell}" stroke="${emerald}" stroke-opacity="0.62"/>`,
+    `<rect x="37.5" y="9.2" width="13.5" height="2.6" rx="1.3" fill="${emerald}" opacity="0.85"/>`,
+    `<circle cx="55.5" cy="10.5" r="2.1" fill="${teal}"/>`,
+    `<rect x="34" y="20.5" width="26" height="13" rx="3.5" fill="${cell}" stroke="${violet}" stroke-opacity="0.58"/>`,
+    `<rect x="37.5" y="25.2" width="12" height="2.6" rx="1.3" fill="${muted}" opacity="0.78"/>`,
+    `<circle cx="55.5" cy="26.5" r="2.1" fill="${violet}"/>`,
+    `</svg>`,
+  ].join("");
+}
+
+function renderHelpCircleSvg(size) {
+  const sz = size || 13;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="${sz}" height="${sz}" aria-hidden="true">`,
+    `<text x="8" y="12.5" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="13" font-weight="900" fill="currentColor" stroke="none">?</text>`,
+    `</svg>`,
+  ].join("");
+}
+
+function mountGuideQuestionIcon(btn, size) {
+  if (!btn) return null;
+  while (btn.firstChild) btn.removeChild(btn.firstChild);
+  appendSafeSvg(btn, renderHelpCircleSvg(size || 13));
+  return btn;
+}
+
+let _activeOfflineIssueModal = null;
+let _activeCartDrawerClose = null;
+
+const SHARED_MAX_CART_ITEMS = 12;
+const SHARED_MAX_CART_FILE_BYTES = 12 * 1024 * 1024;
+const SHARED_ALLOWED_CART_EXT_RE = /\.(png|jpe?g|webp|gif|svg|pdf|md|txt|json|log|csv)$/i;
+const SHARED_BLOCKED_IRB_FILE_RE = /(_IRB_Key_Local_Only|pseudonym[-_]?map|irb[-_]?key|pseudonyms\.json)/i;
+const SHARED_ALLOWED_RASTER_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const SHARED_RASTER_DATA_URL_RE = /^data:image\/(?:png|jpeg|webp|gif);base64,/i;
+
+function hasValidRasterMagicBytes(bytes) {
+  if (!bytes || bytes.length < 4) return false;
+  // PNG: 89 50 4E 47
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return true;
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return true;
+  // GIF: 47 49 46 38
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return true;
+  // WEBP: RIFF....WEBP
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isValidRasterDataUrl(dataUrl) {
+  const s = String(dataUrl || "");
+  if (!SHARED_RASTER_DATA_URL_RE.test(s)) return false;
+  const commaIdx = s.indexOf(",");
+  if (commaIdx < 0) return false;
+  const headB64 = s.slice(commaIdx + 1, commaIdx + 25).replace(/\s+/g, "");
+  if (!headB64 || typeof atob !== "function") return true;
+  try {
+    const padLen = headB64.length - (headB64.length % 4);
+    if (padLen < 4) return false;
+    const bin = atob(headB64.slice(0, padLen));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return hasValidRasterMagicBytes(bytes);
+  } catch (_) {
+    return false;
+  }
+}
+
+function isBlockedIrbFile(f) {
+  if (!f || typeof f !== "object") return false;
+  const composite = [f.name, f.path, f.webkitRelativePath, f.mozFullPath].filter(Boolean).join(" ");
+  return Boolean(composite && SHARED_BLOCKED_IRB_FILE_RE.test(composite));
+}
+
+const UNIFIED_IRB_SCHEMA_RE =
+  /aporia-irb-shield-v1|peekRealNamesLocally|"schemaVersion"\s*:\s*"irb-key|"pseudonyms"\s*:\s*\[|"(?:real|realName|original)"\s*:\s*"[^"]+"\s*,\s*"(?:pseudonym|token|code)"\s*:/i;
+
+function containsIrbShieldSchemaText(bytes) {
+  try {
+    if (!bytes || !bytes.length || typeof TextDecoder !== "function") return false;
+    const sample = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, Math.min(bytes.length, 32768)));
+    return UNIFIED_IRB_SCHEMA_RE.test(sample);
+  } catch (_) {
+    return false;
+  }
+}
+
+function getSafeDesktopRequire() {
+  try {
+    if (obsidian && obsidian.Platform && obsidian.Platform.isMobileApp) return null;
+    if (typeof window !== "undefined" && typeof window.require === "function") {
+      return window.require;
+    }
+  } catch (_) {}
+  return null;
+}
+
+function wrapReactiveObsidianCartArray(rawArr, storeRef) {
+  const base = Array.isArray(rawArr) ? rawArr : [];
+  if (base.__aaIsCartProxy) return base;
+  if (typeof Proxy !== "function") return base;
+  let scheduled = false;
+  let notifyEpoch = 0;
+  if (storeRef && typeof storeRef === "object") {
+    storeRef._cancelPendingMicroNotify = () => {
+      notifyEpoch++;
+      scheduled = false;
+    };
+  }
+  const scheduleNotify = () => {
+    if (scheduled) return;
+    scheduled = true;
+    const myEpoch = notifyEpoch;
+    const defer = typeof queueMicrotask === "function" ? queueMicrotask : (fn) => Promise.resolve().then(fn);
+    defer(() => {
+      scheduled = false;
+      if (myEpoch !== notifyEpoch) return;
+      try {
+        if (storeRef && typeof storeRef._notifyFn === "function") {
+          storeRef._notifyFn();
+        }
+      } catch (_) {}
+    });
+  };
+  return new Proxy(base, {
+    get(target, prop, receiver) {
+      if (prop === "__aaIsCartProxy") return true;
+      if (prop === "__aaRawArray") return target;
+      return Reflect.get(target, prop, receiver);
+    },
+    set(target, prop, value, receiver) {
+      const prevLen = target.length;
+      const prevVal = target[prop];
+      const ok = Reflect.set(target, prop, value, receiver);
+      if (prop === "length" ? target.length !== prevLen : (prevVal !== value || Number.isInteger(Number(prop)))) {
+        scheduleNotify();
+      }
+      return ok;
+    },
+    defineProperty(target, prop, descriptor) {
+      const ok = Reflect.defineProperty(target, prop, descriptor);
+      if (ok && (prop === "length" || Number.isInteger(Number(prop)))) {
+        scheduleNotify();
+      }
+      return ok;
+    },
+    deleteProperty(target, prop) {
+      const had = Object.prototype.hasOwnProperty.call(target, prop);
+      const ok = Reflect.deleteProperty(target, prop);
+      if (had) scheduleNotify();
+      return ok;
+    },
+  });
+}
+
+function getObsidianCaptureCartStore(app) {
+  const g = typeof window !== "undefined" ? window : globalThis;
+  const existing =
+    (app && app.__aporiaCaptureCartStore && Array.isArray(app.__aporiaCaptureCartStore.items) && app.__aporiaCaptureCartStore) ||
+    (g && g.__aporiaCaptureCartStore && Array.isArray(g.__aporiaCaptureCartStore.items) && g.__aporiaCaptureCartStore) ||
+    null;
+  const store = existing || {
+    items: [],
+    listeners: new Set(),
+  };
+  if (!store.listeners || typeof store.listeners.add !== "function") {
+    store.listeners = new Set();
+  }
+  if (app && typeof app === "object") {
+    store._appRef = app;
+    app.__aporiaCaptureCartStore = store;
+  }
+  if (g && typeof g === "object") {
+    g.__aporiaCaptureCartStore = store;
+  }
+  store._notifyFn = () => notifyCaptureCartChanged(store._appRef || app);
+  if (!store.items.__aaIsCartProxy) {
+    store.items = wrapReactiveObsidianCartArray(store.items, store);
+  }
+  try {
+    const effApp = app || store._appRef;
+    const orgPlug = effApp && effApp.plugins && effApp.plugins.plugins && effApp.plugins.plugins["atelier-organon"];
+    if (orgPlug) {
+      if (Array.isArray(orgPlug._doctorCaptureCart) && orgPlug._doctorCaptureCart !== store.items) {
+        if (orgPlug._doctorCaptureCart.length > 0 && store.items.length === 0) {
+          for (const it of orgPlug._doctorCaptureCart) store.items.push(it);
+        }
+        orgPlug._doctorCaptureCart = store.items;
+      } else if (!Array.isArray(orgPlug._doctorCaptureCart)) {
+        orgPlug._doctorCaptureCart = store.items;
+      }
+    }
+  } catch (_) {}
+  return store;
+}
+
+function pruneStaleCaptureCartListeners(store) {
+  if (!store || !store.listeners || typeof store.listeners.forEach !== "function") return;
+  const now = Date.now();
+  for (const fn of Array.from(store.listeners)) {
+    const b = fn && fn._btn;
+    if (!b) continue;
+    if (b.isConnected === true) {
+      b._aaEverConnected = true;
+      continue;
+    }
+    const bw = b.ownerDocument && b.ownerDocument.defaultView;
+    if ((bw && bw.closed) || b._aaEverConnected || (b.isConnected === false && b._aaCreatedAt && now - b._aaCreatedAt > 2000)) {
+      store.listeners.delete(fn);
+    }
+  }
+}
+
+function notifyCaptureCartChanged(app) {
+  const store = getObsidianCaptureCartStore(app);
+  if (typeof store._cancelPendingMicroNotify === "function") {
+    store._cancelPendingMicroNotify();
+  }
+  const effApp = app || store._appRef || null;
+  const paintedBtns = new Set();
+  if (store.listeners && typeof store.listeners.forEach === "function") {
+    pruneStaleCaptureCartListeners(store);
+    for (const fn of Array.from(store.listeners)) {
+      try {
+        if (fn && fn._btn) {
+          if (fn._btn.isConnected === true) fn._btn._aaEverConnected = true;
+          const btnWin = fn._btn.ownerDocument && fn._btn.ownerDocument.defaultView;
+          if ((btnWin && btnWin.closed) || (fn._btn._aaEverConnected && fn._btn.isConnected === false)) {
+            store.listeners.delete(fn);
+            continue;
+          }
+          paintedBtns.add(fn._btn);
+        }
+        fn(store.items);
+      } catch (_) {}
+    }
+  }
+  try {
+    const docs = collectWorkspaceOpenDocs(effApp, typeof document !== "undefined" ? document : null);
+    const seenWins = new Set();
+    for (const d of docs) {
+      if (d && typeof d.querySelectorAll === "function") {
+        const domBtns = d.querySelectorAll("button.aa-capture-cart-btn");
+        for (let i = 0; i < domBtns.length; i++) {
+          const b = domBtns[i];
+          if (b && !paintedBtns.has(b) && typeof b.__aaPaintCartBtn === "function") {
+            paintedBtns.add(b);
+            try { b.__aaPaintCartBtn(); } catch (_) {}
+          }
+        }
+      }
+      const w = d && d.defaultView;
+      if (w && !seenWins.has(w) && typeof w.dispatchEvent === "function" && typeof CustomEvent === "function") {
+        seenWins.add(w);
+        w.dispatchEvent(new CustomEvent("aporia:capture-cart-change", { detail: { count: store.items.length } }));
+      }
+    }
+    if (typeof window !== "undefined" && !seenWins.has(window) && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+      window.dispatchEvent(new CustomEvent("aporia:capture-cart-change", { detail: { count: store.items.length } }));
+    }
+  } catch (_) {}
+}
+
+function sharedDataUrlToBytes(dataUrl) {
+  const parts = String(dataUrl || "").split(",");
+  const b64 = parts[1] || "";
+  if (typeof atob !== "function") return new Uint8Array(0);
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function readCartImageFromClipboardDetailed(doc) {
+  try {
+    const nodeReq = getSafeDesktopRequire();
+    if (nodeReq) {
+      const electron = nodeReq("electron");
+      if (electron && electron.clipboard && typeof electron.clipboard.readImage === "function") {
+        const img = electron.clipboard.readImage();
+        if (img && typeof img.isEmpty === "function" && !img.isEmpty() && typeof img.toDataURL === "function") {
+          const url = img.toDataURL();
+          if (url && isValidRasterDataUrl(url)) return { dataUrl: url, reason: "ok" };
+        }
+      }
+    }
+  } catch (_) {}
+  try {
+    const win = (doc && doc.defaultView) || (typeof window !== "undefined" ? window : null);
+    const nav = (win && win.navigator) || (typeof navigator !== "undefined" ? navigator : null);
+    if (!nav || !nav.clipboard || typeof nav.clipboard.read !== "function" || typeof FileReader !== "function") {
+      return { dataUrl: "", reason: "unsupported" };
+    }
+    const clipItems = await nav.clipboard.read();
+    for (const ci of Array.from(clipItems || [])) {
+      const imgType = (ci && Array.isArray(ci.types) ? ci.types : []).find((t) =>
+        SHARED_ALLOWED_RASTER_MIMES.has(String(t || "").toLowerCase())
+      );
+      if (imgType && typeof ci.getType === "function") {
+        const blob = await ci.getType(imgType);
+        if (blob) {
+          if (typeof blob.size === "number" && blob.size > SHARED_MAX_CART_FILE_BYTES) {
+            return { dataUrl: "", reason: "too-large" };
+          }
+          const url = await new Promise((resolve) => {
+            const r = new FileReader();
+            r.onload = () => resolve(String(r.result || ""));
+            r.onerror = () => resolve("");
+            r.readAsDataURL(blob);
+          });
+          if (url && isValidRasterDataUrl(url)) return { dataUrl: url, reason: "ok" };
+        }
+      }
+    }
+    return { dataUrl: "", reason: "empty" };
+  } catch (err) {
+    const name = String((err && err.name) || "");
+    if (name === "NotAllowedError" || name === "SecurityError") {
+      return { dataUrl: "", reason: "denied" };
+    }
+    return { dataUrl: "", reason: "empty" };
+  }
+}
+
+async function readCartImageFromClipboard(doc) {
+  const res = await readCartImageFromClipboardDetailed(doc);
+  return res.dataUrl || "";
+}
+
+function collectSensitiveDomHintRects(doc) {
+  try {
+    if (!doc || typeof doc.querySelectorAll !== "function") return [];
+    const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
+    const vw = Math.max(1, (win && win.innerWidth) || (doc.documentElement && doc.documentElement.clientWidth) || 0);
+    const vh = Math.max(1, (win && win.innerHeight) || (doc.documentElement && doc.documentElement.clientHeight) || 0);
+    if (vw < 40 || vh < 40) return [];
+    const selectors = [
+      ".inline-title",
+      ".nav-file-title-content",
+      ".nav-folder-title-content",
+      "input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='hidden'])",
+      "textarea",
+      ".aa-uhead-byline",
+      ".tzs-td-title",
+      ".tzs-td-citekey",
+      ".tzs-td-authors",
+      ".tzs-sent-item-title",
+      ".tzs-sent-console-val",
+      ".tzs-sent-lamp-val",
+      ".tpt-brow-title",
+      ".tpt-brow-sub",
+      ".tpt-obj-chip-name",
+      ".tpt-cat-pill",
+      ".tpt-radar-doc-title",
+      ".tpt-radar-micro-quote",
+      ".qs-tri-citekey",
+      ".qs-tri-doc-title",
+      ".qs-split-row .qs-muted",
+      ".qs-inspector-bar-lbl",
+      ".tct-tt-node-label",
+      ".tct-tt-item-tag",
+      ".cpa-cite",
+      ".cpa-source",
+      ".cpa-detail",
+      ".el-pkg-file",
+      ".vfs-vault-path",
+      ".ao-composer-target",
+      ".cm-content .cm-line",
+      ".markdown-preview-view p",
+      ".aa-chron-study-input",
+    ].join(", ");
+    const out = [];
+    const nodes = doc.querySelectorAll(selectors);
+    for (let i = 0; i < nodes.length && out.length < 28; i++) {
+      const n = nodes[i];
+      if (!n || typeof n.getBoundingClientRect !== "function") continue;
+      if (typeof n.closest === "function" && n.closest(".aa-cart-drawer-backdrop, .ao-doctor-modal")) continue;
+      const b = n.getBoundingClientRect();
+      if (!b || b.width < 18 || b.height < 8) continue;
+      if (b.bottom <= 0 || b.right <= 0 || b.top >= vh || b.left >= vw) continue;
+      const x0 = Math.max(0, b.left) / vw;
+      const y0 = Math.max(0, b.top) / vh;
+      const x1 = Math.min(vw, b.right) / vw;
+      const y1 = Math.min(vh, b.bottom) / vh;
+      const w = x1 - x0;
+      const h = y1 - y0;
+      if (w >= 0.02 && h >= 0.008 && !(w > 0.94 && h > 0.5)) {
+        out.push({ x: x0, y: y0, w, h, kind: "dom-data" });
+      }
+    }
+    return out;
+  } catch (_) {
+    return [];
+  }
+}
+
+async function copyCartPngToClipboard(dataUrl, doc) {
+  try {
+    const nodeReq = getSafeDesktopRequire();
+    if (nodeReq) {
+      const electron = nodeReq("electron");
+      if (electron && electron.clipboard && electron.nativeImage && typeof electron.clipboard.writeImage === "function") {
+        const img = electron.nativeImage.createFromDataURL(dataUrl);
+        if (!img.isEmpty()) {
+          electron.clipboard.writeImage(img);
+          return true;
+        }
+      }
+    }
+  } catch (_) {}
+  try {
+    const win = (doc && doc.defaultView) || (typeof window !== "undefined" ? window : null);
+    const nav = (win && win.navigator) || (typeof navigator !== "undefined" ? navigator : null);
+    const ClipItem = (win && win.ClipboardItem) || (typeof ClipboardItem === "function" ? ClipboardItem : null);
+    if (nav && nav.clipboard && typeof nav.clipboard.write === "function" && typeof ClipItem === "function") {
+      const bytes = sharedDataUrlToBytes(dataUrl);
+      const blob = new Blob([bytes], { type: "image/png" });
+      await nav.clipboard.write([new ClipItem({ "image/png": blob })]);
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+function scrubTextualCartBytes(rawBytes, filename, scrubIrbFn) {
+  if (!(rawBytes instanceof Uint8Array)) return rawBytes;
+  if (!/\.(md|txt|json|log|csv|svg)$/i.test(String(filename || ""))) return rawBytes;
+  if (typeof TextDecoder !== "function" || typeof TextEncoder !== "function") return rawBytes;
+  const txt = new TextDecoder("utf-8", { fatal: false }).decode(rawBytes);
+  let out = scrubFallbackText(txt);
+  if (typeof scrubIrbFn === "function") {
+    out = String(scrubIrbFn(out));
+  } else {
+    try {
+      const g = typeof window !== "undefined" ? window : globalThis;
+      const reg = g && g.__researcherSuiteRegistry;
+      if (reg && typeof reg.scrubIrbText === "function") {
+        const res = reg.scrubIrbText(out);
+        if (typeof res === "string") out = res;
+        else if (res && typeof res.text === "string") out = res.text;
+      }
+    } catch (_) {}
+  }
+  return new TextEncoder().encode(out);
+}
+
+function downloadCartItemToBrowser(doc, item, opts) {
+  try {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const targetDoc = (doc && doc.body) ? doc : (typeof document !== "undefined" ? document : null);
+    if (!targetDoc || !targetDoc.body || !item) return false;
+    const win = targetDoc.defaultView || (typeof window !== "undefined" ? window : null);
+    const UrlApi = (win && win.URL) || (typeof URL !== "undefined" ? URL : null);
+    const filename = String(item.filename || "redacted-capture.png").replace(/[^a-zA-Z0-9._-]/g, "_");
+    let href = "";
+    let revoke = false;
+    if (item.isImage && (item.redactedDataUrl || item.origDataUrl)) {
+      const dataUrl = item.redactedDataUrl || item.origDataUrl;
+      if (UrlApi && typeof UrlApi.createObjectURL === "function") {
+        const blob = new Blob([sharedDataUrlToBytes(dataUrl)], { type: "image/png" });
+        href = UrlApi.createObjectURL(blob);
+        revoke = true;
+      } else {
+        href = dataUrl;
+      }
+    } else if (item.rawBytes instanceof Uint8Array && UrlApi && typeof UrlApi.createObjectURL === "function") {
+      if (containsIrbShieldSchemaText(item.rawBytes)) return false;
+      const outBytes = o.alreadyScrubbed ? item.rawBytes : scrubTextualCartBytes(item.rawBytes, filename, o.scrubIrbText);
+      const blob = new Blob([outBytes], { type: item.mimeType || "application/octet-stream" });
+      href = UrlApi.createObjectURL(blob);
+      revoke = true;
+    } else {
+      return false;
+    }
+    const a = targetDoc.createElement("a");
+    a.setAttribute("href", href);
+    a.setAttribute("download", filename);
+    a.className = "aa-hidden";
+    targetDoc.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (revoke && UrlApi && typeof UrlApi.revokeObjectURL === "function") {
+      setTimeout(() => {
+        try { UrlApi.revokeObjectURL(href); } catch (_) {}
+      }, 1500);
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function buildCartThumbDataUrl(img, rects, doc) {
+  try {
+    const d = doc || (typeof document !== "undefined" ? document : null);
+    if (!d || !img || !img.complete) return "";
+    const nw = img.naturalWidth || img.width || 0;
+    const nh = img.naturalHeight || img.height || 0;
+    if (nw <= 0 || nh <= 0) return "";
+    const maxDim = 320;
+    const sc = Math.min(1, maxDim / Math.max(nw, nh));
+    const tw = Math.max(1, Math.round(nw * sc));
+    const th = Math.max(1, Math.round(nh * sc));
+    const c = d.createElement("canvas");
+    c.width = tw;
+    c.height = th;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0, tw, th);
+    if (Array.isArray(rects) && rects.length) {
+      ctx.fillStyle = "#090b10";
+      for (const r of rects) {
+        ctx.fillRect(r.x * tw, r.y * th, r.w * tw, r.h * th);
+      }
+    }
+    const out = c.toDataURL("image/png");
+    c.width = 0;
+    c.height = 0;
+    return out;
+  } catch (_) {
+    return "";
+  }
+}
+
+async function bakeRedactedDataUrl(origDataUrl, rects, doc, preloadedImg) {
+  const snapRects = Array.isArray(rects) ? rects.slice() : [];
+  if (!snapRects.length) return origDataUrl;
+  const d = doc || (typeof document !== "undefined" ? document : null);
+  if (!d) return origDataUrl;
+  const renderFromImg = (img) => {
+    try {
+      const c = d.createElement("canvas");
+      c.width = img.naturalWidth || img.width;
+      c.height = img.naturalHeight || img.height;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      ctx.fillStyle = "#090b10";
+      for (const r of snapRects) {
+        ctx.fillRect(r.x * c.width, r.y * c.height, r.w * c.width, r.h * c.height);
+      }
+      const out = c.toDataURL("image/png");
+      c.width = 0;
+      c.height = 0;
+      return out;
+    } catch (_) {
+      return origDataUrl;
+    }
+  };
+  if (preloadedImg && preloadedImg.complete && (preloadedImg.naturalWidth || preloadedImg.width)) {
+    return renderFromImg(preloadedImg);
+  }
+  if (typeof Image !== "function") return origDataUrl;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(renderFromImg(img));
+    img.onerror = () => resolve(origDataUrl);
+    img.src = origDataUrl;
+  });
+}
+
+async function triggerSuiteWideBlurredSnap(app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const doc = (o.targetDoc && o.targetDoc.body) ? o.targetDoc : getDoc(o.sourceEl);
+  const store = getObsidianCaptureCartStore(app);
+  if (store.items.length >= SHARED_MAX_CART_ITEMS) {
+    showWindowAwareNotice(doc, `Capture Cart is full (${SHARED_MAX_CART_ITEMS} items max). Remove an item or clear the cart first.`);
+    return null;
+  }
+
+  // Dismiss any open workspace menu / floating dock and temporarily hide Cart/Doctor/Offline overlays
+  const hiddenOverlays = [];
+  try {
+    dismissActiveWorkspaceMenu(doc);
+    if (doc && typeof doc.querySelectorAll === "function") {
+      doc.querySelectorAll(".aa-cart-drawer-backdrop, .aa-cart-lightbox-backdrop, .ao-doctor-modal, .aa-offline-issue-modal").forEach((el) => {
+        const host =
+          el.classList && (el.classList.contains("ao-doctor-modal") || el.classList.contains("aa-offline-issue-modal"))
+            ? (typeof el.closest === "function" ? el.closest(".modal-container") || el : el)
+            : el;
+        if (host && host.style && host.style.visibility !== "hidden") {
+          hiddenOverlays.push([host, host.style.visibility]);
+          host.style.visibility = "hidden";
+        }
+      });
+    }
+
+    const smartHintRects = collectSensitiveDomHintRects(doc);
+
+    // Prefer Atelier Organon's full 100+ selector Privacy Blur Veil + DSLR Shutter when installed
+    const g = typeof window !== "undefined" ? window : globalThis;
+    const reg = g && g.__researcherSuiteRegistry;
+    const orgReg = reg && typeof reg.getPlugin === "function" ? reg.getPlugin("atelier-organon") : null;
+    const orgPlug = app && app.plugins && app.plugins.plugins && app.plugins.plugins["atelier-organon"];
+    if (orgReg && typeof orgReg.captureBlurredSnapshot === "function") {
+      const entry = await orgReg.captureBlurredSnapshot(Object.assign({}, o, { targetDoc: doc }));
+      if (entry && (!Array.isArray(entry.smartHintRects) || !entry.smartHintRects.length) && smartHintRects.length) {
+        entry.smartHintRects = smartHintRects;
+      }
+      notifyCaptureCartChanged(app);
+      return entry;
+    }
+    if (orgPlug && typeof orgPlug.captureBlurredSnapshot === "function") {
+      const entry = await orgPlug.captureBlurredSnapshot(Object.assign({}, o, { targetDoc: doc }));
+      if (entry && (!Array.isArray(entry.smartHintRects) || !entry.smartHintRects.length) && smartHintRects.length) {
+        entry.smartHintRects = smartHintRects;
+      }
+      notifyCaptureCartChanged(app);
+      return entry;
+    }
+
+    // Standalone Desktop Electron fallback when Atelier Organon is not enabled
+    const nodeReq = getSafeDesktopRequire();
+    if (!nodeReq || !doc || !doc.body) {
+      showWindowAwareNotice(doc, "Install or enable Atelier Organon (or use Attach File) to capture blurred UI screenshots on this device.");
+      return null;
+    }
+    let remote = null;
+    try {
+      const elMod = nodeReq("electron");
+      if (elMod && elMod.remote) remote = elMod.remote;
+    } catch (_) {}
+    if (!remote) {
+      try { remote = nodeReq("@electron/remote"); } catch (_) {}
+    }
+    const mainWin = remote && typeof remote.getCurrentWindow === "function" ? remote.getCurrentWindow() : null;
+    let targetWin = null;
+    const isMainDoc = typeof document !== "undefined" && doc === document;
+    if (isMainDoc && mainWin) {
+      targetWin = mainWin;
+    } else if (remote && remote.BrowserWindow && typeof remote.BrowserWindow.getAllWindows === "function") {
+      const allWins = (remote.BrowserWindow.getAllWindows() || []).filter((w) => {
+        if (!mainWin) return true;
+        try { return w.id !== mainWin.id; } catch (_) { return w !== mainWin; }
+      });
+      const docTitle = String((doc && doc.title) || "").trim();
+      targetWin = allWins.find((w) => {
+        try { return typeof w.isFocused === "function" && w.isFocused(); } catch (_) { return false; }
+      }) || null;
+      if (!targetWin && docTitle) {
+        targetWin = allWins.find((w) => {
+          try { return typeof w.getTitle === "function" && w.getTitle() === docTitle; } catch (_) { return false; }
+        }) || null;
+      }
+      if (!targetWin && typeof remote.BrowserWindow.getFocusedWindow === "function") {
+        const focused = remote.BrowserWindow.getFocusedWindow();
+        if (focused && (!mainWin || focused.id !== mainWin.id)) targetWin = focused;
+      }
+      if (!targetWin && allWins.length === 1) targetWin = allWins[0];
+    }
+    const win = targetWin || mainWin;
+    if (!win || typeof win.capturePage !== "function") {
+      showWindowAwareNotice(doc, "Screen capture unavailable — use Attach File(s) inside the Capture Cart.");
+      return null;
+    }
+
+    const openDocs = collectWorkspaceOpenDocs(app, doc);
+    const veiledBodies = openDocs.map((d) => d && d.body).filter((b) => Boolean(b && b.classList));
+    let dataUrl = "";
+    let natSize = { width: 0, height: 0 };
+    try {
+      for (const b of veiledBodies) {
+        b.classList.add("ao-privacy-veil-active");
+      }
+      await new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(guardTimer);
+          resolve();
+        };
+        const guardTimer = setTimeout(finish, 350);
+        rafInWin(doc, () => rafInWin(doc, finish));
+      });
+      await new Promise((r) => scheduleInWin(doc, r, 85));
+      const nativeImg = await win.capturePage();
+      if (nativeImg && typeof nativeImg.getSize === "function") {
+        const sz = nativeImg.getSize();
+        if (sz) natSize = { width: Number(sz.width) || 0, height: Number(sz.height) || 0 };
+      }
+      if (nativeImg && typeof nativeImg.toDataURL === "function") dataUrl = nativeImg.toDataURL();
+    } finally {
+      for (const b of veiledBodies) {
+        try { b.classList.remove("ao-privacy-veil-active"); } catch (_) {}
+      }
+    }
+    if (!dataUrl || !dataUrl.startsWith("data:image/")) return null;
+    const comp = pipeCore.resolveComponentVisualSpec(o.sourcePluginId || "atelier-organon", "dark");
+    const idx = store.items.length + 1;
+    const slug = String(comp.id || "aporia").replace(/[^a-z0-9_-]/gi, "-").toLowerCase();
+    const entry = {
+      id: "cap-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+      filename: `${String(idx).padStart(2, "0")}_${slug}.png`,
+      sourcePluginId: comp.id,
+      sourcePluginName: o.sourcePluginName || comp.name,
+      activeTab: String(o.activeTab || ""),
+      caption: "",
+      isImage: true,
+      redacted: true,
+      blurVeilApplied: true,
+      rects: [],
+      smartHintRects,
+      naturalWidth: natSize.width,
+      naturalHeight: natSize.height,
+      origDataUrl: dataUrl,
+      redactedDataUrl: dataUrl,
+      mimeType: "image/png",
+    };
+    store.items.push(entry);
+    notifyCaptureCartChanged(app);
+    showWindowAwareNotice(doc, `📸 Added privacy-blurred screenshot #${store.items.length} (${entry.filename}) to Capture Cart.`);
+    return entry;
+  } finally {
+    for (const [host, prevVis] of hiddenOverlays) {
+      try { host.style.visibility = prevVis; } catch (_) {}
+    }
+  }
+}
+
+function renderTrueRatioBlackoutCanvas(doc, host, cartItem, onRedacted, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const d = doc || (host && host.ownerDocument) || (typeof document !== "undefined" ? document : null);
+  const win = (d && d.defaultView) || (typeof window !== "undefined" ? window : null);
+
+  const panel = host.createDiv({ cls: "aa-cart-redactor" });
+  const rHead = panel.createDiv({ cls: "aa-cart-redactor-head" });
+  const titleSpan = rHead.createSpan({ cls: "aa-cart-redactor-title", text: `⬛ Blackout Brush · ${cartItem.filename}` });
+  const rActs = rHead.createDiv({ cls: "aa-cart-redactor-acts" });
+
+  const smartBtn = rActs.createEl("button", { type: "button", cls: "aa-cart-mini-btn is-smart", text: "✨ Smart Black-out ($0 Local)" });
+  smartBtn.setAttribute("aria-label", "Scan image locally ($0.00, 0 pixels sent off-device) for text, data rows & sensitive fields and place starting blackout bars — always review manually");
+  const peekBtn = rActs.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "👁 Peek" });
+  peekBtn.setAttribute("aria-label", "Hold (or hold B key) to temporarily peek beneath blackout bars without altering the redacted PNG");
+  const removeModeBtn = rActs.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "🗑️ Remove" });
+  removeModeBtn.setAttribute("aria-label", "Tap-to-remove bar mode for touchscreens (click/tap any blackout bar to delete it)");
+  const undoBtn = rActs.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "Undo Bar" });
+  const clearBtn = rActs.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "Clear Bars" });
+  const doneBtn = rActs.createEl("button", { type: "button", cls: "aa-cart-mini-btn is-primary", text: "Done" });
+
+  const zoomBar = panel.createDiv({ cls: "aa-cart-zoom-bar" });
+  const zoomLeft = zoomBar.createDiv({ cls: "aa-cart-zoom-controls" });
+  const zoomOutBtn = zoomLeft.createEl("button", { type: "button", cls: "aa-cart-mini-btn aa-cart-zoom-btn", text: "−" });
+  zoomOutBtn.setAttribute("aria-label", "Zoom out (- key or mouse wheel down)");
+  const zoomReadoutBtn = zoomLeft.createEl("button", { type: "button", cls: "aa-cart-mini-btn aa-cart-zoom-readout", text: "100%" });
+  zoomReadoutBtn.setAttribute("aria-label", "Current zoom level — click to reset to Fit");
+  const zoomInBtn = zoomLeft.createEl("button", { type: "button", cls: "aa-cart-mini-btn aa-cart-zoom-btn", text: "+" });
+  zoomInBtn.setAttribute("aria-label", "Zoom in (+ key or mouse wheel up)");
+  const zoomFitBtn = zoomLeft.createEl("button", { type: "button", cls: "aa-cart-mini-btn is-active", text: "Fit" });
+  zoomFitBtn.setAttribute("aria-label", "Fit image inside editor window (0 key)");
+  const zoomNativeBtn = zoomLeft.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "1:1" });
+  zoomNativeBtn.setAttribute("aria-label", "Zoom to 1:1 native pixel resolution");
+  zoomBar.createSpan({
+    cls: "aa-cart-zoom-hint",
+    text: "100% local scan — review & adjust starting bars before sharing · Wheel zoom · Space+drag pan · Right-click bar to remove",
+  });
+
+  const stage = panel.createDiv({ cls: "aa-cart-canvas-stage" });
+  stage.setAttribute("tabindex", "0");
+  stage.setAttribute("aria-label", "Interactive blackout redaction canvas — drag to add blackout bars, mouse wheel or +/- keys to zoom");
+  const canvas = stage.createEl("canvas", { cls: "aa-cart-canvas" });
+  const ctx = canvas.getContext("2d");
+
+  const resizeHandle = panel.createDiv({
+    cls: "aa-cart-stage-resizer",
+    text: "⇕ Drag to resize Edit Image window",
+  });
+  resizeHandle.setAttribute("aria-label", "Drag vertically to make the Edit Image window taller or shorter");
+
+  const img = new Image();
+  let natW = 640;
+  let natH = 360;
+  let fitScale = 1;
+  let zoomFactor = 1; // Multiplier relative to fitScale (1 === Fit)
+  let isFitMode = true;
+  let isNativeOneToOne = false;
+  let dispW = 360;
+  let dispH = 240;
+
+  let dragging = false;
+  let panning = false;
+  let spaceHeld = false;
+  let peekHeld = false;
+  let removeBarMode = false;
+  let activePointerId = null;
+  let lastPointerDownTs = 0;
+  let bakeSeq = 0;
+  let panStartX = 0, panStartY = 0, panScrollL = 0, panScrollT = 0;
+  let sx = 0, sy = 0, cx = 0, cy = 0;
+  const activeCleanups = new Set();
+  const runActiveCleanups = () => {
+    for (const fn of Array.from(activeCleanups)) {
+      activeCleanups.delete(fn);
+      try { fn(); } catch (_) {}
+    }
+  };
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const setBtnActive = (btn, active) => {
+    if (!btn || !btn.classList) return;
+    if (active && typeof btn.classList.add === "function") btn.classList.add("is-active");
+    else if (!active && typeof btn.classList.remove === "function") btn.classList.remove("is-active");
+  };
+
+  const updateTitleMeta = () => {
+    const barCount = Array.isArray(cartItem.rects) ? cartItem.rects.length : 0;
+    titleSpan.textContent = `⬛ Blackout · ${natW}×${natH}px${barCount > 0 ? ` · ${barCount} bar${barCount === 1 ? "" : "s"}` : ""}`;
+  };
+
+  const redraw = () => {
+    if (!img.complete || !canvas.width || !ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    if (peekHeld) {
+      ctx.fillStyle = "rgba(16, 185, 129, 0.28)";
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = Math.max(1.2, (canvas.width / Math.max(1, dispW)) * 1.5);
+      for (const r of (cartItem.rects || [])) {
+        const bx = r.x * canvas.width;
+        const by = r.y * canvas.height;
+        const bw = r.w * canvas.width;
+        const bh = r.h * canvas.height;
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeRect(bx, by, bw, bh);
+      }
+    } else {
+      ctx.fillStyle = "#090b10";
+      for (const r of (cartItem.rects || [])) {
+        ctx.fillRect(r.x * canvas.width, r.y * canvas.height, r.w * canvas.width, r.h * canvas.height);
+      }
+    }
+    if (dragging) {
+      ctx.fillStyle = "rgba(9, 11, 16, 0.74)";
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = Math.max(1.5, (canvas.width / Math.max(1, dispW)) * 2);
+      const rx = Math.min(sx, cx);
+      const ry = Math.min(sy, cy);
+      const rw = Math.abs(cx - sx);
+      const rh = Math.abs(cy - sy);
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeRect(rx, ry, rw, rh);
+    }
+  };
+
+  const getMaxZoomFactor = () => Math.max(5, 1 / Math.max(0.05, fitScale));
+
+  const applyZoomLayout = (anchorClientX, anchorClientY) => {
+    if (!img.complete) return;
+    const stageRect = typeof stage.getBoundingClientRect === "function" ? stage.getBoundingClientRect() : null;
+    const stageW = Math.max(220, ((stageRect && stageRect.width) || stage.clientWidth || (o.wideDefault ? 700 : 390)) - 16);
+    const stageH = Math.max(160, ((stageRect && stageRect.height) || stage.clientHeight || Number(cartItem._stageHeightPx) || 340) - 16);
+    fitScale = Math.min(1, stageW / Math.max(1, natW), stageH / Math.max(1, natH));
+    if (fitScale <= 0 || !Number.isFinite(fitScale)) fitScale = 1;
+
+    const prevDispW = dispW || Math.round(natW * fitScale);
+    const prevDispH = dispH || Math.round(natH * fitScale);
+    let relX = 0.5;
+    let relY = 0.5;
+    let localX = stageW / 2;
+    let localY = stageH / 2;
+    if (stageRect && typeof anchorClientX === "number" && typeof anchorClientY === "number") {
+      localX = clamp(anchorClientX - stageRect.left, 0, stageRect.width || stageW);
+      localY = clamp(anchorClientY - stageRect.top, 0, stageRect.height || stageH);
+      relX = clamp(((stage.scrollLeft || 0) + localX) / Math.max(1, prevDispW), 0, 1);
+      relY = clamp(((stage.scrollTop || 0) + localY) / Math.max(1, prevDispH), 0, 1);
+    } else if (prevDispW > 0 && prevDispH > 0) {
+      relX = clamp(((stage.scrollLeft || 0) + stageW / 2) / prevDispW, 0, 1);
+      relY = clamp(((stage.scrollTop || 0) + stageH / 2) / prevDispH, 0, 1);
+    }
+
+    let viewScale = fitScale;
+    if (isNativeOneToOne) {
+      viewScale = 1;
+      zoomFactor = 1 / Math.max(0.05, fitScale);
+    } else if (!isFitMode) {
+      zoomFactor = clamp(zoomFactor, 0.25, getMaxZoomFactor());
+      viewScale = fitScale * zoomFactor;
+    } else {
+      zoomFactor = 1;
+      viewScale = fitScale;
+    }
+
+    // Scale uniformly to preserve true aspect ratio even on extreme portrait/panoramic strips
+    const minUniformScale = Math.min(1, 24 / Math.max(1, Math.min(natW, natH)));
+    const safeScale = Math.max(viewScale, minUniformScale * 0.25);
+    dispW = Math.max(24, Math.round(natW * safeScale));
+    dispH = Math.max(24, Math.round(natH * safeScale));
+    const dpr = Math.min(2, Math.max(1, (win && win.devicePixelRatio) || 1));
+    const maxBuf = 3200;
+    const bufRatio = Math.min(dpr, maxBuf / Math.max(dispW, dispH, 1));
+    canvas.width = Math.max(24, Math.round(dispW * bufRatio));
+    canvas.height = Math.max(24, Math.round(dispH * bufRatio));
+    canvas.style.width = `${dispW}px`;
+    canvas.style.height = `${dispH}px`;
+
+    const pct = Math.round((viewScale / Math.max(0.01, fitScale)) * 100);
+    zoomReadoutBtn.textContent = isNativeOneToOne ? "1:1" : `${pct}%`;
+    setBtnActive(zoomFitBtn, isFitMode);
+    setBtnActive(zoomNativeBtn, isNativeOneToOne);
+    redraw();
+
+    if (!isFitMode && typeof stage.scrollLeft === "number") {
+      stage.scrollLeft = Math.max(0, Math.round(relX * dispW - localX));
+      stage.scrollTop = Math.max(0, Math.round(relY * dispH - localY));
+    }
+  };
+
+  const stepZoom = (mult, clientX, clientY) => {
+    isFitMode = false;
+    isNativeOneToOne = false;
+    zoomFactor = clamp(zoomFactor * mult, 0.25, getMaxZoomFactor());
+    applyZoomLayout(clientX, clientY);
+  };
+
+  const commit = async () => {
+    const mySeq = ++bakeSeq;
+    const rectsSnap = Array.isArray(cartItem.rects) ? cartItem.rects.map((r) => Object.assign({}, r)) : [];
+    updateTitleMeta();
+    cartItem.redacted = Boolean(cartItem.blurVeilApplied || rectsSnap.length > 0);
+    const baked = await bakeRedactedDataUrl(cartItem.origDataUrl, rectsSnap, d, img);
+    if (mySeq !== bakeSeq) return;
+    cartItem.redactedDataUrl = baked;
+    const thumb = buildCartThumbDataUrl(img, rectsSnap, d);
+    if (thumb) cartItem.thumbDataUrl = thumb;
+    if (typeof onRedacted === "function") onRedacted("update");
+  };
+
+  img.onload = () => {
+    natW = Math.max(1, img.naturalWidth || img.width || 640);
+    natH = Math.max(1, img.naturalHeight || img.height || 360);
+    cartItem.naturalWidth = natW;
+    cartItem.naturalHeight = natH;
+    if (!cartItem.thumbDataUrl) {
+      const th = buildCartThumbDataUrl(img, cartItem.rects || [], d);
+      if (th) cartItem.thumbDataUrl = th;
+    }
+    const defaultStageH = Number(cartItem._stageHeightPx) || Number(o.defaultHeightPx) || (natH > natW ? 420 : 320);
+    stage.style.height = `${clamp(defaultStageH, 180, 1200)}px`;
+    updateTitleMeta();
+    applyZoomLayout();
+  };
+  img.src = cartItem.origDataUrl;
+
+  const setPeek = (on) => {
+    if (peekHeld === on) return;
+    peekHeld = on;
+    setBtnActive(peekBtn, peekHeld);
+    redraw();
+  };
+  peekBtn.addEventListener("pointerdown", (ev) => { ev.preventDefault(); setPeek(true); });
+  peekBtn.addEventListener("pointerup", () => setPeek(false));
+  peekBtn.addEventListener("pointerleave", () => setPeek(false));
+  peekBtn.addEventListener("pointercancel", () => setPeek(false));
+  peekBtn.addEventListener("mousedown", (ev) => { ev.preventDefault(); setPeek(true); });
+  peekBtn.addEventListener("mouseup", () => setPeek(false));
+  peekBtn.addEventListener("mouseleave", () => setPeek(false));
+  peekBtn.addEventListener("blur", () => setPeek(false));
+
+  removeModeBtn.addEventListener("click", () => {
+    removeBarMode = !removeBarMode;
+    setBtnActive(removeModeBtn, removeBarMode);
+    canvas.style.cursor = removeBarMode ? "pointer" : "";
+  });
+
+  zoomInBtn.addEventListener("click", () => stepZoom(1.25));
+  zoomOutBtn.addEventListener("click", () => stepZoom(0.8));
+  zoomReadoutBtn.addEventListener("click", () => {
+    isFitMode = true;
+    isNativeOneToOne = false;
+    zoomFactor = 1;
+    applyZoomLayout();
+  });
+  zoomFitBtn.addEventListener("click", () => {
+    isFitMode = true;
+    isNativeOneToOne = false;
+    zoomFactor = 1;
+    applyZoomLayout();
+  });
+  zoomNativeBtn.addEventListener("click", () => {
+    isFitMode = false;
+    isNativeOneToOne = true;
+    applyZoomLayout();
+  });
+
+  stage.addEventListener(
+    "wheel",
+    (ev) => {
+      if (!img.complete) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const factor = ev.deltaY < 0 ? 1.18 : 1 / 1.18;
+      stepZoom(factor, ev.clientX, ev.clientY);
+    },
+    { passive: false }
+  );
+
+  stage.addEventListener("keydown", (ev) => {
+    if (ev.key === " ") {
+      spaceHeld = true;
+      if (stage.classList && typeof stage.classList.add === "function") stage.classList.add("is-pan-ready");
+      ev.preventDefault();
+      return;
+    }
+    if (String(ev.key || "").toLowerCase() === "b" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      ev.preventDefault();
+      setPeek(true);
+      return;
+    }
+    if (ev.key === "+" || ev.key === "=") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      stepZoom(1.25);
+    } else if (ev.key === "-" || ev.key === "_") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      stepZoom(0.8);
+    } else if (ev.key === "0") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      isFitMode = true;
+      isNativeOneToOne = false;
+      zoomFactor = 1;
+      applyZoomLayout();
+    } else if ((ev.ctrlKey || ev.metaKey) && String(ev.key || "").toLowerCase() === "z") {
+      if (cartItem.rects && cartItem.rects.length) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        cartItem.rects.pop();
+        redraw();
+        void commit();
+      }
+    }
+  });
+  stage.addEventListener("keyup", (ev) => {
+    if (ev.key === " ") {
+      spaceHeld = false;
+      if (stage.classList && typeof stage.classList.remove === "function") stage.classList.remove("is-pan-ready");
+    } else if (String(ev.key || "").toLowerCase() === "b") {
+      setPeek(false);
+    }
+  });
+  stage.addEventListener("blur", () => {
+    spaceHeld = false;
+    setPeek(false);
+    if (stage.classList && typeof stage.classList.remove === "function") stage.classList.remove("is-pan-ready");
+  });
+
+  // Draggable vertical resize splitter for the Edit Image stage (PointerEvent + MouseEvent + blur/cancel cleanup)
+  let stageDragActive = false;
+  const startStageResize = (ev) => {
+    if (stageDragActive) return;
+    stageDragActive = true;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const startY = ev.clientY;
+    const startH = (stage.getBoundingClientRect && stage.getBoundingClientRect().height) || parseInt(stage.style.height, 10) || 340;
+    const ptrId = typeof ev.pointerId === "number" ? ev.pointerId : null;
+    if (ptrId != null && typeof resizeHandle.setPointerCapture === "function") {
+      try { resizeHandle.setPointerCapture(ptrId); } catch (_) {}
+    }
+    const onMove = (mv) => {
+      if (!stageDragActive) return;
+      const nextH = clamp(Math.round(startH + (mv.clientY - startY)), 180, 1200);
+      cartItem._stageHeightPx = nextH;
+      stage.style.height = `${nextH}px`;
+      if (isFitMode) applyZoomLayout();
+    };
+    const onUp = () => {
+      stageDragActive = false;
+      activeCleanups.delete(onUp);
+      if (ptrId != null && typeof resizeHandle.releasePointerCapture === "function") {
+        try { resizeHandle.releasePointerCapture(ptrId); } catch (_) {}
+      }
+      if (win) {
+        win.removeEventListener("pointermove", onMove, true);
+        win.removeEventListener("pointerup", onUp, true);
+        win.removeEventListener("pointercancel", onUp, true);
+        win.removeEventListener("mousemove", onMove, true);
+        win.removeEventListener("mouseup", onUp, true);
+        win.removeEventListener("blur", onUp, true);
+      }
+    };
+    activeCleanups.add(onUp);
+    if (typeof o.registerCleanup === "function") o.registerCleanup(onUp);
+    if (win) {
+      win.addEventListener("pointermove", onMove, true);
+      win.addEventListener("pointerup", onUp, true);
+      win.addEventListener("pointercancel", onUp, true);
+      win.addEventListener("mousemove", onMove, true);
+      win.addEventListener("mouseup", onUp, true);
+      win.addEventListener("blur", onUp, true);
+    }
+  };
+  resizeHandle.addEventListener("pointerdown", startStageResize);
+  resizeHandle.addEventListener("mousedown", startStageResize);
+
+  const pos = (ev) => {
+    const pt = (ev && ev.touches && ev.touches[0]) || (ev && ev.changedTouches && ev.changedTouches[0]) || ev;
+    const rect = canvas.getBoundingClientRect();
+    const bw = rect.width || canvas.width || 1;
+    const bh = rect.height || canvas.height || 1;
+    return {
+      x: clamp(((((pt && pt.clientX) || 0) - rect.left) / bw) * canvas.width, 0, canvas.width),
+      y: clamp(((((pt && pt.clientY) || 0) - rect.top) / bh) * canvas.height, 0, canvas.height),
+    };
+  };
+
+  const removeBarAtPoint = (px, py) => {
+    if (!Array.isArray(cartItem.rects) || !cartItem.rects.length || !canvas.width || !canvas.height) return false;
+    const nx = px / canvas.width;
+    const ny = py / canvas.height;
+    for (let i = cartItem.rects.length - 1; i >= 0; i--) {
+      const r = cartItem.rects[i];
+      if (nx >= r.x && nx <= r.x + r.w && ny >= r.y && ny <= r.y + r.h) {
+        cartItem.rects.splice(i, 1);
+        redraw();
+        void commit();
+        return true;
+      }
+    }
+    return false;
+  };
+
+  canvas.addEventListener("contextmenu", (ev) => {
+    const p = pos(ev);
+    if (removeBarAtPoint(p.x, p.y)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  });
+
+  const beginCanvasGesture = (ev, fromPointer) => {
+    try { stage.focus({ preventScroll: true }); } catch (_) {}
+    const btn = typeof ev.button === "number" ? ev.button : 0;
+    if (btn === 1 || (btn === 0 && spaceHeld)) {
+      ev.preventDefault();
+      panning = true;
+      panStartX = ev.clientX;
+      panStartY = ev.clientY;
+      panScrollL = stage.scrollLeft || 0;
+      panScrollT = stage.scrollTop || 0;
+      return;
+    }
+    if (fromPointer && ev.pointerType === "mouse" && btn !== 0) return;
+    if (!fromPointer && btn !== 0) return;
+    const p = pos(ev);
+    if ((ev.altKey || removeBarMode) && removeBarAtPoint(p.x, p.y)) {
+      ev.preventDefault();
+      return;
+    }
+    dragging = true;
+    sx = cx = p.x;
+    sy = cy = p.y;
+    redraw();
+  };
+
+  const moveCanvasGesture = (ev) => {
+    if (panning) {
+      stage.scrollLeft = Math.max(0, panScrollL - (ev.clientX - panStartX));
+      stage.scrollTop = Math.max(0, panScrollT - (ev.clientY - panStartY));
+      return;
+    }
+    if (!dragging) return;
+    const p = pos(ev);
+    cx = p.x;
+    cy = p.y;
+    redraw();
+  };
+
+  const finish = () => {
+    if (activePointerId != null && typeof canvas.releasePointerCapture === "function") {
+      try { canvas.releasePointerCapture(activePointerId); } catch (_) {}
+    }
+    activePointerId = null;
+    if (panning) {
+      panning = false;
+      return;
+    }
+    if (!dragging || !canvas.width || !canvas.height) return;
+    dragging = false;
+    const rx = clamp(Math.min(sx, cx) / canvas.width, 0, 1);
+    const ry = clamp(Math.min(sy, cy) / canvas.height, 0, 1);
+    const rw = clamp(Math.abs(cx - sx) / canvas.width, 0, 1 - rx);
+    const rh = clamp(Math.abs(cy - sy) / canvas.height, 0, 1 - ry);
+    if (rw > 0.008 && rh > 0.008) {
+      cartItem.rects = Array.isArray(cartItem.rects) ? cartItem.rects : [];
+      cartItem.rects.push({ x: rx, y: ry, w: rw, h: rh });
+      void commit();
+    }
+    redraw();
+  };
+
+  const cancelGesture = () => {
+    if (activePointerId != null && typeof canvas.releasePointerCapture === "function") {
+      try { canvas.releasePointerCapture(activePointerId); } catch (_) {}
+    }
+    activePointerId = null;
+    dragging = false;
+    panning = false;
+    redraw();
+  };
+
+  canvas.addEventListener("pointerdown", (ev) => {
+    lastPointerDownTs = Date.now();
+    activePointerId = typeof ev.pointerId === "number" ? ev.pointerId : null;
+    if (activePointerId != null && typeof canvas.setPointerCapture === "function") {
+      try { canvas.setPointerCapture(activePointerId); } catch (_) {}
+    }
+    if (ev.pointerType !== "mouse") ev.preventDefault();
+    beginCanvasGesture(ev, true);
+  });
+  canvas.addEventListener("pointermove", (ev) => {
+    if (activePointerId != null && typeof ev.pointerId === "number" && ev.pointerId !== activePointerId) return;
+    if (dragging && ev.pointerType !== "mouse") ev.preventDefault();
+    moveCanvasGesture(ev);
+  });
+  canvas.addEventListener("pointerup", (ev) => {
+    if (activePointerId != null && typeof ev.pointerId === "number" && ev.pointerId !== activePointerId) return;
+    finish();
+  });
+  canvas.addEventListener("pointercancel", cancelGesture);
+
+  canvas.addEventListener("mousedown", (ev) => {
+    if (Date.now() - lastPointerDownTs < 30 || dragging || panning) return;
+    beginCanvasGesture(ev, false);
+  });
+  canvas.addEventListener("mousemove", (ev) => {
+    if (activePointerId != null) return;
+    moveCanvasGesture(ev);
+  });
+  canvas.addEventListener("mouseup", () => {
+    if (activePointerId != null) return;
+    finish();
+  });
+  canvas.addEventListener("mouseleave", () => {
+    if (activePointerId != null) return;
+    finish();
+  });
+  canvas.addEventListener(
+    "touchstart",
+    (ev) => {
+      if (activePointerId != null || dragging) return;
+      ev.preventDefault();
+      const p = pos(ev);
+      if (removeBarMode && removeBarAtPoint(p.x, p.y)) return;
+      dragging = true;
+      sx = cx = p.x;
+      sy = cy = p.y;
+      redraw();
+    },
+    { passive: false }
+  );
+  canvas.addEventListener(
+    "touchmove",
+    (ev) => {
+      if (activePointerId != null || !dragging) return;
+      ev.preventDefault();
+      const p = pos(ev);
+      cx = p.x;
+      cy = p.y;
+      redraw();
+    },
+    { passive: false }
+  );
+  canvas.addEventListener("touchend", () => {
+    if (activePointerId != null) return;
+    finish();
+  });
+  canvas.addEventListener("touchcancel", cancelGesture);
+
+  smartBtn.addEventListener("click", () => {
+    if (!img.complete || !d || typeof pipeCore.detectSmartBlackoutRegions !== "function") return;
+    try {
+      const scanMax = 420;
+      const sc = Math.min(1, scanMax / Math.max(1, natW, natH));
+      const sw = Math.max(24, Math.round(natW * sc));
+      const sh = Math.max(24, Math.round(natH * sc));
+      const off = d.createElement("canvas");
+      off.width = sw;
+      off.height = sh;
+      const octx = off.getContext("2d");
+      octx.drawImage(img, 0, 0, sw, sh);
+      const imgData = octx.getImageData(0, 0, sw, sh);
+      off.width = 0;
+      off.height = 0;
+      const existing = Array.isArray(cartItem.rects) ? cartItem.rects : [];
+      const detected = pipeCore.detectSmartBlackoutRegions(imgData.data, sw, sh, {
+        domHintRects: cartItem.smartHintRects || [],
+        existingRects: existing,
+        maxRegions: 16,
+      });
+      if (!detected.length) {
+        showWindowAwareNotice(d, "✨ Smart Black-out: all detected text/data regions are already covered — drag manually to redact additional areas.");
+        return;
+      }
+      cartItem.rects = existing.concat(detected);
+      redraw();
+      void commit();
+      const capSuffix = detected.capped ? " (capped at 16 — inspect remaining rows manually)" : "";
+      showWindowAwareNotice(
+        d,
+        `✨ Smart Black-out ($0 Local) placed ${detected.length} starting bar${detected.length === 1 ? "" : "s"}${capSuffix} — review & Right-click any bar to remove.`
+      );
+    } catch (_) {
+      showWindowAwareNotice(d, "Could not scan image pixels — drag blackout bars manually.");
+    }
+  });
+
+  undoBtn.addEventListener("click", () => {
+    if (cartItem.rects && cartItem.rects.length) {
+      cartItem.rects.pop();
+      redraw();
+      void commit();
+    }
+  });
+  clearBtn.addEventListener("click", () => {
+    cartItem.rects = [];
+    redraw();
+    void commit();
+  });
+  doneBtn.addEventListener("click", () => {
+    runActiveCleanups();
+    if (typeof onRedacted === "function") onRedacted("done");
+  });
+  return { cleanup: runActiveCleanups };
+}
+
+function renumberCartItems(items) {
+  if (!Array.isArray(items)) return items;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it || typeof it.filename !== "string") continue;
+    const prefix = String(i + 1).padStart(2, "0") + "_";
+    it.filename = /^\d{2}_/.test(it.filename) ? it.filename.replace(/^\d{2}_/, prefix) : prefix + it.filename;
+  }
+  return items;
+}
+
+async function autoSmartBlackoutCartItems(items, doc) {
+  const list = Array.isArray(items) ? items : [];
+  const d = doc || (typeof document !== "undefined" ? document : null);
+  if (!list.length || !d || typeof Image !== "function" || typeof pipeCore.detectSmartBlackoutRegions !== "function") {
+    return 0;
+  }
+  let redactedCount = 0;
+  for (const it of list) {
+    if (!it || !it.isImage || !it.origDataUrl || it.blurVeilApplied) continue;
+    if (Array.isArray(it.rects) && it.rects.length > 0) continue;
+    if (/\.svg$/i.test(String(it.filename || ""))) continue;
+    const img = await new Promise((resolve) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => resolve(null);
+      im.src = it.origDataUrl;
+    });
+    if (!img) continue;
+    try {
+      const nw = img.naturalWidth || img.width || 0;
+      const nh = img.naturalHeight || img.height || 0;
+      if (nw <= 0 || nh <= 0) continue;
+      const sc = Math.min(1, 420 / Math.max(1, nw, nh));
+      const sw = Math.max(24, Math.round(nw * sc));
+      const sh = Math.max(24, Math.round(nh * sc));
+      const off = d.createElement("canvas");
+      off.width = sw;
+      off.height = sh;
+      const octx = off.getContext("2d");
+      octx.drawImage(img, 0, 0, sw, sh);
+      const imgData = octx.getImageData(0, 0, sw, sh);
+      off.width = 0;
+      off.height = 0;
+      const detected = pipeCore.detectSmartBlackoutRegions(imgData.data, sw, sh, {
+        domHintRects: it.smartHintRects || [],
+        existingRects: [],
+        maxRegions: 16,
+      });
+      if (detected && detected.length > 0) {
+        it.rects = detected.slice();
+        it.redacted = true;
+        it.redactedDataUrl = await bakeRedactedDataUrl(it.origDataUrl, it.rects, d, img);
+        it.thumbDataUrl = buildCartThumbDataUrl(img, it.rects, d);
+        redactedCount++;
+      }
+    } catch (_) {}
+  }
+  return redactedCount;
+}
+
+function openCartImageLightbox(doc, item) {
+  const d = doc || (typeof document !== "undefined" ? document : null);
+  const src = item && (item.redactedDataUrl || item.origDataUrl);
+  if (!d || !d.body || !src) return null;
+  const win = d.defaultView || (typeof window !== "undefined" ? window : null);
+  const prev = typeof d.querySelector === "function" ? d.querySelector(".aa-cart-lightbox-backdrop") : null;
+  if (prev) {
+    if (typeof prev.__aaCloseLightbox === "function") {
+      try { prev.__aaCloseLightbox(); } catch (_) {}
+    } else if (prev.parentNode) {
+      prev.parentNode.removeChild(prev);
+    }
+  }
+
+  const backdrop = d.body.createDiv
+    ? d.body.createDiv({ cls: "aa-cart-lightbox-backdrop" })
+    : (() => {
+        const el = d.createElement("div");
+        el.className = "aa-cart-lightbox-backdrop";
+        d.body.appendChild(el);
+        return el;
+      })();
+  backdrop.setAttribute("role", "dialog");
+  backdrop.setAttribute("aria-modal", "true");
+  backdrop.setAttribute("aria-label", `Inspect 1:1 — ${item.filename || "screenshot"}`);
+
+  const modal = backdrop.createDiv({ cls: "aa-cart-lightbox-modal" });
+  const bar = modal.createDiv({ cls: "aa-cart-lightbox-bar" });
+  const titleWrap = bar.createDiv({ cls: "aa-cart-lightbox-title-wrap" });
+  titleWrap.createSpan({ cls: "aa-cart-lightbox-title", text: `👁️ Inspect Screenshot — ${item.filename || "capture.png"}` });
+  const barCnt = Array.isArray(item.rects) ? item.rects.length : 0;
+  if (item.blurVeilApplied || barCnt > 0 || item.redacted) {
+    titleWrap.createSpan({
+      cls: "aa-cart-item-safe",
+      text: item.blurVeilApplied
+        ? barCnt > 0
+          ? `Blurred + ${barCnt} bar${barCnt === 1 ? "" : "s"} ✓`
+          : "Blurred ✓"
+        : barCnt > 0
+        ? `Redacted (${barCnt}) ✓`
+        : "Redacted ✓",
+    });
+  } else {
+    titleWrap.createSpan({ cls: "aa-cart-item-safe is-unredacted", text: "⚠️ Unredacted" });
+  }
+
+  let isNative = true;
+  const acts = bar.createDiv({ cls: "aa-cart-lightbox-acts" });
+  const scaleBtn = acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn is-active", text: "1:1 Native" });
+  const cpBtn = acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "📋 Copy PNG" });
+  const dlBtn = acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "💾 Save PNG" });
+  const closeBtn = acts.createEl("button", { type: "button", cls: "aa-cart-drawer-close", text: "×" });
+
+  const stage = modal.createDiv({ cls: "aa-cart-lightbox-stage is-native" });
+  stage.createEl("img", {
+    cls: "aa-cart-lightbox-img",
+    attr: { src, alt: item.filename || "screenshot" },
+  });
+
+  scaleBtn.addEventListener("click", () => {
+    isNative = !isNative;
+    scaleBtn.textContent = isNative ? "1:1 Native" : "Fit Window";
+    if (stage.classList) {
+      if (isNative) stage.classList.add("is-native");
+      else stage.classList.remove("is-native");
+    }
+  });
+  cpBtn.addEventListener("click", async () => {
+    const ok = await copyCartPngToClipboard(src, d);
+    showWindowAwareNotice(d, ok ? `📸 Copied ${item.filename} — press Ctrl+V on GitHub.` : "Use 💾 Save PNG to download.");
+  });
+  dlBtn.addEventListener("click", () => {
+    const ok = downloadCartItemToBrowser(d, item);
+    showWindowAwareNotice(d, ok ? `💾 Downloaded ${item.filename}` : "Could not download file.");
+  });
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    if (win && typeof win.removeEventListener === "function") {
+      try { win.removeEventListener("keydown", onKey, true); } catch (_) {}
+      try { win.removeEventListener("pagehide", close, false); } catch (_) {}
+    }
+    if (backdrop.__aaCloseLightbox === close) backdrop.__aaCloseLightbox = null;
+    if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+  };
+  backdrop.__aaCloseLightbox = close;
+  const onKey = (ev) => {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+      close();
+    }
+  };
+  if (win && typeof win.addEventListener === "function") {
+    win.addEventListener("keydown", onKey, true);
+    win.addEventListener("pagehide", close, false);
+  }
+  closeBtn.addEventListener("click", close);
+  backdrop.addEventListener("click", (ev) => {
+    if (ev.target === backdrop) close();
+  });
+  return { close };
+}
+
+function openCaptureCartDrawer(app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const doc = (o.targetDoc && o.targetDoc.body) ? o.targetDoc : getDoc(o.sourceEl);
+  if (!doc || !doc.body || typeof doc.createElement !== "function") return null;
+  dismissActiveWorkspaceMenu(doc);
+  const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
+
+  const existing = typeof doc.querySelector === "function" ? doc.querySelector(".aa-cart-drawer-backdrop") : null;
+  const hadConnectedExisting = Boolean(existing && existing.isConnected);
+  if (existing && typeof existing.__aaCloseDrawer === "function") {
+    try { existing.__aaCloseDrawer(); } catch (_) {}
+  }
+  if (typeof doc.__aaActiveCartDrawerClose === "function") {
+    try { doc.__aaActiveCartDrawerClose(); } catch (_) {}
+  }
+  if (typeof _activeCartDrawerClose === "function") {
+    try { _activeCartDrawerClose(); } catch (_) {}
+  }
+  if (hadConnectedExisting) {
+    if (existing.parentNode) existing.parentNode.removeChild(existing);
+    if (o.toggle) return null;
+  }
+
+  const store = getObsidianCaptureCartStore(app);
+  let editingId = null;
+
+  const backdrop = doc.body.createDiv
+    ? doc.body.createDiv({ cls: "aa-cart-drawer-backdrop" })
+    : (() => {
+        const d = doc.createElement("div");
+        d.className = "aa-cart-drawer-backdrop";
+        doc.body.appendChild(d);
+        return d;
+      })();
+  backdrop.setAttribute("role", "dialog");
+  backdrop.setAttribute("aria-modal", "true");
+  backdrop.setAttribute("aria-label", "Organon Workflow Capture Cart");
+
+  const drawer = backdrop.createDiv({ cls: "aa-cart-drawer" });
+  let suppressNextStoreRender = false;
+  let wideBtnRef = null;
+  const drawerCleanupFns = new Set();
+  const flushDrawerCleanups = () => {
+    for (const fn of Array.from(drawerCleanupFns)) {
+      drawerCleanupFns.delete(fn);
+      try { fn(); } catch (_) {}
+    }
+  };
+  const syncWideBtnUi = (clampedPx) => {
+    if (!wideBtnRef) return;
+    const wide = clampedPx >= 620;
+    wideBtnRef.textContent = wide ? "⤡" : "⤢";
+    wideBtnRef.setAttribute(
+      "aria-label",
+      wide ? "Restore compact Capture Cart width" : "Expand Capture Cart width (or drag left edge)"
+    );
+  };
+  const applyDrawerWidth = (px) => {
+    if (!px || !drawer || !drawer.style) return;
+    const vw = (win && win.innerWidth) || (doc.documentElement && doc.documentElement.clientWidth) || 1200;
+    const maxW = Math.max(260, Math.round(vw * 0.94));
+    const minW = Math.min(360, maxW);
+    const clamped = Math.max(minW, Math.min(maxW, Math.round(px)));
+    store.drawerWidthPx = clamped;
+    drawer.style.width = `${clamped}px`;
+    syncWideBtnUi(clamped);
+  };
+  if (store.drawerWidthPx) applyDrawerWidth(store.drawerWidthPx);
+
+  const addDataUrlImageToCart = (dataUrl, labelTag) => {
+    const items = store.items;
+    if (!dataUrl || !isValidRasterDataUrl(dataUrl)) return null;
+    if (items.length >= SHARED_MAX_CART_ITEMS) {
+      showWindowAwareNotice(doc, `Capture Cart is full (${SHARED_MAX_CART_ITEMS} items max). Remove an item or clear the cart first.`);
+      return null;
+    }
+    const comp = pipeCore.resolveComponentVisualSpec(o.sourcePluginId || "atelier-organon", getTheme(drawer));
+    const slug = String(comp.id || "aporia").replace(/[^a-z0-9_-]/gi, "-").toLowerCase();
+    const tag = String(labelTag || "clipboard").replace(/[^a-z0-9_-]/gi, "-").toLowerCase();
+    const fn = `${String(items.length + 1).padStart(2, "0")}_${slug}_${tag}.png`;
+    const entry = {
+      id: "cap-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+      filename: fn,
+      sourcePluginId: comp.id,
+      sourcePluginName: o.sourcePluginName || comp.name,
+      activeTab: String(o.activeTab || ""),
+      caption: "",
+      isImage: true,
+      redacted: false,
+      blurVeilApplied: false,
+      rects: [],
+      origDataUrl: dataUrl,
+      redactedDataUrl: dataUrl,
+      mimeType: "image/png",
+    };
+    items.push(entry);
+    editingId = entry.id;
+    notifyCaptureCartChanged(app);
+    showWindowAwareNotice(doc, `📋 Added screenshot #${items.length} (${fn}) — use ✨ Smart Black-out or drag bars to redact.`);
+    return entry;
+  };
+
+  const ingestFileListToCart = (fileList, sourceTag) => {
+    const items = store.items;
+    const files = Array.from(fileList || []);
+    let reservedSlots = items.length;
+    for (const f of files) {
+      const rawName = String((f && f.name) || "");
+      const mime = String((f && f.type) || "").toLowerCase();
+      if (isBlockedIrbFile(f)) {
+        showWindowAwareNotice(doc, `Blocked "${rawName || "file"}" — local IRB pseudonym files are never added to issue carts.`);
+        continue;
+      }
+      if (typeof f.size === "number" && f.size > SHARED_MAX_CART_FILE_BYTES) {
+        showWindowAwareNotice(doc, `Skipped "${rawName || "file"}" — exceeds 12 MB attachment limit.`);
+        continue;
+      }
+      const isMimeImage = SHARED_ALLOWED_RASTER_MIMES.has(mime);
+      const fallbackName = isMimeImage ? `${sourceTag || "pasted"}.png` : "attachment.png";
+      const effName = rawName || fallbackName;
+      if (!isMimeImage && !SHARED_ALLOWED_CART_EXT_RE.test(effName)) {
+        showWindowAwareNotice(doc, `Skipped "${effName}" — unsupported extension.`);
+        continue;
+      }
+      if (reservedSlots >= SHARED_MAX_CART_ITEMS) {
+        showWindowAwareNotice(doc, `Capture Cart limit (${SHARED_MAX_CART_ITEMS}) reached.`);
+        break;
+      }
+      reservedSlots++;
+      const slotNum = reservedSlots;
+      const isRaster = (isMimeImage || /\.(png|jpe?g|webp|gif)$/i.test(effName)) && !mime.includes("svg") && !/\.svg$/i.test(effName);
+      const fn =
+        rawName && rawName !== "image.png"
+          ? `${String(slotNum).padStart(2, "0")}_${rawName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 48)}`
+          : `${String(slotNum).padStart(2, "0")}_${String(o.sourcePluginId || "capture").replace(/[^a-zA-Z0-9_-]/g, "-")}_${sourceTag || "pasted"}.png`;
+      if (isRaster && typeof FileReader === "function") {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (items.length >= SHARED_MAX_CART_ITEMS) return;
+          const url = String(reader.result || "");
+          if (!url || !isValidRasterDataUrl(url)) {
+            showWindowAwareNotice(doc, `Skipped "${effName}" — invalid or non-raster image header.`);
+            return;
+          }
+          const entry = {
+            id: "cap-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+            filename: fn,
+            sourcePluginId: o.sourcePluginId || "atelier-organon",
+            sourcePluginName: o.sourcePluginName || "Aporia Atelier",
+            activeTab: String(o.activeTab || ""),
+            caption: "",
+            isImage: true,
+            redacted: false,
+            rects: [],
+            origDataUrl: url,
+            redactedDataUrl: url,
+            mimeType: SHARED_ALLOWED_RASTER_MIMES.has(mime) ? mime : "image/png",
+          };
+          items.push(entry);
+          editingId = entry.id;
+          notifyCaptureCartChanged(app);
+        };
+        reader.readAsDataURL(f);
+      } else if (typeof f.arrayBuffer === "function") {
+        void f.arrayBuffer().then((buf) => {
+          if (items.length >= SHARED_MAX_CART_ITEMS) return;
+          const rawBytes = new Uint8Array(buf);
+          if (containsIrbShieldSchemaText(rawBytes)) {
+            showWindowAwareNotice(doc, `Blocked "${effName}" — contains local IRB pseudonym shield schema data.`);
+            return;
+          }
+          items.push({
+            id: "cap-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+            filename: fn,
+            sourcePluginId: o.sourcePluginId || "atelier-organon",
+            sourcePluginName: o.sourcePluginName || "Aporia Atelier",
+            activeTab: String(o.activeTab || ""),
+            caption: "",
+            isImage: false,
+            redacted: false,
+            rawBytes,
+            mimeType: f.type || "application/octet-stream",
+          });
+          notifyCaptureCartChanged(app);
+        });
+      }
+    }
+  };
+
+  const tryPasteFromClipboardNow = async (pasteZoneEl, fallbackFileInput) => {
+    const res = await readCartImageFromClipboardDetailed(doc);
+    if (res.dataUrl) {
+      addDataUrlImageToCart(res.dataUrl, "clipboard");
+      return true;
+    }
+    if (res.reason === "too-large") {
+      showWindowAwareNotice(doc, "Clipboard image exceeds the 12 MB attachment limit.");
+      return false;
+    }
+    const isMob = Boolean(obsidian && obsidian.Platform && obsidian.Platform.isMobileApp);
+    if (res.reason === "denied" || res.reason === "unsupported" || isMob) {
+      showWindowAwareNotice(doc, "Clipboard image read is restricted here — tap 📎 Attach or 📂 Browse Images… to pick a screenshot from your device.");
+      if (fallbackFileInput && typeof fallbackFileInput.click === "function") {
+        try { fallbackFileInput.click(); } catch (_) {}
+      }
+      return false;
+    }
+    if (fallbackFileInput && typeof fallbackFileInput.click === "function") {
+      try { fallbackFileInput.click(); } catch (_) {}
+      return false;
+    }
+    if (pasteZoneEl) {
+      try { pasteZoneEl.focus(); } catch (_) {}
+      if (pasteZoneEl.classList && typeof pasteZoneEl.classList.add === "function") pasteZoneEl.classList.add("is-armed");
+    }
+    showWindowAwareNotice(doc, "No image detected on system clipboard — copy a screenshot first, press Ctrl+V / Cmd+V, or click 📂 Browse Images…");
+    return false;
+  };
+
+  const isEditableInputTarget = (tgt) => {
+    if (!tgt || typeof tgt !== "object") return false;
+    const tag = String(tgt.tagName || "").toUpperCase();
+    if (tag === "TEXTAREA") return true;
+    if (tag === "INPUT") {
+      const t = String(tgt.type || "text").toLowerCase();
+      return !["checkbox", "radio", "range", "file", "button", "submit", "reset", "color", "hidden"].includes(t);
+    }
+    return Boolean(tgt.isContentEditable);
+  };
+
+  const onPaste = (ev) => {
+    if (!ev || !ev.clipboardData) return;
+    const types = Array.from(ev.clipboardData.types || []);
+    // Never hijack typing inside text inputs when rich dual-MIME clipboard carries text/plain
+    if (isEditableInputTarget(ev.target) && types.includes("text/plain")) return;
+    const files = [];
+    const dtItems = ev.clipboardData.items;
+    if (dtItems && dtItems.length) {
+      for (let i = 0; i < dtItems.length; i++) {
+        const it = dtItems[i];
+        const iType = String((it && it.type) || "").toLowerCase();
+        if (it && (SHARED_ALLOWED_RASTER_MIMES.has(iType) || (it.kind === "file" && !iType.includes("svg")))) {
+          const f = typeof it.getAsFile === "function" ? it.getAsFile() : null;
+          const fType = String((f && f.type) || "").toLowerCase();
+          if (f && (SHARED_ALLOWED_RASTER_MIMES.has(fType) || (!fType.includes("svg") && SHARED_ALLOWED_CART_EXT_RE.test(f.name || "")))) {
+            files.push(f);
+          }
+        }
+      }
+    }
+    if (!files.length && ev.clipboardData.files && ev.clipboardData.files.length) {
+      for (let i = 0; i < ev.clipboardData.files.length; i++) {
+        const f = ev.clipboardData.files[i];
+        const fType = String((f && f.type) || "").toLowerCase();
+        if (f && (SHARED_ALLOWED_RASTER_MIMES.has(fType) || (!fType.includes("svg") && SHARED_ALLOWED_CART_EXT_RE.test(f.name || "")))) {
+          files.push(f);
+        }
+      }
+    }
+    if (files.length) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+      ingestFileListToCart([files[0]], "pasted");
+    }
+  };
+
+  let drawerScope = null;
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    flushDrawerCleanups();
+    store.listeners.delete(onStoreUpdate);
+    if (drawerScope && app && app.keymap && typeof app.keymap.popScope === "function") {
+      try { app.keymap.popScope(drawerScope); } catch (_) {}
+      drawerScope = null;
+    }
+    if (win && typeof win.removeEventListener === "function") {
+      try { win.removeEventListener("keydown", onKey, true); } catch (_) {}
+      try { win.removeEventListener("paste", onPaste, true); } catch (_) {}
+      try { win.removeEventListener("pagehide", close, false); } catch (_) {}
+    }
+    if (backdrop.__aaCloseDrawer === close) backdrop.__aaCloseDrawer = null;
+    if (doc && doc.__aaActiveCartDrawerClose === close) doc.__aaActiveCartDrawerClose = null;
+    if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+    if (_activeCartDrawerClose === close) _activeCartDrawerClose = null;
+  };
+  backdrop.__aaCloseDrawer = close;
+  if (doc) doc.__aaActiveCartDrawerClose = close;
+  _activeCartDrawerClose = close;
+
+  if (Scope && app && app.keymap && typeof app.keymap.pushScope === "function") {
+    try {
+      drawerScope = new Scope(app.scope);
+      drawerScope.register([], "Escape", () => {
+        if (doc && typeof doc.querySelector === "function" && doc.querySelector(".aa-cart-lightbox-backdrop, .ao-doc-lightbox-backdrop")) {
+          return;
+        }
+        close();
+        return false;
+      });
+      app.keymap.pushScope(drawerScope);
+    } catch (_) {
+      drawerScope = null;
+    }
+  }
+
+  const onKey = (ev) => {
+    if (ev.key === "Escape") {
+      if (doc && typeof doc.querySelector === "function" && doc.querySelector(".aa-cart-lightbox-backdrop, .ao-doc-lightbox-backdrop")) {
+        return;
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+      close();
+    }
+  };
+  if (win && typeof win.addEventListener === "function") {
+    win.addEventListener("keydown", onKey, true);
+    win.addEventListener("paste", onPaste, true);
+    win.addEventListener("pagehide", close, false);
+  }
+  backdrop.addEventListener("click", (ev) => {
+    if (ev.target === backdrop) close();
+  });
+
+  const renderDrawer = () => {
+    flushDrawerCleanups();
+    drawer.empty();
+    wideBtnRef = null;
+    if (store.drawerWidthPx) applyDrawerWidth(store.drawerWidthPx);
+    const theme = getTheme(drawer);
+    const items = store.items;
+
+    // Left-edge draggable width resize handle (PointerEvent + MouseEvent + blur/cancel/close cleanup)
+    const widthResizer = drawer.createDiv({ cls: "aa-cart-drawer-resizer" });
+    widthResizer.setAttribute("aria-label", "Drag left or right to resize Capture Cart width");
+    let drawerDragActive = false;
+    const startDrawerResize = (ev) => {
+      if (drawerDragActive) return;
+      drawerDragActive = true;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const startX = ev.clientX;
+      const startW = (drawer.getBoundingClientRect && drawer.getBoundingClientRect().width) || store.drawerWidthPx || 440;
+      const ptrId = typeof ev.pointerId === "number" ? ev.pointerId : null;
+      if (ptrId != null && typeof widthResizer.setPointerCapture === "function") {
+        try { widthResizer.setPointerCapture(ptrId); } catch (_) {}
+      }
+      const onMove = (mv) => {
+        if (!drawerDragActive) return;
+        applyDrawerWidth(startW + (startX - mv.clientX));
+      };
+      const onUp = () => {
+        drawerDragActive = false;
+        drawerCleanupFns.delete(onUp);
+        if (ptrId != null && typeof widthResizer.releasePointerCapture === "function") {
+          try { widthResizer.releasePointerCapture(ptrId); } catch (_) {}
+        }
+        if (win) {
+          win.removeEventListener("pointermove", onMove, true);
+          win.removeEventListener("pointerup", onUp, true);
+          win.removeEventListener("pointercancel", onUp, true);
+          win.removeEventListener("mousemove", onMove, true);
+          win.removeEventListener("mouseup", onUp, true);
+          win.removeEventListener("blur", onUp, true);
+        }
+      };
+      drawerCleanupFns.add(onUp);
+      if (win) {
+        win.addEventListener("pointermove", onMove, true);
+        win.addEventListener("pointerup", onUp, true);
+        win.addEventListener("pointercancel", onUp, true);
+        win.addEventListener("mousemove", onMove, true);
+        win.addEventListener("mouseup", onUp, true);
+        win.addEventListener("blur", onUp, true);
+      }
+    };
+    widthResizer.addEventListener("pointerdown", startDrawerResize);
+    widthResizer.addEventListener("mousedown", startDrawerResize);
+
+    // Header: Hero dynamic Cart SVG + Title + [⤢ Wide] [×]
+    const head = drawer.createDiv({ cls: "aa-cart-drawer-head" });
+    const heroSvg = head.createDiv({ cls: "aa-cart-drawer-hero" });
+    appendSafeSvg(heroSvg, pipeCore.renderCaptureCartSkeuomorphSVG(items.length, { theme, variant: "hero" }));
+
+    const titleCol = head.createDiv({ cls: "aa-cart-drawer-title-col" });
+    titleCol.createDiv({ cls: "aa-cart-drawer-kicker", text: "SUITE-WIDE VISUAL CAPTURE CART" });
+    titleCol.createDiv({ cls: "aa-cart-drawer-title", text: `Screen Capture Cart (${items.length}/${SHARED_MAX_CART_ITEMS})` });
+    titleCol.createDiv({
+      cls: "aa-cart-drawer-sub",
+      text: "Snap blurred UI screens, paste clipboard screenshots (Ctrl+V), redact locally, and send to GitHub.",
+    });
+
+    const curWide = (store.drawerWidthPx || 440) >= 620;
+    const wideBtn = head.createEl("button", {
+      type: "button",
+      cls: "aa-cart-drawer-close aa-cart-wide-btn",
+      text: curWide ? "⤡" : "⤢",
+    });
+    wideBtnRef = wideBtn;
+    syncWideBtnUi(store.drawerWidthPx || 440);
+    wideBtn.addEventListener("click", () => {
+      const nowWide = (store.drawerWidthPx || 440) >= 620;
+      applyDrawerWidth(nowWide ? 440 : 720);
+      renderDrawer();
+    });
+
+    const closeBtn = head.createEl("button", { type: "button", cls: "aa-cart-drawer-close", text: "×" });
+    closeBtn.setAttribute("aria-label", "Close Capture Cart drawer (Esc)");
+    closeBtn.addEventListener("click", close);
+
+    // Edge-accented Action Track
+    const actTrack = drawer.createDiv({ cls: "aa-cart-action-track" });
+    const snapBtn = actTrack.createEl("button", {
+      type: "button",
+      cls: "aa-cart-primary-btn",
+      text: "📸 Snap This Screen (Blurred)",
+    });
+    snapBtn.addEventListener("click", async () => {
+      await triggerSuiteWideBlurredSnap(app, Object.assign({}, o, { targetDoc: doc }));
+      renderDrawer();
+    });
+
+    let pasteZoneRef = null;
+    const pasteBtn = actTrack.createEl("button", {
+      type: "button",
+      cls: "aa-cart-mini-btn",
+      text: "📋 Paste",
+    });
+    pasteBtn.setAttribute("aria-label", "Paste screenshot image directly from clipboard (or press Ctrl+V / Cmd+V)");
+    pasteBtn.addEventListener("click", () => {
+      void tryPasteFromClipboardNow(pasteZoneRef, null);
+    });
+
+    const fileInput = actTrack.createEl("input", {
+      type: "file",
+      attr: { multiple: "true", accept: "image/png,image/jpeg,image/webp,image/gif,.pdf,.md,.txt,.json,.log,.csv", style: "display:none;" },
+    });
+    fileInput.addEventListener("change", () => {
+      ingestFileListToCart(fileInput.files, "attached");
+      fileInput.value = "";
+    });
+    const attachBtn = actTrack.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "📎 Attach" });
+    attachBtn.addEventListener("click", () => fileInput.click());
+
+    const getUnredactedRasterItems = () =>
+      items.filter(
+        (it) =>
+          it &&
+          it.isImage &&
+          it.origDataUrl &&
+          !it.blurVeilApplied &&
+          !it.redacted &&
+          (!Array.isArray(it.rects) || it.rects.length === 0) &&
+          !/\.svg$/i.test(String(it.filename || ""))
+      );
+    const smartBatchBtn = actTrack.createEl("button", {
+      type: "button",
+      cls: "aa-cart-mini-btn is-smart",
+      text: "",
+    });
+    smartBatchBtn.setAttribute(
+      "aria-label",
+      "Scan all unredacted pasted/attached images locally ($0.00, 0 pixels sent off-device) and place starting blackout bars"
+    );
+    const syncSmartBatchBtn = () => {
+      const pending = getUnredactedRasterItems();
+      if (pending.length > 0) {
+        smartBatchBtn.classList.remove("aa-hidden");
+        smartBatchBtn.textContent = `✨ Smart Black-out (${pending.length})`;
+      } else {
+        smartBatchBtn.classList.add("aa-hidden");
+      }
+    };
+    syncSmartBatchBtn();
+    smartBatchBtn.addEventListener("click", async () => {
+      const pending = getUnredactedRasterItems();
+      if (!pending.length) return;
+      const count = await autoSmartBlackoutCartItems(pending, doc);
+      notifyCaptureCartChanged(app);
+      showWindowAwareNotice(
+        doc,
+        count > 0
+          ? `✨ Smart Black-out ($0 Local) placed blackout bars on ${count} image(s) — review with 👁️ 1:1.`
+          : "No dense text regions detected — click ⬛ Blackout to drag manual bars."
+      );
+    });
+
+    const effectiveGrid = items.length >= 2 && (store.viewMode || "grid") === "grid";
+    if (effectiveGrid && !store._gridAutoWidened && (!store.drawerWidthPx || store.drawerWidthPx < 540)) {
+      store._gridAutoWidened = true;
+      applyDrawerWidth(580);
+    }
+    if (items.length >= 2) {
+      const viewToggleBtn = actTrack.createEl("button", {
+        type: "button",
+        cls: `aa-cart-mini-btn${effectiveGrid ? " is-active" : ""}`,
+        text: effectiveGrid ? "⊞ 2-Col" : "☰ List",
+      });
+      viewToggleBtn.setAttribute("aria-label", effectiveGrid ? "Switch Capture Cart to single-column detail list" : "Switch Capture Cart to compact 2-column thumbnail grid");
+      viewToggleBtn.addEventListener("click", () => {
+        store.viewMode = effectiveGrid ? "list" : "grid";
+        if (store.viewMode === "grid" && (!store.drawerWidthPx || store.drawerWidthPx < 540)) {
+          applyDrawerWidth(580);
+        }
+        renderDrawer();
+      });
+    }
+
+    if (items.length > 0) {
+      const clearBtn = actTrack.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "Clear" });
+      clearBtn.addEventListener("click", () => {
+        items.length = 0;
+        editingId = null;
+        notifyCaptureCartChanged(app);
+      });
+    }
+
+    // Body Gallery + Interactive Add New / Paste Clipboard Image Dropzone
+    const body = drawer.createDiv({ cls: "aa-cart-drawer-body" });
+    body.addEventListener("dragover", (ev) => {
+      ev.preventDefault();
+      if (pasteZoneRef && pasteZoneRef.classList && typeof pasteZoneRef.classList.add === "function") {
+        pasteZoneRef.classList.add("is-dragover");
+      }
+    });
+    body.addEventListener("dragleave", () => {
+      if (pasteZoneRef && pasteZoneRef.classList && typeof pasteZoneRef.classList.remove === "function") {
+        pasteZoneRef.classList.remove("is-dragover");
+      }
+    });
+    body.addEventListener("drop", (ev) => {
+      ev.preventDefault();
+      if (pasteZoneRef && pasteZoneRef.classList && typeof pasteZoneRef.classList.remove === "function") {
+        pasteZoneRef.classList.remove("is-dragover");
+      }
+      if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+        ingestFileListToCart(ev.dataTransfer.files, "dropped");
+      }
+    });
+
+    if (items.length < SHARED_MAX_CART_ITEMS) {
+      pasteZoneRef = body.createDiv({ cls: `aa-cart-paste-zone${items.length === 0 ? " is-empty-hero" : ""}` });
+      pasteZoneRef.setAttribute("tabindex", "0");
+      pasteZoneRef.setAttribute("role", "button");
+      pasteZoneRef.setAttribute("aria-label", "Add New or Paste Clipboard Screenshot — Click to paste from clipboard or browse files, press Ctrl+V, or drop image files");
+      pasteZoneRef.createDiv({
+        cls: "aa-cart-paste-title",
+        text: "📋 + Add New / Paste Clipboard Image",
+      });
+      pasteZoneRef.createDiv({
+        cls: "aa-cart-paste-sub",
+        text: "Click to paste clipboard screenshot (or browse files if empty) · Ctrl+V / Cmd+V · Drag & drop",
+      });
+      const dzActions = pasteZoneRef.createDiv({
+        cls: "aa-cart-paste-actions",
+        attr: { style: "display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px;" },
+      });
+      const dzPasteBtn = dzActions.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "📋 Paste Clipboard" });
+      dzPasteBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        void tryPasteFromClipboardNow(pasteZoneRef, null);
+      });
+      const dzBrowseBtn = dzActions.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "📂 Browse Images…" });
+      dzBrowseBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        fileInput.click();
+      });
+      pasteZoneRef.addEventListener("click", () => {
+        void tryPasteFromClipboardNow(pasteZoneRef, fileInput);
+      });
+      pasteZoneRef.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          void tryPasteFromClipboardNow(pasteZoneRef, fileInput);
+        }
+      });
+    }
+
+    if (items.length === 0) {
+      const empty = body.createDiv({ cls: "aa-cart-empty" });
+      const bigCart = empty.createDiv({ cls: "aa-cart-empty-illustration" });
+      appendSafeSvg(bigCart, pipeCore.renderCaptureCartSkeuomorphSVG(0, { theme, variant: "hero" }));
+      empty.createDiv({ cls: "aa-cart-empty-title", text: "Your Capture Cart is currently empty" });
+      empty.createDiv({
+        cls: "aa-cart-empty-desc",
+        text: "Like a persistent shopping cart across every room of the Atelier, screenshots you snap or paste on Zotero Desk, Qualitative Studio, Constellation, Evidence Loom, or any modal travel with you here.",
+      });
+      empty.createDiv({
+        cls: "aa-cart-empty-hint",
+        text: "Tip: Shift+Click or Right-Click any header Cart icon to snap an instant privacy-blurred screenshot in 1 click.",
+      });
+    } else {
+      const isItemProtected = (it) =>
+        Boolean(it && (it.blurVeilApplied || it.redacted || (Array.isArray(it.rects) && it.rects.length > 0)));
+      const formatSafePillText = (it) => {
+        const nBars = Array.isArray(it.rects) ? it.rects.length : 0;
+        if (it.blurVeilApplied && nBars > 0) return `Blurred + ${nBars} bar${nBars === 1 ? "" : "s"} ✓`;
+        if (it.blurVeilApplied) return "Blurred ✓";
+        if (nBars > 0) return `Redacted (${nBars} bar${nBars === 1 ? "" : "s"}) ✓`;
+        if (it.redacted) return "Redacted ✓";
+        return "⚠️ Unredacted";
+      };
+      const syncSafePill = (pillEl, it) => {
+        if (!pillEl) return;
+        const prot = isItemProtected(it);
+        pillEl.textContent = formatSafePillText(it);
+        if (pillEl.classList) {
+          if (!prot && it.isImage) pillEl.classList.add("is-unredacted");
+          else pillEl.classList.remove("is-unredacted");
+          pillEl.classList.toggle("aa-hidden", !(prot || it.isImage));
+        }
+      };
+      const cardsHost = body.createDiv({ cls: `aa-cart-items-grid${effectiveGrid ? " is-grid-view" : ""}` });
+      items.forEach((item, idx) => {
+        const spec = pipeCore.resolveComponentVisualSpec(item.sourcePluginId || o.sourcePluginId, theme);
+        const card = cardsHost.createDiv({ cls: `aa-cart-item-card${editingId === item.id ? " is-editing" : ""}` });
+        setCssVar(card, "--aa-item-c", spec.accent);
+
+        const cardHead = card.createDiv({ cls: "aa-cart-item-head" });
+        cardHead.createSpan({ cls: "aa-cart-item-step", text: `#${idx + 1}` });
+        const lvlPill = cardHead.createSpan({ cls: "aa-cart-item-lvl", text: spec.layer });
+        setCssVar(lvlPill, "--aa-lvl-c", spec.accent);
+        setCssVar(lvlPill, "--aa-lvl-bg", spec.bg);
+        setCssVar(lvlPill, "--aa-lvl-bd", spec.border);
+        cardHead.createSpan({ cls: "aa-cart-item-fn", text: item.filename });
+        const safePill = cardHead.createSpan({
+          cls: "aa-cart-item-safe",
+          text: formatSafePillText(item),
+        });
+        safePill.setAttribute(
+          "aria-label",
+          isItemProtected(item)
+            ? "Privacy blur or local blackout bars applied"
+            : "External pasted/attached screenshot has no auto-blur or blackout bars yet — use ✨ Smart Black-out or ⬛ Blackout if sensitive paths/notes are visible"
+        );
+        syncSafePill(safePill, item);
+        if (items.length > 1) {
+          const moveStep = (delta) => {
+            const targetIdx = idx + delta;
+            if (targetIdx < 0 || targetIdx >= items.length) return;
+            const tmp = items[idx];
+            items[idx] = items[targetIdx];
+            items[targetIdx] = tmp;
+            renumberCartItems(items);
+            notifyCaptureCartChanged(app);
+          };
+          if (idx > 0) {
+            const upBtn = cardHead.createEl("button", { type: "button", cls: "aa-cart-item-mv", text: "▲" });
+            upBtn.setAttribute("aria-label", "Move capture step earlier");
+            upBtn.addEventListener("click", () => moveStep(-1));
+          }
+          if (idx < items.length - 1) {
+            const dnBtn = cardHead.createEl("button", { type: "button", cls: "aa-cart-item-mv", text: "▼" });
+            dnBtn.setAttribute("aria-label", "Move capture step later");
+            dnBtn.addEventListener("click", () => moveStep(1));
+          }
+        }
+        const rmBtn = cardHead.createEl("button", { type: "button", cls: "aa-cart-item-rm", text: "×" });
+        rmBtn.setAttribute("aria-label", `Remove ${item.filename} from Capture Cart`);
+        rmBtn.addEventListener("click", () => {
+          items.splice(idx, 1);
+          renumberCartItems(items);
+          if (editingId === item.id) editingId = null;
+          notifyCaptureCartChanged(app);
+        });
+
+        let imgEl = null;
+        if (item.isImage && (item.thumbDataUrl || item.redactedDataUrl || item.origDataUrl)) {
+          const stage = card.createDiv({ cls: "aa-cart-thumb-stage" });
+          imgEl = stage.createEl("img", {
+            cls: "aa-cart-thumb-img",
+            attr: { src: item.thumbDataUrl || item.redactedDataUrl || item.origDataUrl, alt: item.filename },
+          });
+          imgEl.addEventListener("click", () => {
+            editingId = editingId === item.id ? null : item.id;
+            renderDrawer();
+          });
+        }
+
+        const capIn = card.createEl("input", {
+          type: "text",
+          cls: "aa-cart-cap-input",
+          value: item.caption || "",
+          attr: { placeholder: "Step note (auto-fills bug repro steps)…" },
+        });
+        capIn.addEventListener("input", () => {
+          item.caption = capIn.value;
+        });
+
+        const acts = card.createDiv({ cls: "aa-cart-item-acts" });
+        if (item.isImage && item.origDataUrl) {
+          const redactBtn = acts.createEl("button", {
+            type: "button",
+            cls: "aa-cart-mini-btn",
+            text: editingId === item.id ? "Hide Brush" : "⬛ Blackout",
+          });
+          redactBtn.addEventListener("click", () => {
+            editingId = editingId === item.id ? null : item.id;
+            renderDrawer();
+          });
+          const viewOneBtn = acts.createEl("button", {
+            type: "button",
+            cls: "aa-cart-mini-btn",
+            text: "👁️ 1:1",
+          });
+          viewOneBtn.setAttribute("aria-label", `Inspect full-resolution 1:1 PNG ${item.filename}`);
+          viewOneBtn.addEventListener("click", () => {
+            openCartImageLightbox(doc, item);
+          });
+          const cpBtn = acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "📋 Copy PNG" });
+          cpBtn.addEventListener("click", async () => {
+            const ok = await copyCartPngToClipboard(item.redactedDataUrl || item.origDataUrl, doc);
+            showWindowAwareNotice(doc, ok ? `📸 Copied ${item.filename} — press Ctrl+V on GitHub.` : "Use 💾 Save PNG to download.");
+          });
+        }
+        const dlBtn = acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "💾 Save PNG" });
+        dlBtn.addEventListener("click", () => {
+          const ok = downloadCartItemToBrowser(doc, item);
+          showWindowAwareNotice(doc, ok ? `💾 Downloaded ${item.filename}` : "Could not download file.");
+        });
+
+        if (editingId === item.id && item.isImage && item.origDataUrl) {
+          const redactorHandle = renderTrueRatioBlackoutCanvas(
+            doc,
+            card,
+            item,
+            (evtType) => {
+              if (evtType === "update") {
+                if (imgEl && (item.thumbDataUrl || item.redactedDataUrl)) {
+                  imgEl.setAttribute("src", item.thumbDataUrl || item.redactedDataUrl);
+                }
+                syncSafePill(safePill, item);
+                syncSmartBatchBtn();
+                suppressNextStoreRender = true;
+                notifyCaptureCartChanged(app);
+                suppressNextStoreRender = false;
+              } else if (evtType === "done") {
+                editingId = null;
+                notifyCaptureCartChanged(app);
+              }
+            },
+            { registerCleanup: (fn) => drawerCleanupFns.add(fn) }
+          );
+          if (redactorHandle && typeof redactorHandle.cleanup === "function") {
+            drawerCleanupFns.add(redactorHandle.cleanup);
+          }
+        }
+      });
+    }
+
+    // Checkout / Handoff Footer
+    const foot = drawer.createDiv({ cls: "aa-cart-drawer-foot" });
+    foot.createDiv({ cls: "aa-cart-foot-kicker", text: "SEND CART TO ORGANON FEEDBACK REPORTER" });
+    const checkoutRow = foot.createDiv({ cls: "aa-cart-checkout-row" });
+    for (const [mId, mLbl] of [
+      ["bug", "🐛 Bug Report"],
+      ["feature", "✨ Feature"],
+      ["suggestion", "💡 Suggestion"],
+    ]) {
+      const b = checkoutRow.createEl("button", {
+        type: "button",
+        cls: `aa-cart-checkout-btn${mId === "bug" ? " is-primary" : ""}`,
+        text: mLbl,
+      });
+      b.addEventListener("click", () => {
+        close();
+        openSuiteDoctorOrFallback(
+          app,
+          Object.assign({}, o, {
+            targetDoc: doc,
+            initialTab: "issue",
+            issueType: mId,
+          })
+        );
+      });
+    }
+    if (items.length > 0) {
+      const dlAllRow = foot.createDiv({ cls: "aa-cart-dl-row" });
+      const dlAllBtn = dlAllRow.createEl("button", {
+        type: "button",
+        cls: "aa-cart-mini-btn",
+        text: `💾 Download All (${items.length}) to Downloads`,
+      });
+      dlAllBtn.addEventListener("click", () => {
+        let saved = 0;
+        for (const it of items) {
+          if (downloadCartItemToBrowser(doc, it)) saved++;
+        }
+        showWindowAwareNotice(doc, `💾 Downloaded ${saved} file(s) — drag & drop onto your GitHub issue tab.`);
+      });
+    }
+  };
+
+  const onStoreUpdate = () => {
+    if (!backdrop.isConnected) {
+      store.listeners.delete(onStoreUpdate);
+      return;
+    }
+    if (suppressNextStoreRender) return;
+    renderDrawer();
+  };
+  store.listeners.add(onStoreUpdate);
+  renderDrawer();
+  return { close };
+}
+
+function appendCaptureCartButton(parent, app, opts) {
+  if (!parent || typeof parent.createEl !== "function") return null;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const store = getObsidianCaptureCartStore(app);
+  const cls = ["aa-capture-cart-btn"];
+  if (o.compact) cls.push("is-compact");
+  if (store.items.length > 0) cls.push("has-items");
+  const btn = parent.createEl("button", { type: "button", cls: cls.join(" ") });
+
+  const paint = () => {
+    const liveStore = getObsidianCaptureCartStore(app);
+    if (typeof btn.empty === "function") {
+      btn.empty();
+    } else {
+      while (btn.firstChild && typeof btn.removeChild === "function") btn.removeChild(btn.firstChild);
+    }
+    const n = liveStore.items.length;
+    if (btn.classList) {
+      if (n > 0 && typeof btn.classList.add === "function") btn.classList.add("has-items");
+      else if (n === 0 && typeof btn.classList.remove === "function") btn.classList.remove("has-items");
+    }
+    const theme = getTheme(btn);
+    appendSafeSvg(
+      btn,
+      pipeCore.renderCaptureCartSkeuomorphSVG(n, {
+        theme,
+        variant: o.compact ? "compact" : "button",
+      })
+    );
+    const tip = `Organon Capture Cart (${n}/${SHARED_MAX_CART_ITEMS}) — Click to inspect screenshots · Shift+Click or Right-Click to snap blurred screen now`;
+    btn.setAttribute("aria-label", tip);
+    btn.setAttribute("data-tooltip-position", o.tooltipPos || "bottom");
+  };
+  btn.__aaPaintCartBtn = paint;
+  paint();
+
+  pruneStaleCaptureCartListeners(store);
+  btn._aaCreatedAt = Date.now();
+  if (btn.isConnected === true) btn._aaEverConnected = true;
+  const onUpdate = () => {
+    if (btn.isConnected === true) btn._aaEverConnected = true;
+    const bw = btn.ownerDocument && btn.ownerDocument.defaultView;
+    if ((bw && bw.closed) || (btn._aaEverConnected && btn.isConnected === false)) {
+      store.listeners.delete(onUpdate);
+      return;
+    }
+    if (btn.isConnected === false && btn._aaCreatedAt && Date.now() - btn._aaCreatedAt > 2000) {
+      store.listeners.delete(onUpdate);
+      return;
+    }
+    paint();
+  };
+  onUpdate._btn = btn;
+  store.listeners.add(onUpdate);
+  const btnWin = btn.ownerDocument && btn.ownerDocument.defaultView;
+  if (btnWin && typeof window !== "undefined" && btnWin !== window && typeof btnWin.addEventListener === "function") {
+    try {
+      btnWin.addEventListener("pagehide", () => {
+        store.listeners.delete(onUpdate);
+      }, { once: true });
+    } catch (_) {}
+  }
+
+  const resolveOpts = () =>
+    Object.assign(
+      { sourceEl: btn, targetDoc: btn.ownerDocument },
+      typeof o.getContext === "function" ? Object.assign({}, o, o.getContext() || {}) : o
+    );
+
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.shiftKey) {
+      void triggerSuiteWideBlurredSnap(app, resolveOpts());
+      return;
+    }
+    openCaptureCartDrawer(app, Object.assign({ toggle: true }, resolveOpts()));
+  });
+  btn.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    void triggerSuiteWideBlurredSnap(app, resolveOpts());
+  });
+  return btn;
+}
+
+// ── Branded Level-Colored Pop-Up Target Component Picker Modal ───────────────
+
+class SuiteComponentPickerModal extends Modal {
+  constructor(app, opts) {
+    super(app);
+    this.opts = opts && typeof opts === "object" ? opts : {};
+    this.selectedId = String(this.opts.selectedId || "atelier-organon");
+    this.detectedId = String(this.opts.detectedId || "");
+    this.platformFilter = "all";
+    this.query = "";
+  }
+
+  onOpen() {
+    this.modalEl.addClass("aa-pipe-modal");
+    this.modalEl.addClass("aa-comp-picker-modal");
+    this.render();
+  }
+
+  render() {
+    const box = this.contentEl;
+    box.empty();
+    const theme = getTheme(box);
+    const isLight = theme === "light";
+    const catalog = pipeCore.SUITE_COMPONENT_VISUAL_CATALOG;
+
+    // Row 1: Unified Branded Bento Header + [BETA] [Orb]
+    const uhead = renderUnifiedHeader(box, this.app, {
+      variant: "modal",
+      inModal: true,
+      extraClass: "aa-comp-head",
+      tone: "aporia",
+      stageId: "l5-ai",
+      microLabel: "SUITE",
+      bentoSvg: pipeCore.renderPipelineHeaderBentoSVG(theme),
+      title: "Choose Aporia Atelier Component",
+      subtitle: "Every component is color-keyed to its L0 → L5 Research Pipeline stage for instant visual routing.",
+    });
+    const headRight = uhead.rightEl;
+    appendBetaBadge(headRight, this.app, {
+      sourcePluginId: this.selectedId,
+      sourcePluginName: "Component Picker",
+      onClick: () => this.close(),
+    });
+    const orb = headRight.createSpan({ cls: "aa-pipe-orb-seal", attr: { "aria-label": "Aporia Atelier" } });
+    appendSafeSvg(orb, renderAporiaEmblemSvg(theme, 18));
+
+    // Row 2: Command-Center-Style Underline Filter Tabs + Live Search
+    const bar = box.createDiv({ cls: "aa-comp-filter-bar" });
+    const tabs = bar.createDiv({ cls: "aa-underline-tabs" });
+    const tabDefs = [
+      ["all", `All (${catalog.length})`],
+      ["obsidian", `Obsidian (${catalog.filter((c) => c.platform === "obsidian").length})`],
+      ["zotero", `Zotero 7–10 (${catalog.filter((c) => c.platform === "zotero").length})`],
+      ["mcp", `CLI & MCP (${catalog.filter((c) => c.platform === "mcp").length})`],
+    ];
+    for (const [tId, tLbl] of tabDefs) {
+      const tb = tabs.createEl("button", {
+        type: "button",
+        cls: `aa-underline-tab${this.platformFilter === tId ? " is-active" : ""}`,
+        text: tLbl,
+      });
+      tb.addEventListener("click", () => {
+        this.platformFilter = tId;
+        this.render();
+      });
+    }
+
+    const searchInp = bar.createEl("input", {
+      type: "search",
+      cls: "aa-comp-search",
+      value: this.query,
+      attr: { placeholder: "Filter by name, level (L0..L5), or role…", "aria-label": "Filter Aporia Atelier components" },
+    });
+
+    const gridHost = box.createDiv({ cls: "aa-comp-grid-host" });
+
+    const drawGrid = () => {
+      gridHost.empty();
+      const q = this.query.trim().toLowerCase();
+      const filtered = catalog.filter((c) => {
+        if (this.platformFilter !== "all" && c.platform !== this.platformFilter) return false;
+        if (q) {
+          const hay = `${c.name} ${c.layer} ${c.pillLabel} ${c.platformLabel} ${c.repo} ${c.role}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        gridHost.createDiv({ cls: "aa-comp-empty", text: "No components match your filter." });
+        return;
+      }
+
+      const grid = gridHost.createDiv({ cls: "aa-comp-grid" });
+      for (const item of filtered) {
+        const spec = pipeCore.resolveComponentVisualSpec(item.id, theme);
+        const isSel = item.id.toLowerCase() === this.selectedId.toLowerCase() || item.repo.toLowerCase() === this.selectedId.toLowerCase();
+        const isDet = this.detectedId && (item.id.toLowerCase() === this.detectedId.toLowerCase() || item.repo.toLowerCase() === this.detectedId.toLowerCase());
+        const card = grid.createEl("button", {
+          type: "button",
+          cls: `aa-comp-card${isSel ? " is-selected" : ""}`,
+        });
+        setCssVar(card, "--aa-comp-c", spec.accent);
+        setCssVar(card, "--aa-comp-bg", spec.bg);
+        setCssVar(card, "--aa-comp-bd", spec.border);
+
+        const iconWrap = card.createDiv({ cls: "aa-comp-card-icon" });
+        appendSafeSvg(iconWrap, pipeCore.renderComponentLevelIconSVG(item.id, { theme, size: 30 }));
+
+        const bodyCol = card.createDiv({ cls: "aa-comp-card-body" });
+        const topRow = bodyCol.createDiv({ cls: "aa-comp-card-top" });
+        const pill = topRow.createSpan({ cls: "aa-comp-lvl-pill", text: item.pillLabel });
+        setCssVar(pill, "--aa-comp-c", spec.accent);
+        setCssVar(pill, "--aa-comp-bg", spec.bg);
+        setCssVar(pill, "--aa-comp-bd", spec.border);
+
+        topRow.createSpan({ cls: "aa-comp-plat-chip", text: item.platformLabel });
+        if (isDet) {
+          topRow.createSpan({ cls: "aa-comp-detected-chip", text: "Active Screen" });
+        }
+        if (isSel) {
+          topRow.createSpan({ cls: "aa-comp-check-chip", text: "✓ Selected" });
+        }
+
+        bodyCol.createDiv({ cls: "aa-comp-card-name", text: item.name });
+        bodyCol.createDiv({ cls: "aa-comp-card-role", text: item.role });
+
+        card.addEventListener("click", () => {
+          if (typeof this.opts.onSelect === "function") {
+            this.opts.onSelect(item);
+          }
+          this.close();
+        });
+      }
+    };
+
+    searchInp.addEventListener("input", () => {
+      this.query = searchInp.value;
+      drawGrid();
+    });
+    searchInp.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown") {
+        const firstCard = gridHost.querySelector(".aa-comp-card");
+        if (firstCard && typeof firstCard.focus === "function") {
+          ev.preventDefault();
+          firstCard.focus();
+        }
+      } else if (ev.key === "Enter") {
+        const firstCard = gridHost.querySelector(".aa-comp-card");
+        if (firstCard && typeof firstCard.click === "function") {
+          ev.preventDefault();
+          firstCard.click();
+        }
+      }
+    });
+    drawGrid();
+
+    const foot = box.createDiv({ cls: "aa-pipe-footer" });
+    foot.createDiv({
+      cls: "aa-pipe-cell-muted",
+      text: isLight
+        ? "Tip: Level colors match every Stage Pill and Suite Dock icon across Obsidian & Zotero."
+        : "Tip: Level colors match every Stage Pill and Suite Dock icon across Obsidian & Zotero.",
+    });
+    foot.createDiv({ cls: "aa-pipe-footer-spacer" });
+    const cancelBtn = foot.createEl("button", { type: "button", cls: "aa-pipe-nav-btn", text: "Cancel" });
+    cancelBtn.addEventListener("click", () => this.close());
+
+    scheduleInWin(getDoc(searchInp), () => {
+      if (searchInp.isConnected) {
+        try { searchInp.focus(); } catch (_) {}
+      }
+    }, 20);
+  }
+}
+
+function openSuiteComponentPickerModal(app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const m = new SuiteComponentPickerModal(app, o);
+  return openModalInHostDoc(m, o.sourceEl || o.targetDoc || null);
+}
+
+function renderTargetComponentTriggerButton(parent, app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const theme = getTheme(parent);
+  let currentSpec = pipeCore.resolveComponentVisualSpec(o.selectedId || "atelier-organon", theme);
+
+  const btn = parent.createEl("button", { type: "button", cls: "aa-comp-trigger-btn" });
+  const paint = (idOrRepo) => {
+    currentSpec = pipeCore.resolveComponentVisualSpec(idOrRepo, getTheme(btn));
+    btn.empty();
+    setCssVar(btn, "--aa-comp-c", currentSpec.accent);
+    setCssVar(btn, "--aa-comp-bg", currentSpec.bg);
+    setCssVar(btn, "--aa-comp-bd", currentSpec.border);
+
+    const iconHost = btn.createSpan({ cls: "aa-comp-trigger-icon" });
+    appendSafeSvg(iconHost, pipeCore.renderComponentLevelIconSVG(currentSpec.id, { theme: getTheme(btn), size: 24 }));
+
+    const textCol = btn.createSpan({ cls: "aa-comp-trigger-copy" });
+    const topLine = textCol.createSpan({ cls: "aa-comp-trigger-top" });
+    const pill = topLine.createSpan({ cls: "aa-comp-lvl-pill", text: currentSpec.pillLabel });
+    setCssVar(pill, "--aa-comp-c", currentSpec.accent);
+    setCssVar(pill, "--aa-comp-bg", currentSpec.bg);
+    setCssVar(pill, "--aa-comp-bd", currentSpec.border);
+    topLine.createSpan({ cls: "aa-comp-trigger-name", text: currentSpec.name });
+    topLine.createSpan({ cls: "aa-comp-plat-chip", text: currentSpec.platformLabel });
+
+    btn.createSpan({ cls: "aa-comp-trigger-chev", text: "Choose ▾" });
+    btn.setAttribute("aria-label", `Target Component: ${currentSpec.name} (${currentSpec.layer} · ${currentSpec.platformLabel}) — Click to open visual component picker`);
+  };
+  paint(currentSpec.id);
+
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    openSuiteComponentPickerModal(app, {
+      selectedId: currentSpec.id,
+      detectedId: o.detectedId || "",
+      sourceEl: btn,
+      onSelect: (chosen) => {
+        paint(chosen.id);
+        if (typeof o.onSelect === "function") o.onSelect(chosen);
+      },
+    });
+  });
+
+  return { buttonEl: btn, update: paint, getSelected: () => currentSpec };
+}
+
+class AporiaOfflineIssueModal extends Modal {
+  constructor(app, opts) {
+    super(app);
+    this.opts = opts && typeof opts === "object" ? opts : {};
+    this.targetDoc = (this.opts && this.opts.targetDoc) || getDoc(this.opts && this.opts.sourceEl);
+    this.showHelp = false;
+    this._titleInput = null;
+  }
+
+  focusForm() {
+    try {
+      const doc = getDoc(this.modalEl || this.contentEl);
+      const win = doc && doc.defaultView ? doc.defaultView : null;
+      if (win && typeof win.focus === "function") win.focus();
+      if (this._titleInput && typeof this._titleInput.focus === "function") {
+        this._titleInput.focus();
+      }
+    } catch (_) {}
+  }
+
+  onOpen() {
+    _activeOfflineIssueModal = this;
+    if (this.app && typeof this.app === "object") {
+      this.app.__aporiaActiveOfflineIssueModal = this;
+    }
+    if (this.targetDoc && this.targetDoc.body && this.containerEl && this.containerEl.ownerDocument !== this.targetDoc) {
+      try { this.targetDoc.body.appendChild(this.containerEl); } catch (_) {}
+    }
+    this.modalEl.addClass("aa-pipe-modal", "aa-offline-issue-modal");
+    const box = this.contentEl;
+    box.empty();
+    const theme = getTheme(box);
+    const isLight = theme === "light";
+    const pid = String(this.opts.sourcePluginId || "taxonomy-pdf-triage");
+    let selectedEntry = pipeCore.resolveComponentVisualSpec(pid, theme);
+    const sourceInfo = FALLBACK_REPO_MAP[pid] || { repo: selectedEntry.repo, name: this.opts.sourcePluginName || selectedEntry.name };
+    const manifests = (this.app && this.app.plugins && this.app.plugins.manifests) || {};
+    const suiteLines = Object.keys(FALLBACK_REPO_MAP)
+      .filter((id) => Boolean(manifests[id]))
+      .map((id) => `- \`${id}\`: v${manifests[id].version || "?"}`);
+
+    let issueType = this.opts.issueType === "feature" || this.opts.issueType === "suggestion" ? this.opts.issueType : "bug";
+
+    const uhead = renderUnifiedHeader(box, this.app, {
+      variant: "modal",
+      inModal: true,
+      extraClass: "aa-pipe-head",
+      tone: "doctor",
+      stageId: "l5-doctor",
+      guideId: "suite-doctor",
+      bentoSvg: pipeCore && typeof pipeCore.renderStudioGuideBentoLogoSVG === "function"
+        ? pipeCore.renderStudioGuideBentoLogoSVG("suite-doctor", theme)
+        : renderDoctorBentoSvg(theme),
+      title: `Suite Doctor & Feedback Helper — ${sourceInfo.name}`,
+      subtitle: "Privacy-scrubbed Bug, Feature Request, and Suggestion studio with Capture Cart integration.",
+    });
+    const headRight = uhead.rightEl;
+    appendBetaBadge(headRight, this.app, {
+      sourcePluginId: pid,
+      sourcePluginName: sourceInfo.name,
+      onClick: () => this.focusForm(),
+    });
+    appendCaptureCartButton(headRight, this.app, {
+      compact: true,
+      sourcePluginId: pid,
+      sourcePluginName: sourceInfo.name,
+    });
+    const helpBtn = headRight.createEl("button", { type: "button", cls: "aa-guide-icon-btn is-compact" });
+    helpBtn.setAttribute("aria-label", "Toggle Suite Doctor Quick Help");
+    helpBtn.setAttribute("data-tooltip-position", "bottom");
+    appendSafeSvg(helpBtn, renderHelpCircleSvg(13));
+
+    const orbBtn = headRight.createEl("button", {
+      type: "button",
+      cls: "aa-pipe-orb-btn",
+      attr: {
+        style: `display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;margin:0;border-radius:999px;border:1px solid ${isLight ? "rgba(109, 40, 217, 0.36)" : "rgba(139, 92, 246, 0.48)"};background:${isLight ? "rgba(124, 58, 237, 0.08)" : "rgba(124, 58, 237, 0.14)"};cursor:pointer;flex-shrink:0;box-shadow:none;`,
+      },
+    });
+    orbBtn.setAttribute("aria-label", "Aporia Atelier — Open Research Pipeline Guide");
+    orbBtn.setAttribute("data-tooltip-position", "bottom");
+    appendSafeSvg(orbBtn, renderAporiaEmblemSvg(theme, 18));
+    orbBtn.addEventListener("click", () => openPipelineGuideModal(this.app, "l5-ai", orbBtn, "overview"));
+
+    // Command-Center-Style Tab Bar with Bug / Feature / Suggestion right-aligned below Orb/Brand cluster
+    const tabRow = box.createDiv({ cls: "aa-doc-tab-strip" });
+    const leftTools = tabRow.createDiv({ cls: "aa-doc-tab-left" });
+    const snapBtn = leftTools.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "📸 Snap Screen" });
+    snapBtn.addEventListener("click", () => {
+      void triggerSuiteWideBlurredSnap(this.app, {
+        sourcePluginId: selectedEntry.id,
+        sourcePluginName: selectedEntry.name,
+        targetDoc: getDoc(snapBtn),
+      });
+    });
+    const modeRow = tabRow.createDiv({ cls: "aa-underline-tabs is-right" });
+    const modeBtns = {};
+    for (const [mId, mLbl] of [["bug", "🐛 Bug Report"], ["feature", "✨ Feature Request"], ["suggestion", "💡 Suggestion"]]) {
+      const mb = modeRow.createEl("button", {
+        type: "button",
+        cls: `aa-underline-tab${mId === issueType ? " is-active" : ""}`,
+        text: mLbl,
+      });
+      mb.addEventListener("click", () => {
+        issueType = mId;
+        for (const [k, el] of Object.entries(modeBtns)) el.toggleClass("is-active", k === issueType);
+        refreshPreview();
+      });
+      modeBtns[mId] = mb;
+    }
+
+    const helpCard = box.createDiv({
+      cls: "aa-pipe-info-box aa-hidden",
+      attr: { style: "margin:0 0 10px;" },
+    });
+    helpCard.createDiv({ cls: "aa-pipe-box-title", text: "Suite Doctor Privacy & Routing Guide" });
+    const helpUl = helpCard.createEl("ul", { cls: "aa-pipe-wf-list" });
+    [
+      "Automatic Scrubber: Zero note prose is ever collected automatically, and the scrubber strips API keys, local paths, obsidian:// URIs, emails, and Zotero numeric library IDs.",
+      "Level-Colored Component Picker: Click the Target Component card below to pick any of the 16 Aporia Atelier components grouped by L0–L5 stage color.",
+      "Capture Cart Integration: Snap blurred UI screenshots from any screen into your Capture Cart, then copy or download redacted PNGs for GitHub.",
+    ].forEach((txt) => helpUl.createEl("li", { text: txt }));
+
+    helpBtn.addEventListener("click", () => {
+      if (typeof pipeCore.getStudioGuideSpec === "function") {
+        openStudioGuideModal(this.app, "suite-doctor", { sourceEl: helpBtn });
+        return;
+      }
+      this.showHelp = !this.showHelp;
+      helpBtn.toggleClass("is-active", this.showHelp);
+      helpCard.toggleClass("aa-hidden", !this.showHelp);
+    });
+
+    const formGrid = box.createDiv({ cls: "aa-doc-form-grid" });
+    const compField = formGrid.createDiv({ cls: "aa-doc-field" });
+    compField.createEl("label", { cls: "aa-doc-label", text: "Target Component" });
+    renderTargetComponentTriggerButton(compField, this.app, {
+      selectedId: selectedEntry.id,
+      detectedId: pid,
+      onSelect: (chosen) => {
+        selectedEntry = pipeCore.resolveComponentVisualSpec(chosen.id, theme);
+        refreshPreview();
+      },
+    });
+
+    const titleField = formGrid.createDiv({ cls: "aa-doc-field is-grow" });
+    titleField.createEl("label", { cls: "aa-doc-label", text: "Title" });
+    const titleIn = titleField.createEl("input", {
+      type: "text",
+      cls: "aa-doc-text-input",
+      attr: { placeholder: "Short, clear summary…" },
+      value: this.opts.activeIssue ? `[${selectedEntry.name}] ${scrubFallbackText(this.opts.activeIssue).slice(0, 72)}` : "",
+    });
+    this._titleInput = titleIn;
+
+    const bodyField = box.createDiv({ cls: "aa-doc-field" });
+    bodyField.createEl("label", { cls: "aa-doc-label", text: "Details & Steps" });
+    const bodyTa = bodyField.createEl("textarea", {
+      cls: "aa-doc-textarea-comfort",
+      attr: {
+        rows: "5",
+        placeholder: "Describe what happened (or your feature/UI suggestion) and steps to reproduce…",
+      },
+    });
+    if (this.opts.activeIssue) bodyTa.value = scrubFallbackText(this.opts.activeIssue);
+
+    const irbState = { entries: [], enabled: false, corruptError: "" };
+    const loadIrbStoreFailClosed = async () => {
+      irbState.entries = [];
+      irbState.enabled = false;
+      irbState.corruptError = "";
+      try {
+        const adapter = this.app && this.app.vault && this.app.vault.adapter;
+        const keyPath = "_IRB_Key_Local_Only/pseudonyms.json";
+        if (adapter && typeof adapter.exists === "function" && (await adapter.exists(keyPath))) {
+          const raw = await adapter.read(keyPath);
+          const parsed = JSON.parse(String(raw || ""));
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error("Invalid IRB key store JSON (expected plain object)");
+          }
+          if (parsed.entries !== undefined && !Array.isArray(parsed.entries)) {
+            throw new Error("Invalid IRB key store JSON ('entries' must be an array)");
+          }
+          const rawEntries = Array.isArray(parsed.entries) ? parsed.entries : [];
+          irbState.enabled = parsed.enabled !== false;
+          irbState.entries = rawEntries
+            .filter((e) => e && typeof e === "object")
+            .map((e) => ({
+              real: String(e.real || e.original || "").trim(),
+              pseudonym: String(e.pseudonym || e.token || "[REDACTED]").trim(),
+            }))
+            .filter((e) => e.real.length >= 2)
+            .sort((a, b) => b.real.length - a.real.length);
+        }
+      } catch (err) {
+        irbState.corruptError = String((err && err.message) || err || "Unreadable IRB pseudonym store");
+      }
+    };
+    const scrubRawTextWithIrb = (rawStr, maxLen) => {
+      const base = String(rawStr == null ? "" : rawStr);
+      let s = scrubFallbackText(typeof maxLen === "number" ? base.slice(0, maxLen) : base);
+      if (irbState.enabled && irbState.entries.length) {
+        const irbMod = typeof globalThis !== "undefined" ? globalThis.AporiaIrbShieldCore : null;
+        if (irbMod && typeof irbMod.scrubTextWithShield === "function") {
+          const res = irbMod.scrubTextWithShield(s, { enabled: true, entries: irbState.entries });
+          if (res && typeof res.text === "string") s = res.text;
+        } else {
+          for (const ent of irbState.entries) {
+            const esc = ent.real
+              .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+              .replace(/[\s_]+/g, "[\\s_]+")
+              .replace(/['\u2018\u2019]/g, "['\\u2018\\u2019]");
+            s = s.replace(new RegExp(esc, "giu"), () => ent.pseudonym);
+          }
+        }
+      }
+      return s;
+    };
+    const scrubWithIrb = (rawStr) => neutralizeFallbackBreakouts(scrubRawTextWithIrb(rawStr, 8192));
+
+    const exportOfflineCartToTempFolder = () => {
+      try {
+        const nodeReq = getSafeDesktopRequire();
+        if (!nodeReq) return null;
+        const fsMod = nodeReq("fs");
+        const osMod = nodeReq("os");
+        const pathMod = nodeReq("path");
+        const electron = nodeReq("electron");
+        const cartItems = getObsidianCaptureCartStore(this.app).items;
+        if (!cartItems.length) return null;
+        const baseTmp = osMod.tmpdir();
+        const outDir =
+          typeof fsMod.mkdtempSync === "function"
+            ? fsMod.mkdtempSync(pathMod.join(baseTmp, "aporia-atelier-report-"))
+            : (() => {
+                const d = pathMod.join(baseTmp, `aporia-atelier-report-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+                fsMod.mkdirSync(d, { recursive: true, mode: 0o700 });
+                return d;
+              })();
+        try {
+          if (typeof fsMod.chmodSync === "function") fsMod.chmodSync(outDir, 0o700);
+        } catch (_) {}
+        const resolvedRoot = pathMod.resolve(outDir) + pathMod.sep;
+        let written = 0;
+        const usedNames = new Set();
+        for (let i = 0; i < cartItems.length; i++) {
+          const it = cartItems[i];
+          const baseClean = pathMod
+            .basename(String(it.filename || `capture_${i + 1}.png`))
+            .replace(/\.\.+/g, "_")
+            .replace(/[^a-zA-Z0-9._-]/g, "_")
+            .slice(0, 72) || `capture_${i + 1}.png`;
+          let finalName = baseClean;
+          let dupIdx = 2;
+          while (usedNames.has(finalName.toLowerCase())) {
+            finalName = `${dupIdx++}_${baseClean}`;
+          }
+          usedNames.add(finalName.toLowerCase());
+          const outPath = pathMod.resolve(outDir, finalName);
+          if (!outPath.startsWith(resolvedRoot)) continue;
+          if (it.isImage && (it.redactedDataUrl || it.origDataUrl)) {
+            const bytes = sharedDataUrlToBytes(it.redactedDataUrl || it.origDataUrl);
+            fsMod.writeFileSync(outPath, bytes, { mode: 0o600 });
+            written++;
+          } else if (it.rawBytes instanceof Uint8Array) {
+            if (containsIrbShieldSchemaText(it.rawBytes)) continue;
+            const isTextual = /\.(md|txt|json|log|csv|svg)$/i.test(finalName);
+            if (isTextual && typeof TextDecoder === "function" && typeof TextEncoder === "function") {
+              const txt = new TextDecoder("utf-8", { fatal: false }).decode(it.rawBytes);
+              const scrubbedTxt = scrubRawTextWithIrb(txt, null);
+              fsMod.writeFileSync(outPath, new TextEncoder().encode(scrubbedTxt), { mode: 0o600 });
+            } else {
+              fsMod.writeFileSync(outPath, it.rawBytes, { mode: 0o600 });
+            }
+            written++;
+          }
+        }
+        if (written > 0 && electron && electron.shell && typeof electron.shell.openPath === "function") {
+          void electron.shell.openPath(outDir);
+        }
+        return written > 0 ? { outDir, written } : null;
+      } catch (_) {
+        return null;
+      }
+    };
+
+    const irbWarnBox = box.createDiv({
+      cls: "aa-pipe-info-box aa-hidden",
+      attr: { style: "margin:6px 0;border-color:#ef4444;color:#f87171;" },
+    });
+
+    const cartStripHost = box.createDiv({ cls: "aa-doc-cart-strip-host", attr: { style: "margin:6px 0;" } });
+    const renderCartStrip = () => {
+      cartStripHost.empty();
+      const cartItems = getObsidianCaptureCartStore(this.app).items;
+      if (!cartItems.length) return;
+      const unredactedImgs = cartItems.filter(
+        (it) =>
+          it &&
+          it.isImage &&
+          it.origDataUrl &&
+          !it.blurVeilApplied &&
+          !it.redacted &&
+          (!Array.isArray(it.rects) || it.rects.length === 0) &&
+          !/\.svg$/i.test(String(it.filename || ""))
+      );
+      const wrap = cartStripHost.createDiv({
+        cls: "ao-doc-cart-wrap is-populated",
+        attr: { style: "border:1px solid rgba(16,185,129,0.45);border-radius:9px;padding:8px 10px;background:rgba(16,185,129,0.06);" },
+      });
+      const topR = wrap.createDiv({ attr: { style: "display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;" } });
+      const leftHead = topR.createDiv({ attr: { style: "display:flex;align-items:center;gap:6px;flex-wrap:wrap;" } });
+      leftHead.createSpan({
+        attr: { style: "font-weight:700;font-size:12px;" },
+        text: `🛒 Capture Cart Ready (${cartItems.length} file${cartItems.length === 1 ? "" : "s"})`,
+      });
+      if (unredactedImgs.length > 0) {
+        leftHead.createSpan({
+          cls: "aa-cart-item-safe is-unredacted",
+          text: `⚠️ Unredacted (${unredactedImgs.length})`,
+        });
+      }
+      const actsR = topR.createDiv({ attr: { style: "display:flex;gap:6px;flex-wrap:wrap;" } });
+      if (unredactedImgs.length > 0) {
+        const smartBtn = actsR.createEl("button", {
+          type: "button",
+          cls: "aa-cart-mini-btn is-smart",
+          text: `✨ Smart Black-out (${unredactedImgs.length})`,
+        });
+        smartBtn.setAttribute(
+          "aria-label",
+          "Scan all unredacted pasted/attached images locally ($0.00, 0 pixels sent off-device) and place starting blackout bars"
+        );
+        smartBtn.addEventListener("click", async () => {
+          const d = getDoc(smartBtn);
+          const count = await autoSmartBlackoutCartItems(unredactedImgs, d);
+          notifyCaptureCartChanged(this.app);
+          showWindowAwareNotice(
+            d,
+            count > 0
+              ? `✨ Smart Black-out ($0 Local) redacted ${count} image(s) — verify with 👁️ 1:1.`
+              : "No dense text regions detected — open Cart to drag manual bars."
+          );
+        });
+      }
+      const openCartBtn = actsR.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: `🛒 Open Cart (${cartItems.length})` });
+      openCartBtn.addEventListener("click", () => {
+        openCaptureCartDrawer(this.app, { sourcePluginId: selectedEntry.id, sourcePluginName: selectedEntry.name, targetDoc: getDoc(openCartBtn) });
+      });
+      if (cartItems.length === 1 && cartItems[0].isImage) {
+        const cpPng = actsR.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "📋 Copy PNG" });
+        cpPng.addEventListener("click", async () => {
+          const ok = await copyCartPngToClipboard(cartItems[0].redactedDataUrl || cartItems[0].origDataUrl, getDoc(cpPng));
+          showWindowAwareNotice(getDoc(cpPng), ok ? "📸 Copied redacted PNG — press Ctrl+V on GitHub." : "Use 💾 Save PNG.");
+        });
+        const svPng = actsR.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "💾 Save PNG" });
+        svPng.addEventListener("click", () => {
+          downloadCartItemToBrowser(getDoc(svPng), cartItems[0]);
+        });
+      } else {
+        const expBtn = actsR.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: `📂 Export to Folder (${cartItems.length})` });
+        expBtn.addEventListener("click", async () => {
+          await loadIrbStoreFailClosed();
+          if (irbState.corruptError) {
+            refreshPreview();
+            showWindowAwareNotice(getDoc(expBtn), "⛔ Blocked by fail-closed IRB Shield — fix _IRB_Key_Local_Only/pseudonyms.json first.");
+            return;
+          }
+          const res = exportOfflineCartToTempFolder();
+          if (res) {
+            showWindowAwareNotice(getDoc(expBtn), `📂 Exported ${res.written} scrubbed file(s) to private 0700 temp folder — drag onto GitHub.`);
+          } else {
+            let saved = 0;
+            for (const it of cartItems) {
+              if (downloadCartItemToBrowser(getDoc(expBtn), it, { scrubIrbText: (t) => scrubRawTextWithIrb(t, null) })) saved++;
+            }
+            showWindowAwareNotice(getDoc(expBtn), `💾 Downloaded ${saved} scrubbed file(s) — drag & drop onto GitHub.`);
+          }
+        });
+      }
+      const listWrap = wrap.createDiv({ attr: { style: "display:flex;flex-direction:column;gap:4px;margin-top:6px;" } });
+      cartItems.forEach((it, idx) => {
+        const nBars = Array.isArray(it.rects) ? it.rects.length : 0;
+        const prot = Boolean(it.blurVeilApplied || it.redacted || nBars > 0);
+        const itemRow = listWrap.createDiv({
+          cls: "aa-cart-item-head",
+          attr: { style: "display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;" },
+        });
+        itemRow.createSpan({ cls: "aa-cart-item-step", text: `#${idx + 1}` });
+        itemRow.createSpan({ cls: "aa-cart-item-fn", text: String(it.filename || `capture_${idx + 1}.png`) });
+        if (prot || it.isImage) {
+          itemRow.createSpan({
+            cls: `aa-cart-item-safe${!prot && it.isImage ? " is-unredacted" : ""}`,
+            text: it.blurVeilApplied
+              ? (nBars > 0 ? `Blurred + ${nBars} bar${nBars === 1 ? "" : "s"} ✓` : "Blurred ✓")
+              : nBars > 0
+              ? `Redacted (${nBars}) ✓`
+              : prot
+              ? "Redacted ✓"
+              : "⚠️ Unredacted",
+          });
+        }
+        if (cartItems.length > 1) {
+          const moveStep = (delta) => {
+            const targetIdx = idx + delta;
+            if (targetIdx < 0 || targetIdx >= cartItems.length) return;
+            const tmp = cartItems[idx];
+            cartItems[idx] = cartItems[targetIdx];
+            cartItems[targetIdx] = tmp;
+            renumberCartItems(cartItems);
+            notifyCaptureCartChanged(this.app);
+          };
+          if (idx > 0) {
+            const upB = itemRow.createEl("button", { type: "button", cls: "aa-cart-item-mv", text: "▲" });
+            upB.setAttribute("aria-label", "Move capture step earlier");
+            upB.addEventListener("click", () => moveStep(-1));
+          }
+          if (idx < cartItems.length - 1) {
+            const dnB = itemRow.createEl("button", { type: "button", cls: "aa-cart-item-mv", text: "▼" });
+            dnB.setAttribute("aria-label", "Move capture step later");
+            dnB.addEventListener("click", () => moveStep(1));
+          }
+        }
+      });
+      wrap.createDiv({
+        attr: { style: "margin-top:5px;font-size:11px;opacity:0.88;" },
+        text: cartItems.length === 1 && cartItems[0].isImage
+          ? "NEXT STEP: Clicking Open on GitHub copies your redacted PNG to the clipboard so you can press Ctrl+V directly inside the GitHub issue box."
+          : "NEXT STEP: Clicking Open on GitHub exports all files silently into a private 0700 folder so you can drag & drop them onto GitHub.",
+      });
+    };
+
+    const buildBody = () => {
+      const cartItems = getObsidianCaptureCartStore(this.app).items;
+      const rawDesc = bodyTa.value.trim();
+      const autoSteps =
+        !rawDesc && issueType === "bug" && cartItems.some((c) => c && c.caption)
+          ? cartItems
+              .map((c, idx) => ({
+                idx: idx + 1,
+                cap: c && c.caption ? scrubWithIrb(String(c.caption).replace(/[\r\n]+/g, " ").replace(/`/g, "'").trim()) : "",
+                where: [scrubWithIrb(c.sourcePluginName || ""), scrubWithIrb(c.activeTab || "")].filter(Boolean).join(" · "),
+                fn: scrubWithIrb(c.filename || `capture_${idx + 1}.png`).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 72),
+              }))
+              .filter((x) => x.cap.length > 0)
+              .map((x) => `${x.idx}. ${x.where ? "[" + x.where + "] " : ""}${x.cap} (\`${x.fn}\`)`)
+              .join("\n")
+          : "";
+      const desc = rawDesc ? scrubWithIrb(rawDesc) : (autoSteps || "(Describe your report or suggestion)");
+      const heading = issueType === "feature" ? "### Feature Request" : issueType === "suggestion" ? "### Suggestion" : "### Summary";
+      const attLines = cartItems.length
+        ? [
+            "",
+            "### Capture Cart Attachments",
+            ...cartItems.map((c, i) => {
+              const safeFn = scrubWithIrb(c.filename || `capture_${i + 1}.png`).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 72);
+              const safeWhere = [scrubWithIrb(c.sourcePluginName || ""), scrubWithIrb(c.activeTab || "")].filter(Boolean).join(" · ");
+              const safeCap = c.caption ? scrubWithIrb(String(c.caption).replace(/[\r\n]+/g, " ").trim()) : "";
+              return `${i + 1}. \`${safeFn}\`${safeWhere ? ` — **${safeWhere}**` : ""}${safeCap ? `: ${safeCap}` : ""}`;
+            }),
+          ]
+        : [];
+      return [
+        heading,
+        desc,
+        ...attLines,
+        "",
+        "### Environment (Privacy-Scrubbed)",
+        `- **Target:** ${selectedEntry.name} (\`${selectedEntry.repo}\` · ${selectedEntry.layer})`,
+        `- **Source Plugin:** ${scrubWithIrb(sourceInfo.name)} (\`${pid}\`)`,
+        ...suiteLines,
+        "",
+        "_Generated via Aporia Atelier Suite Doctor · Privacy Scrubbed (0 keys, 0 local paths, 0 note text)._",
+      ].join("\n");
+    };
+
+    const previewHead = box.createDiv({
+      cls: "aa-pipe-box-title",
+      attr: { style: "margin:6px 0 4px;display:flex;justify-content:space-between;align-items:center;" },
+      text: `Privacy-Scrubbed Markdown Preview → ${selectedEntry.name} (${selectedEntry.repo})`,
+    });
+    const previewPre = box.createEl("pre", {
+      attr: {
+        style: "margin:0 0 10px;padding:8px 10px;max-height:140px;overflow:auto;border-radius:8px;border:1px solid var(--background-modifier-border);background:var(--background-secondary);font-family:var(--font-monospace);font-size:11px;white-space:pre-wrap;word-break:break-word;",
+      },
+    });
+
+    const row = box.createDiv({ attr: { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center;" } });
+    const ghBtn = row.createEl("button", { type: "button", cls: "mod-cta", text: `↗ Open Pre-Filled on GitHub (${selectedEntry.name})` });
+    const cpBtn = row.createEl("button", { type: "button", text: "📋 Copy Markdown Report" });
+    const saveMdBtn = row.createEl("button", { type: "button", text: "💾 Save Report (.md)" });
+    const quickPngHost = row.createSpan({ attr: { style: "display:inline-flex;gap:6px;flex-wrap:wrap;" } });
+
+    const refreshPreview = () => {
+      if (irbState.corruptError) {
+        irbWarnBox.classList.remove("aa-hidden");
+        irbWarnBox.textContent = `⛔ Fail-Closed IRB Shield Block: _IRB_Key_Local_Only/pseudonyms.json could not be parsed (${irbState.corruptError}). Fix the key file before launching external GitHub reports.`;
+        ghBtn.disabled = true;
+      } else {
+        irbWarnBox.classList.add("aa-hidden");
+        ghBtn.disabled = false;
+      }
+      renderCartStrip();
+      quickPngHost.empty();
+      const rasterImgs = getObsidianCaptureCartStore(this.app).items.filter(
+        (it) => it && it.isImage && (it.redactedDataUrl || it.origDataUrl) && !/\.svg$/i.test(String(it.filename || ""))
+      );
+      if (rasterImgs.length > 1 && rasterImgs.length <= 6) {
+        rasterImgs.forEach((imgIt, rIdx) => {
+          const qBtn = quickPngHost.createEl("button", {
+            type: "button",
+            text: `📋 #${rIdx + 1} PNG`,
+          });
+          qBtn.setAttribute("aria-label", `Copy redacted image #${rIdx + 1} (${imgIt.filename}) to clipboard`);
+          qBtn.addEventListener("click", async () => {
+            const d = getDoc(qBtn);
+            const ok = await copyCartPngToClipboard(imgIt.redactedDataUrl || imgIt.origDataUrl, d);
+            showWindowAwareNotice(d, ok ? `📸 Copied #${rIdx + 1} (${imgIt.filename}) — press Ctrl+V on GitHub.` : "Use 💾 Save PNG.");
+          });
+        });
+      }
+      previewHead.textContent = `Privacy-Scrubbed Markdown Preview (${issueType}) → ${selectedEntry.name} (${selectedEntry.repo})`;
+      previewPre.textContent = buildBody();
+      ghBtn.textContent = `↗ Open Pre-Filled on GitHub (${selectedEntry.name})`;
+    };
+
+    const cartStore = getObsidianCaptureCartStore(this.app);
+    this._onCartUpdate = () => {
+      if (this.contentEl && this.contentEl.isConnected) refreshPreview();
+    };
+    cartStore.listeners.add(this._onCartUpdate);
+
+    titleIn.addEventListener("input", refreshPreview);
+    bodyTa.addEventListener("input", refreshPreview);
+    void loadIrbStoreFailClosed().then(() => {
+      if (this.contentEl && this.contentEl.isConnected) refreshPreview();
+    });
+    refreshPreview();
+
+    ghBtn.addEventListener("click", async () => {
+      await loadIrbStoreFailClosed();
+      if (irbState.corruptError) {
+        refreshPreview();
+        showWindowAwareNotice(getDoc(ghBtn), "⛔ Blocked by fail-closed IRB Shield — fix _IRB_Key_Local_Only/pseudonyms.json first.");
+        return;
+      }
+      const cartItems = getObsidianCaptureCartStore(this.app).items;
+      const lbl = issueType === "feature" ? "enhancement,organon-doctor" : issueType === "suggestion" ? "suggestion,organon-doctor" : "bug,organon-doctor";
+      const prefix = issueType === "feature" ? "[Feature] " : issueType === "suggestion" ? "[Suggestion] " : "";
+      const t = scrubWithIrb(titleIn.value.trim() || `${prefix}[${selectedEntry.name}] Feedback`);
+      const b = buildBody();
+      const base = `https://github.com/Asstrole/${selectedEntry.repo}/issues/new?title=${encodeURIComponent(t)}&labels=${encodeURIComponent(lbl)}`;
+      let url = `${base}&body=${encodeURIComponent(b)}`;
+      let bodyCopied = false;
+      if (url.length > 6200) {
+        await copyTextInHostWindow(ghBtn, b);
+        bodyCopied = true;
+        url = `${base}&body=${encodeURIComponent("(Full privacy-scrubbed report copied to your clipboard — press Ctrl+V / Cmd+V here.)")}`;
+        showWindowAwareNotice(getDoc(ghBtn), "Report copied to clipboard — press Ctrl+V on GitHub.");
+      }
+      if (cartItems.length === 1 && cartItems[0].isImage && !bodyCopied) {
+        const copiedImg = await copyCartPngToClipboard(cartItems[0].redactedDataUrl || cartItems[0].origDataUrl, getDoc(ghBtn));
+        if (copiedImg) {
+          showWindowAwareNotice(getDoc(ghBtn), "📸 Redacted PNG copied — press Ctrl+V inside the GitHub issue box.");
+        }
+      } else if (cartItems.length > 0) {
+        const exp = exportOfflineCartToTempFolder();
+        if (exp) {
+          showWindowAwareNotice(getDoc(ghBtn), `📂 Exported ${exp.written} file(s) to private 0700 folder — drag onto GitHub.`);
+        }
+      }
+      let opened = false;
+      try {
+        const nodeReq = getSafeDesktopRequire();
+        if (nodeReq && /^https:\/\//i.test(url)) {
+          const electron = nodeReq("electron");
+          if (electron && electron.shell && typeof electron.shell.openExternal === "function") {
+            await electron.shell.openExternal(url);
+            opened = true;
+          }
+        }
+      } catch (_) {}
+      if (!opened && /^https:\/\//i.test(url)) {
+        try {
+          const hostWin = (getDoc(ghBtn) && getDoc(ghBtn).defaultView) || (typeof window !== "undefined" ? window : null);
+          if (hostWin && typeof hostWin.open === "function") {
+            opened = Boolean(hostWin.open(url, "_blank", "noopener,noreferrer"));
+          }
+        } catch (_) {}
+      }
+      if (!opened && /^https:\/\//i.test(url)) {
+        try {
+          const d = getDoc(ghBtn);
+          if (d && d.body) {
+            const a = d.createElement("a");
+            a.setAttribute("href", url);
+            a.setAttribute("target", "_blank");
+            a.setAttribute("rel", "noopener noreferrer");
+            a.className = "aa-hidden";
+            d.body.appendChild(a);
+            a.click();
+            a.remove();
+            opened = true;
+          }
+        } catch (_) {}
+      }
+      if (!opened) {
+        await copyTextInHostWindow(ghBtn, b);
+        showWindowAwareNotice(getDoc(ghBtn), "Could not launch browser — copied privacy-scrubbed report to clipboard.");
+      }
+    });
+
+    cpBtn.addEventListener("click", async () => {
+      await loadIrbStoreFailClosed();
+      if (irbState.corruptError) {
+        refreshPreview();
+        showWindowAwareNotice(getDoc(cpBtn), "⛔ Blocked by fail-closed IRB Shield — fix _IRB_Key_Local_Only/pseudonyms.json first.");
+        return;
+      }
+      const copied = await copyTextInHostWindow(cpBtn, buildBody());
+      showWindowAwareNotice(
+        getDoc(cpBtn),
+        copied ? "Copied privacy-scrubbed report to clipboard." : "Clipboard unavailable."
+      );
+    });
+
+    saveMdBtn.addEventListener("click", async () => {
+      await loadIrbStoreFailClosed();
+      if (irbState.corruptError) {
+        refreshPreview();
+        showWindowAwareNotice(getDoc(saveMdBtn), "⛔ Blocked by fail-closed IRB Shield — fix _IRB_Key_Local_Only/pseudonyms.json first.");
+        return;
+      }
+      const d = getDoc(saveMdBtn);
+      const fn = `${selectedEntry.repo}_${issueType}_report.md`;
+      const ok = downloadCartItemToBrowser(
+        d,
+        {
+          filename: fn,
+          isImage: false,
+          rawBytes: new TextEncoder().encode(buildBody()),
+          mimeType: "text/markdown",
+        },
+        { alreadyScrubbed: true }
+      );
+      showWindowAwareNotice(d, ok ? `💾 Saved ${fn}` : "Could not save diagnostic .md file.");
+    });
+  }
+
+  onClose() {
+    if (_activeOfflineIssueModal === this) _activeOfflineIssueModal = null;
+    if (this.app && this.app.__aporiaActiveOfflineIssueModal === this) {
+      this.app.__aporiaActiveOfflineIssueModal = null;
+    }
+    if (this._onCartUpdate) {
+      try { getObsidianCaptureCartStore(this.app).listeners.delete(this._onCartUpdate); } catch (_) {}
+      this._onCartUpdate = null;
+    }
+    this._titleInput = null;
+    this.contentEl.empty();
+  }
+}
+
+function openSuiteDoctorOrFallback(app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  try {
+    const g = typeof window !== "undefined" ? window : globalThis;
+    const reg = g.__researcherSuiteRegistry;
+    const orgReg = reg && typeof reg.getPlugin === "function" ? reg.getPlugin("atelier-organon") : null;
+    if (orgReg && typeof orgReg.openSuiteDoctor === "function") {
+      return orgReg.openSuiteDoctor(o);
+    }
+    const orgPlug = app && app.plugins && app.plugins.plugins && app.plugins.plugins["atelier-organon"];
+    if (orgPlug && typeof orgPlug.openSuiteDoctor === "function") {
+      return orgPlug.openSuiteDoctor(o);
+    }
+  } catch (_) {}
+  const activeExisting = (app && app.__aporiaActiveOfflineIssueModal) || _activeOfflineIssueModal;
+  if (activeExisting && activeExisting.containerEl && activeExisting.containerEl.isConnected) {
+    const reqDoc = (o.targetDoc && o.targetDoc.body) ? o.targetDoc : (o.sourceEl && o.sourceEl.ownerDocument) || null;
+    const sameDoc = !reqDoc || activeExisting.containerEl.ownerDocument === reqDoc;
+    const sameType = !o.issueType || (activeExisting.opts && activeExisting.opts.issueType === o.issueType);
+    if (sameDoc && sameType) {
+      activeExisting.focusForm();
+      return activeExisting;
+    }
+    try { activeExisting.close(); } catch (_) {}
+  }
+  const m = new AporiaOfflineIssueModal(app, o);
+  return openModalInHostDoc(m, (o && (o.targetDoc || o.sourceEl)) || null);
+}
+
+function renderCopySheetsSvg(size) {
+  const sz = size || 14;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`,
+    `<rect x="7" y="6" width="9.5" height="11" rx="2" fill="currentColor" fill-opacity="0.14"/>`,
+    `<path d="M5 13.5 H4.2 A1.7 1.7 0 0 1 2.5 11.8 V4.2 A1.7 1.7 0 0 1 4.2 2.5 H10.8 A1.7 1.7 0 0 1 12.5 4.2 V5.2"/>`,
+    `<line x1="9.5" y1="9.5" x2="14" y2="9.5"/>`,
+    `<line x1="9.5" y1="12.5" x2="13.2" y2="12.5"/>`,
+    `</svg>`,
+  ].join("");
+}
+
+function mountCopySheetsIcon(host, size) {
+  if (!host) return null;
+  appendSafeSvg(host, renderCopySheetsSvg(size || 14));
+  return host;
+}
+
+function showWindowAwareNotice(doc, message, durationMs) {
+  const msg = String(message || "");
+  const ms = typeof durationMs === "number" && durationMs > 0 ? durationMs : 4200;
+  try {
+    const activeDoc = typeof activeDocument !== "undefined" && activeDocument ? activeDocument : (typeof document !== "undefined" ? document : null);
+    if (doc && activeDoc && doc !== activeDoc && doc.body) {
+      let container = doc.querySelector(".notice-container");
+      if (!container) {
+        container = doc.createElement("div");
+        container.className = "notice-container";
+        doc.body.appendChild(container);
+      }
+      const noticeEl = doc.createElement("div");
+      noticeEl.className = "notice aa-popout-notice";
+      noticeEl.textContent = msg;
+      container.appendChild(noticeEl);
+      const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
+      const dismiss = () => {
+        try {
+          if (noticeEl.parentNode) noticeEl.parentNode.removeChild(noticeEl);
+        } catch (_) {}
+      };
+      noticeEl.addEventListener("click", dismiss);
+      if (win && typeof win.setTimeout === "function") {
+        win.setTimeout(dismiss, ms);
+      } else {
+        setTimeout(dismiss, ms);
+      }
+      return noticeEl;
+    }
+  } catch (_) {}
+  return new Notice(msg, ms);
+}
+
+function appendBetaBadge(parent, app, opts) {
+  if (!parent) return null;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const cls = ["aa-beta-badge"];
+  if (o.extraClass) cls.push(o.extraClass);
+  const btn = parent.createEl("button", { type: "button", cls: cls.join(" "), text: "BETA" });
+  const tip = o.tooltip || "Public Beta — Early release under active refinement; please back up your vault. Click to open Organon Suite Doctor (F4) for zero-friction issue reporting";
+  btn.setAttribute("aria-label", tip);
+  btn.setAttribute("data-tooltip-position", o.tooltipPos || "bottom");
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (typeof o.onClick === "function") {
+      o.onClick(ev);
+      return;
+    }
+    openSuiteDoctorOrFallback(app, Object.assign({ sourceEl: btn, targetDoc: btn.ownerDocument }, o));
+  });
+  return btn;
+}
+
+function appendSuiteDoctorButton(parent, app, opts) {
+  if (!parent) return null;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const hasExistingCart =
+    typeof parent.querySelector === "function"
+      ? Boolean(parent.querySelector(".aa-capture-cart-btn"))
+      : false;
+  if (!o.skipCart && !hasExistingCart) {
+    appendCaptureCartButton(parent, app, o);
+  }
+  const cls = ["aa-doctor-icon-btn"];
+  if (o.compact) cls.push("is-compact");
+  if (o.extraClass) cls.push(o.extraClass);
+  const btn = parent.createEl("button", { type: "button", cls: cls.join(" ") });
+  appendSafeSvg(btn, renderDoctorPulseSvg(o.compact ? 13 : 14));
+  const label = o.sourcePluginName || "Aporia Atelier";
+  const tip = o.tooltip || `Organon Suite Doctor (F4) — Troubleshoot ${label} or report a privacy-scrubbed GitHub issue`;
+  btn.setAttribute("aria-label", tip);
+  btn.setAttribute("data-tooltip-position", o.tooltipPos || "bottom");
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const resolved = Object.assign(
+      { sourceEl: btn, targetDoc: btn.ownerDocument },
+      typeof o.getContext === "function" ? Object.assign({}, o, o.getContext() || {}) : o
+    );
+    openSuiteDoctorOrFallback(app, resolved);
+  });
+  return btn;
+}
+
+// ── Shared Workspace Navigation History (←/→) & Reliable ⋮ Pane Options Menu ─
+
+function ensureSuiteWorkspaceHistoryTracker(app) {
+  if (!app || typeof app !== "object") return null;
+  if (!app.__aporiaSuiteWorkspaceHistory) {
+    app.__aporiaSuiteWorkspaceHistory = {
+      stack: [],
+      index: -1,
+      navigating: false,
+      bound: false,
+      knownTypes: new Set(),
+      refreshCallbacks: new Set(),
+    };
+  }
+  const tracker = app.__aporiaSuiteWorkspaceHistory;
+  const recordType = (vt) => {
+    if (!vt || tracker.navigating || !tracker.knownTypes.has(vt)) return;
+    const cur = tracker.stack[tracker.index];
+    if (cur === vt) return;
+    tracker.stack = tracker.stack.slice(0, tracker.index + 1);
+    tracker.stack.push(vt);
+    if (tracker.stack.length > 36) tracker.stack.shift();
+    tracker.index = tracker.stack.length - 1;
+    tracker.refreshCallbacks.forEach((fn) => {
+      try { fn(); } catch (_) {}
+    });
+  };
+  tracker.recordType = recordType;
+  if (!tracker.bound && app.workspace && typeof app.workspace.on === "function") {
+    tracker.bound = true;
+    tracker.wsRef = app.workspace.on("active-leaf-change", (leaf) => {
+      const vt = leaf && leaf.view && typeof leaf.view.getViewType === "function" ? leaf.view.getViewType() : "";
+      if (vt) recordType(vt);
+    });
+  }
+  return tracker;
+}
+
+function teardownSuiteWorkspaceHistoryIfEmpty(app, force) {
+  if (!app || typeof app !== "object") return false;
+  const tracker = app.__aporiaSuiteWorkspaceHistory;
+  if (!tracker) return false;
+  if (!force) {
+    try {
+      const g = typeof window !== "undefined" ? window : globalThis;
+      const reg = g && g.__researcherSuiteRegistry;
+      const remaining = reg && typeof reg.listPlugins === "function" ? reg.listPlugins() : [];
+      if (Array.isArray(remaining) && remaining.length > 0) return false;
+    } catch (_) {}
+  }
+  if (tracker.wsRef && app.workspace && typeof app.workspace.offref === "function") {
+    try { app.workspace.offref(tracker.wsRef); } catch (_) {}
+  }
+  if (tracker.refreshCallbacks && typeof tracker.refreshCallbacks.clear === "function") {
+    tracker.refreshCallbacks.clear();
+  }
+  tracker.wsRef = null;
+  tracker.bound = false;
+  try { delete app.__aporiaSuiteWorkspaceHistory; } catch (_) { app.__aporiaSuiteWorkspaceHistory = null; }
+  return true;
+}
+
+function navigateSuiteWorkspaceHistory(app, delta) {
+  const tracker = ensureSuiteWorkspaceHistoryTracker(app);
+  if (!tracker || !app || !app.workspace) return false;
+  const nextIdx = tracker.index + delta;
+  if (nextIdx < 0 || nextIdx >= tracker.stack.length) return false;
+  const targetType = tracker.stack[nextIdx];
+  if (!targetType) return false;
+  tracker.index = nextIdx;
+  tracker.navigating = true;
+  const finish = () => {
+    setTimeout(() => {
+      tracker.navigating = false;
+      tracker.refreshCallbacks.forEach((fn) => {
+        try { fn(); } catch (_) {}
+      });
+    }, 30);
+  };
+  try {
+    const existing = typeof app.workspace.getLeavesOfType === "function" ? app.workspace.getLeavesOfType(targetType) : [];
+    if (existing && existing.length > 0) {
+      const leaf = existing[0];
+      if (typeof app.workspace.revealLeaf === "function") app.workspace.revealLeaf(leaf);
+      else if (typeof app.workspace.setActiveLeaf === "function") app.workspace.setActiveLeaf(leaf, { focus: true });
+      const win = leaf && leaf.view && leaf.view.containerEl && leaf.view.containerEl.ownerDocument && leaf.view.containerEl.ownerDocument.defaultView;
+      if (win && typeof win.focus === "function") {
+        try { win.focus(); } catch (_) {}
+      }
+      finish();
+      return true;
+    }
+    if (typeof app.workspace.getLeaf === "function") {
+      const leaf = app.workspace.getLeaf("tab");
+      if (leaf && typeof leaf.setViewState === "function") {
+        Promise.resolve(leaf.setViewState({ type: targetType, active: true }))
+          .then(() => {
+            if (typeof app.workspace.revealLeaf === "function") app.workspace.revealLeaf(leaf);
+          })
+          .catch(() => {})
+          .finally(finish);
+        return true;
+      }
+    }
+  } catch (_) {}
+  finish();
+  return false;
+}
+
+function updateBoundWorkspaceNavButtonState(view) {
+  if (!view || !view.__aaNavBackBtn || !view.__aaNavFwdBtn) return;
+  const backBtn = view.__aaNavBackBtn;
+  const fwdBtn = view.__aaNavFwdBtn;
+  const o = view.__aaNavOpts || {};
+  const nav = view.__aaNavHistory || { back: [], fwd: [], current: "", restoring: false };
+  const cbs = view.__aaNavCallbacks || null;
+  const hasRestoreFor = (tok) =>
+    typeof o.onRestoreState === "function" || Boolean(cbs && tok && typeof cbs.get(tok) === "function");
+
+  const hist = view.leaf && view.leaf.history;
+  const leafBack = Boolean(hist && Array.isArray(hist.backHistory) && hist.backHistory.length > 0 && typeof hist.back === "function");
+  const leafFwd = Boolean(hist && Array.isArray(hist.forwardHistory) && hist.forwardHistory.length > 0 && typeof hist.forward === "function");
+  const tracker = ensureSuiteWorkspaceHistoryTracker(view.app);
+  const suiteBack = Boolean(tracker && tracker.index > 0);
+  const suiteFwd = Boolean(tracker && tracker.index >= 0 && tracker.index < tracker.stack.length - 1);
+
+  const localBack = nav.back.length > 0 && hasRestoreFor(nav.back[nav.back.length - 1]);
+  const localFwd = nav.fwd.length > 0 && hasRestoreFor(nav.fwd[nav.fwd.length - 1]);
+  const canBack = localBack || leafBack || suiteBack;
+  const canFwd = localFwd || leafFwd || suiteFwd;
+
+  backBtn.disabled = !canBack;
+  fwdBtn.disabled = !canFwd;
+  if (backBtn.classList) {
+    if (typeof backBtn.classList.add === "function") backBtn.classList.add("aa-ws-nav-btn");
+    if (canBack && typeof backBtn.classList.add === "function") backBtn.classList.add("is-enabled");
+    else if (!canBack && typeof backBtn.classList.remove === "function") backBtn.classList.remove("is-enabled");
+  }
+  if (fwdBtn.classList) {
+    if (typeof fwdBtn.classList.add === "function") fwdBtn.classList.add("aa-ws-nav-btn");
+    if (canFwd && typeof fwdBtn.classList.add === "function") fwdBtn.classList.add("is-enabled");
+    else if (!canFwd && typeof fwdBtn.classList.remove === "function") fwdBtn.classList.remove("is-enabled");
+  }
+}
+
+function recordWorkspaceNavState(view, stateToken, restoreFn) {
+  if (!view || stateToken == null) return;
+  const tok = String(stateToken);
+  if (!view.__aaNavCallbacks) view.__aaNavCallbacks = new Map();
+  if (typeof restoreFn === "function") {
+    view.__aaNavCallbacks.set(tok, restoreFn);
+  }
+  const vt = typeof view.getViewType === "function" ? view.getViewType() : "";
+  if (vt && view.app) {
+    const tracker = ensureSuiteWorkspaceHistoryTracker(view.app);
+    if (tracker) {
+      tracker.knownTypes.add(vt);
+      tracker.recordType(vt);
+    }
+  }
+  if (!view.__aaNavHistory) {
+    view.__aaNavHistory = { back: [], fwd: [], current: tok, restoring: false };
+    updateBoundWorkspaceNavButtonState(view);
+    return;
+  }
+  const nav = view.__aaNavHistory;
+  if (nav.restoring) return;
+  if (nav.current && nav.current !== tok) {
+    nav.back.push(nav.current);
+    if (nav.back.length > 40) nav.back.shift();
+    nav.fwd = [];
+  }
+  nav.current = tok;
+  updateBoundWorkspaceNavButtonState(view);
+}
+
+function bindWorkspaceNavButtons(view, backBtn, fwdBtn, opts) {
+  if (!view || !backBtn || !fwdBtn) return;
+  const o = opts && typeof opts === "object" ? opts : {};
+  view.__aaNavBackBtn = backBtn;
+  view.__aaNavFwdBtn = fwdBtn;
+  view.__aaNavOpts = o;
+
+  const vt = typeof view.getViewType === "function" ? view.getViewType() : "";
+  if (vt && view.app) {
+    const tracker = ensureSuiteWorkspaceHistoryTracker(view.app);
+    if (tracker) {
+      tracker.knownTypes.add(vt);
+      const ws = view.app.workspace;
+      const recentLeaf = ws && typeof ws.getMostRecentLeaf === "function" ? ws.getMostRecentLeaf() : null;
+      if (!recentLeaf || recentLeaf === view.leaf || tracker.stack.length === 0) {
+        tracker.recordType(vt);
+      }
+      if (view.__aaNavRefreshFn) tracker.refreshCallbacks.delete(view.__aaNavRefreshFn);
+      const refreshFn = () => {
+        const doc = view.containerEl && view.containerEl.ownerDocument;
+        const win = doc && doc.defaultView;
+        if (!view.containerEl || view.containerEl.isConnected === false || (win && win.closed)) {
+          tracker.refreshCallbacks.delete(refreshFn);
+          if (view.__aaNavRefreshFn === refreshFn) view.__aaNavRefreshFn = null;
+          return;
+        }
+        updateBoundWorkspaceNavButtonState(view);
+      };
+      view.__aaNavRefreshFn = refreshFn;
+      tracker.refreshCallbacks.add(refreshFn);
+      const detachRefresh = () => {
+        tracker.refreshCallbacks.delete(refreshFn);
+        if (view.__aaNavRefreshFn === refreshFn) view.__aaNavRefreshFn = null;
+      };
+      if (typeof view.register === "function") {
+        view.register(detachRefresh);
+      }
+      const viewDoc = view.containerEl && view.containerEl.ownerDocument;
+      const viewWin = viewDoc && viewDoc.defaultView;
+      if (viewWin && typeof window !== "undefined" && viewWin !== window && typeof viewWin.addEventListener === "function") {
+        try { viewWin.addEventListener("pagehide", detachRefresh, { once: true }); } catch (_) {}
+      }
+    }
+  }
+
+  const curState = typeof o.getCurrentState === "function" ? String(o.getCurrentState() || "") : "";
+  if (curState) recordWorkspaceNavState(view, curState, o.onRestoreState);
+
+  const nav = view.__aaNavHistory || { back: [], fwd: [], current: curState, restoring: false };
+  view.__aaNavHistory = nav;
+  updateBoundWorkspaceNavButtonState(view);
+
+  const resolveRestore = (tok) => {
+    if (typeof o.onRestoreState === "function") return o.onRestoreState;
+    if (view.__aaNavCallbacks && tok && typeof view.__aaNavCallbacks.get(tok) === "function") {
+      return view.__aaNavCallbacks.get(tok);
+    }
+    return null;
+  };
+
+  backBtn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const target = nav.back.length > 0 ? nav.back[nav.back.length - 1] : null;
+    const restoreFn = target ? resolveRestore(target) : null;
+    if (target && restoreFn) {
+      nav.back.pop();
+      if (nav.current) nav.fwd.push(nav.current);
+      nav.current = target;
+      nav.restoring = true;
+      try {
+        restoreFn(target);
+      } finally {
+        nav.restoring = false;
+      }
+      updateBoundWorkspaceNavButtonState(view);
+      return;
+    }
+    const hist = view.leaf && view.leaf.history;
+    if (hist && Array.isArray(hist.backHistory) && hist.backHistory.length > 0 && typeof hist.back === "function") {
+      hist.back();
+      updateBoundWorkspaceNavButtonState(view);
+      return;
+    }
+    navigateSuiteWorkspaceHistory(view.app, -1);
+  });
+
+  fwdBtn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const target = nav.fwd.length > 0 ? nav.fwd[nav.fwd.length - 1] : null;
+    const restoreFn = target ? resolveRestore(target) : null;
+    if (target && restoreFn) {
+      nav.fwd.pop();
+      if (nav.current) nav.back.push(nav.current);
+      nav.current = target;
+      nav.restoring = true;
+      try {
+        restoreFn(target);
+      } finally {
+        nav.restoring = false;
+      }
+      updateBoundWorkspaceNavButtonState(view);
+      return;
+    }
+    const hist = view.leaf && view.leaf.history;
+    if (hist && Array.isArray(hist.forwardHistory) && hist.forwardHistory.length > 0 && typeof hist.forward === "function") {
+      hist.forward();
+      updateBoundWorkspaceNavButtonState(view);
+      return;
+    }
+    navigateSuiteWorkspaceHistory(view.app, 1);
+  });
+}
+
+function collectWorkspaceOpenDocs(app, primaryDoc) {
+  const set = new Set();
+  if (primaryDoc) set.add(primaryDoc);
+  if (typeof document !== "undefined" && document) set.add(document);
+  if (typeof activeDocument !== "undefined" && activeDocument) set.add(activeDocument);
+  try {
+    if (app && app.workspace && typeof app.workspace.iterateAllLeaves === "function") {
+      app.workspace.iterateAllLeaves((leaf) => {
+        const d = leaf && leaf.containerEl && leaf.containerEl.ownerDocument;
+        if (d) set.add(d);
+      });
+    }
+  } catch (_) {}
+  return Array.from(set);
+}
+
+function openWorkspaceMoreMenu(arg0, arg1, arg2, arg3) {
+  let app = arg0;
+  let view = arg1;
+  let ev = arg2;
+  let rawOpts = arg3;
+
+  const looksLikeApp = (x) => Boolean(x && typeof x === "object" && (x.workspace || x.vault || x.plugins));
+  const looksLikeDomEl = (x) => Boolean(x && typeof x === "object" && (x.nodeType === 1 || typeof x.getBoundingClientRect === "function") && !x.workspace && !x.leaf);
+
+  if (!looksLikeApp(arg0) && arg0 && typeof arg0 === "object") {
+    if (arguments.length === 3 && (!arg3 || typeof arg3 === "undefined")) {
+      // Legacy 3-arg signature: openWorkspaceMoreMenu(view, ev, opts)
+      view = arg0;
+      app = (view && view.app) || (view && view.plugin && view.plugin.app) || null;
+      ev = arg1;
+      rawOpts = arg2;
+    } else if (looksLikeDomEl(arg1)) {
+      // Legacy 4-arg signature: openWorkspaceMoreMenu(view, anchorEl, ev, opts)
+      view = arg0;
+      app = (view && view.app) || (view && view.plugin && view.plugin.app) || null;
+      ev = arg2;
+      rawOpts = Object.assign({ anchorEl: arg1 }, arg3 && typeof arg3 === "object" ? arg3 : {});
+    }
+  }
+
+  const o = rawOpts && typeof rawOpts === "object" ? rawOpts : {};
+  const MenuCtor = (obsidian && obsidian.Menu) || o.Menu || null;
+  if (typeof MenuCtor !== "function") return false;
+
+  const anchorEl = o.anchorEl || (ev && (ev.currentTarget || ev.target)) || null;
+  const doc = (anchorEl && anchorEl.ownerDocument) || (view && view.containerEl && view.containerEl.ownerDocument) || getDoc(null);
+  const hostWin = (doc && doc.defaultView) || (typeof window !== "undefined" ? window : null);
+
+  const g = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : {});
+  if (!g.__aaSuppressedMenuAnchors && typeof WeakMap === "function") {
+    g.__aaSuppressedMenuAnchors = new WeakMap();
+  }
+  const suppressedAnchors = g.__aaSuppressedMenuAnchors || null;
+
+  if (anchorEl && suppressedAnchors) {
+    const suppressUntil = suppressedAnchors.get(anchorEl) || 0;
+    if (Date.now() < suppressUntil) {
+      suppressedAnchors.delete(anchorEl);
+      dismissActiveWorkspaceMenu(doc);
+      return false;
+    }
+  }
+
+  if (g.__aaActiveWorkspaceMenu && anchorEl && g.__aaActiveWorkspaceMenu.anchorEl === anchorEl) {
+    dismissActiveWorkspaceMenu(doc);
+    return false;
+  }
+
+  dismissActiveWorkspaceMenu(doc);
+  if (view && view.plugin && typeof view.plugin.dismissActiveMenu === "function") {
+    try { view.plugin.dismissActiveMenu(); } catch (_) {}
+  }
+
+  const menu = new MenuCtor();
+  if (typeof menu.addSections === "function") {
+    menu.addSections(["action", "info", "pane", "system", "close", "", "danger"]);
+  }
+  if (typeof menu.setParentElement === "function" && anchorEl) {
+    try { menu.setParentElement(anchorEl); } catch (_) {}
+  }
+
+  const customItems = Array.isArray(o.items)
+    ? o.items
+    : (Array.isArray(o.extraItems) ? o.extraItems : (Array.isArray(o.extraActions) ? o.extraActions : []));
+  let addedCustom = 0;
+  for (const item of customItems) {
+    if (!item || typeof item.onClick !== "function" || !item.title) continue;
+    menu.addItem((mi) => {
+      mi.setTitle(item.title);
+      if (item.icon && typeof mi.setIcon === "function") mi.setIcon(item.icon);
+      if (item.section && typeof mi.setSection === "function") mi.setSection(item.section);
+      mi.onClick(() => item.onClick());
+    });
+    addedCustom++;
+  }
+  if (addedCustom > 0 && typeof menu.addSeparator === "function") {
+    menu.addSeparator();
+  }
+
+  const pid = o.sourcePluginId || (view && view.plugin && view.plugin.manifest && view.plugin.manifest.id) || "atelier-organon";
+  const pname =
+    o.sourcePluginName ||
+    o.pluginName ||
+    o.viewName ||
+    (view && typeof view.getDisplayText === "function" ? view.getDisplayText() : "Aporia Atelier");
+
+  menu.addItem((mi) => {
+    mi.setTitle("Snap Blurred Screen to Capture Cart");
+    if (typeof mi.setIcon === "function") mi.setIcon("camera");
+    mi.onClick(() => {
+      void triggerSuiteWideBlurredSnap(app, {
+        sourcePluginId: pid,
+        sourcePluginName: pname,
+        activeTab: o.activeTab || "",
+        targetDoc: doc,
+      });
+    });
+  });
+  menu.addItem((mi) => {
+    const cnt = getObsidianCaptureCartStore(app).items.length;
+    mi.setTitle(`Open Capture Cart Drawer (${cnt}/${SHARED_MAX_CART_ITEMS})`);
+    if (typeof mi.setIcon === "function") mi.setIcon("shopping-cart");
+    mi.onClick(() => {
+      openCaptureCartDrawer(app, {
+        sourcePluginId: pid,
+        sourcePluginName: pname,
+        activeTab: o.activeTab || "",
+        targetDoc: doc,
+      });
+    });
+  });
+  menu.addItem((mi) => {
+    mi.setTitle("Organon Suite Doctor & Feedback (F4)");
+    if (typeof mi.setIcon === "function") mi.setIcon("stethoscope");
+    mi.onClick(() => {
+      openSuiteDoctorOrFallback(app, {
+        sourcePluginId: pid,
+        sourcePluginName: pname,
+        activeTab: o.activeTab || "",
+        targetDoc: doc,
+      });
+    });
+  });
+
+  if (o.onOpenGuide) {
+    menu.addItem((mi) => {
+      mi.setTitle(`Open ${pname} Quick Guide`);
+      if (typeof mi.setIcon === "function") mi.setIcon("help-circle");
+      mi.onClick(() => o.onOpenGuide());
+    });
+  }
+  if (app && app.setting && typeof app.setting.open === "function") {
+    menu.addItem((mi) => {
+      mi.setTitle(`${pname} Settings…`);
+      if (typeof mi.setIcon === "function") mi.setIcon("settings");
+      mi.onClick(() => {
+        app.setting.open();
+        if (typeof app.setting.openTabById === "function") app.setting.openTabById(pid);
+      });
+    });
+  }
+
+  if (typeof menu.addSeparator === "function") menu.addSeparator();
+
+  const leaf = view && view.leaf;
+  if (leaf && app && app.workspace) {
+    if (typeof app.workspace.moveLeafToPopout === "function" && !(obsidian.Platform && obsidian.Platform.isMobileApp)) {
+      menu.addItem((mi) => {
+        mi.setTitle("Move to New Window");
+        if (typeof mi.setIcon === "function") mi.setIcon("picture-in-picture-2");
+        mi.onClick(() => app.workspace.moveLeafToPopout(leaf));
+      });
+    }
+    if (typeof leaf.togglePinned === "function") {
+      const isPinned = Boolean(leaf.pinned);
+      menu.addItem((mi) => {
+        mi.setTitle(isPinned ? "Unpin Tab" : "Pin Tab");
+        if (typeof mi.setIcon === "function") mi.setIcon("pin");
+        mi.onClick(() => leaf.togglePinned());
+      });
+    }
+    if (typeof leaf.detach === "function") {
+      menu.addItem((mi) => {
+        mi.setTitle("Close Tab");
+        if (typeof mi.setIcon === "function") mi.setIcon("x");
+        mi.onClick(() => leaf.detach());
+      });
+    }
+  }
+
+  return showTrackedWorkspaceMenu(app, menu, anchorEl, ev, { doc, ownerId: pid });
+}
+
+// ── Shared Obsidian Study Chronicle Runtime & Live L0..L5 Collector ──────────
+
+function collectObsidianLiveLevelReport(app, levelCode, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const spec = pipeCore.getChronicleLevelSpec(levelCode);
+  const plugs = (app && app.plugins && app.plugins.plugins) || {};
+  const reg = typeof window !== "undefined" ? window.__researcherSuiteRegistry : null;
+  const regPlug = reg && typeof reg.getPlugin === "function" ? reg.getPlugin(spec.obsidianPluginId) : null;
+  const livePlug = plugs[spec.obsidianPluginId] || regPlug;
+
+  if (livePlug && typeof livePlug.getChronicleLevelReport === "function") {
+    try {
+      const custom = livePlug.getChronicleLevelReport(o);
+      if (custom && typeof custom === "object") {
+        const hasRun = custom.hasRun !== undefined ? Boolean(custom.hasRun) : true;
+        return pipeCore.normalizeChronicleLevelReport(Object.assign({ levelCode: spec.code }, custom, { hasRun }), spec.code);
+      }
+    } catch (_) {}
+  }
+
+  const nowIso = new Date().toISOString();
+  if (spec.code === "L0" && plugs["taxonomy-zotero-sync"]) {
+    const tzs = plugs["taxonomy-zotero-sync"];
+    const rows = typeof tzs.getSyncMatrixRows === "function" ? tzs.getSyncMatrixRows() : [];
+    const health = typeof tzs.getHealth === "function" ? tzs.getHealth() : {};
+    const withPdf = rows.filter((r) => r && r.hasPdf).length;
+    const withNote = rows.filter((r) => r && r.notePath).length;
+    const hygieneScore =
+      health && typeof health.hygieneScore === "number"
+        ? health.hygieneScore
+        : typeof tzs.getLibraryHygieneScore === "function"
+        ? tzs.getLibraryHygieneScore()
+        : null;
+    const citekeys = rows.map((r) => r && r.citekey).filter(Boolean).slice(0, 300);
+    const zoteroKeys = rows.map((r) => r && r.key).filter(Boolean).slice(0, 300);
+    const metrics = {
+      libraryItems: rows.length,
+      pdfsAttached: withPdf,
+      literatureNotes: withNote,
+      zoteroBridge: health && health.zoteroLocalOnline ? "Online" : "Offline",
+    };
+    if (typeof hygieneScore === "number") {
+      metrics.hygieneScore = `${hygieneScore}/100`;
+    }
+    return pipeCore.normalizeChronicleLevelReport({
+      levelCode: "L0",
+      hasRun: rows.length > 0 || Boolean(health && health.zoteroLocalOnline),
+      runAt: nowIso,
+      pluginId: "taxonomy-zotero-sync",
+      pluginName: "Zotero Desk & Library Sentinel",
+      platform: "obsidian",
+      headline: `${rows.length} library items indexed · ${withPdf} PDFs · ${withNote} Literature Notes${typeof hygieneScore === "number" ? ` · Hygiene ${hygieneScore}/100` : ""}`,
+      metrics,
+      rehydration: { citekeys, zoteroKeys },
+    }, "L0");
+  }
+
+  if (spec.code === "L1" && plugs["taxonomy-notetaker"]) {
+    const tnt = plugs["taxonomy-notetaker"];
+    const slots = (tnt.settings && Array.isArray(tnt.settings.slots) ? tnt.settings.slots : []).filter((s) => !s || s.enabled !== false);
+    let codedNotes = 0;
+    let codedHighlights = 0;
+    if (typeof tnt.getCodingTelemetry === "function") {
+      try {
+        const tel = tnt.getCodingTelemetry();
+        if (tel && typeof tel === "object") {
+          codedNotes = Number(tel.codedNotes) || 0;
+          codedHighlights = Number(tel.codedHighlights) || 0;
+        }
+      } catch (_) {}
+    } else if (plugs["qualitative-studio"] && plugs["qualitative-studio"].index && Array.isArray(plugs["qualitative-studio"].index.segments)) {
+      const segs = plugs["qualitative-studio"].index.segments;
+      codedHighlights = segs.length;
+      codedNotes = new Set(segs.map((s) => s && s.docPath).filter(Boolean)).size;
+    } else if (app && app.vault && typeof app.vault.getMarkdownFiles === "function" && app.metadataCache) {
+      for (const f of app.vault.getMarkdownFiles()) {
+        const p = String((f && f.path) || "");
+        if (!p || p.startsWith("_Study_Chronicles/") || p.startsWith("_Aporia_Atelier/") || p.endsWith(".excalidraw.md")) continue;
+        const cache = app.metadataCache.getFileCache(f);
+        if (cache && Array.isArray(cache.tags) && cache.tags.some((t) => /^#(?:slot-|tnt-|code\/)/i.test(String(t && t.tag)))) {
+          codedNotes++;
+          codedHighlights += cache.tags.length;
+        }
+      }
+    }
+    const hasActivity = codedNotes > 0 || codedHighlights > 0 || Boolean(tnt._lastCodedAt);
+    return pipeCore.normalizeChronicleLevelReport({
+      levelCode: "L1",
+      hasRun: hasActivity,
+      runAt: hasActivity ? nowIso : "",
+      pluginId: "taxonomy-notetaker",
+      pluginName: "Taxonomy Note-Taker",
+      platform: "obsidian",
+      headline: hasActivity
+        ? `${codedHighlights} coded highlights across ${codedNotes} note${codedNotes === 1 ? "" : "s"} · ${slots.length}-slot active coding palette`
+        : "No close-reading highlights or #subcodes recorded yet",
+      metrics: hasActivity
+        ? {
+            codedHighlights,
+            codedNotes,
+            activeColorSlots: slots.length,
+          }
+        : {},
+      rehydration: {
+        paletteName: (tnt.settings && tnt.settings.paletteName) || "Active Taxonomy",
+        paletteSlots: slots,
+      },
+    }, "L1");
+  }
+
+  if (spec.code === "L1.5" && plugs["qualitative-studio"]) {
+    const qs = plugs["qualitative-studio"];
+    const s = qs.settings || {};
+    const idx = qs.index || {};
+    const segCount = Array.isArray(idx.segments) ? idx.segments.length : 0;
+    const memoCount = Array.isArray(idx.memos) ? idx.memos.length : 0;
+    const countTreeNodes = (nodes) => {
+      if (!Array.isArray(nodes)) return 0;
+      let total = 0;
+      for (const n of nodes) {
+        if (!n) continue;
+        total += 1 + countTreeNodes(n.children);
+      }
+      return total;
+    };
+    const treeCodes = countTreeNodes(idx.codeTree);
+    const defCodes = s.codeDefs && typeof s.codeDefs === "object" ? Object.keys(s.codeDefs).length : 0;
+    const legacyCodes = Array.isArray(s.codebook) ? s.codebook.length : (s.codes && typeof s.codes === "object" ? Object.keys(s.codes).length : 0);
+    const codes = Math.max(treeCodes, defCodes, legacyCodes);
+    const irbStore = qs._irbStoreCache || {};
+    const irbCount = Array.isArray(irbStore.entries)
+      ? irbStore.entries.length
+      : Array.isArray(s.irbMappings)
+      ? s.irbMappings.length
+      : 0;
+    const irbArmed = Boolean(irbStore.enabled || irbCount > 0);
+    const hasActivity = segCount > 0 || memoCount > 0 || codes > 0 || irbCount > 0;
+    return pipeCore.normalizeChronicleLevelReport({
+      levelCode: "L1.5",
+      hasRun: hasActivity,
+      runAt: hasActivity ? nowIso : "",
+      pluginId: "qualitative-studio",
+      pluginName: "Qualitative Studio",
+      platform: "obsidian",
+      headline: hasActivity
+        ? `${codes} qualitative codes · ${segCount} coded segments · ${memoCount} memos · IRB Shield ${irbArmed ? `armed (${irbCount} rules)` : "ready"}`
+        : "No qualitative coding runs recorded yet",
+      metrics: hasActivity
+        ? {
+            codebookEntries: codes,
+            codedSegments: segCount,
+            analyticalMemos: memoCount,
+            irbShieldRules: irbCount,
+          }
+        : {},
+    }, "L1.5");
+  }
+
+  if (spec.code === "L2" && plugs["taxonomy-pdf-triage"]) {
+    const tpt = plugs["taxonomy-pdf-triage"];
+    const corpus = Array.isArray(tpt._lastCorpusSaturationItems) ? tpt._lastCorpusSaturationItems : [];
+    const profs = ((tpt.settings && tpt.settings.researchProfiles) || []).filter((p) => p && p.enabled !== false);
+    const tax = typeof tpt.resolveActiveTaxonomy === "function" ? tpt.resolveActiveTaxonomy() : null;
+    const passages = corpus.reduce((acc, it) => acc + (Number(it && (it.verifiedCount || it.passageCount)) || 0), 0);
+    const classifyTier = (it) => {
+      const tr = String((it && (it.readingTier || it.tier)) || "").trim().toLowerCase();
+      const tags = Array.isArray(it && it.tags) ? it.tags.map((t) => String(t).toLowerCase()) : [];
+      if (tr === "tier1" || tr === "tier-1" || tr === "1" || tr === "full" || tr.includes("tier 1") || /\bfull\b/.test(tr) || tags.some((t) => t.includes("triage-tier-1") || t === "#tier-1")) return "tier1";
+      if (tr === "tier2" || tr === "tier-2" || tr === "2" || tr === "skim" || tr.includes("tier 2") || tr.includes("selective") || tr.includes("targeted") || /\bskim\b/.test(tr) || tags.some((t) => t.includes("triage-tier-2") || t === "#tier-2")) return "tier2";
+      if (tr === "tier3" || tr === "tier-3" || tr === "3" || tr === "parked" || tr.includes("tier 3") || tr.includes("reference") || tr.includes("park") || tags.some((t) => t.includes("triage-tier-3") || t === "#tier-3")) return "tier3";
+      return "untiered";
+    };
+    let tier1 = 0, tier2 = 0, tier3 = 0, untiered = 0;
+    for (const it of corpus) {
+      const tk = classifyTier(it);
+      if (tk === "tier1") tier1++;
+      else if (tk === "tier2") tier2++;
+      else if (tk === "tier3") tier3++;
+      else untiered++;
+    }
+    const visualBooks = corpus.filter((it) => Boolean(it && (it.hasVisualBook || it.visualBookPath))).length;
+    const enabledSlots = ((tax && tax.slots) || []).filter((s) => s && s.enabled !== false).length;
+    const hasActivity = corpus.length > 0;
+    const metrics = hasActivity
+      ? {
+          triagedPapers: corpus.length,
+          tier1FullRead: tier1,
+          tier2TargetedSkim: tier2,
+          tier3Parked: tier3,
+          verifiedPassages: passages,
+          activeColorSlots: enabledSlots || 9,
+          armedObjectives: profs.length,
+          visualBooks,
+        }
+      : {};
+    if (hasActivity && untiered > 0) {
+      metrics.untieredPapers = untiered;
+    }
+    return pipeCore.normalizeChronicleLevelReport({
+      levelCode: "L2",
+      hasRun: hasActivity,
+      runAt: hasActivity ? nowIso : "",
+      pluginId: "taxonomy-pdf-triage",
+      pluginName: "Taxonomy Triage & Command Center",
+      platform: "obsidian",
+      headline: hasActivity
+        ? `${corpus.length} papers triaged (${tier1} Full Read · ${tier2} Skim · ${tier3} Parked${untiered > 0 ? ` · ${untiered} Untiered` : ""}) · ${passages} verified passages · ${profs.length} objectives`
+        : `${profs.length} objectives armed · awaiting first paper triage`,
+      metrics,
+      rehydration: {
+        citekeys: corpus.map((it) => it && it.citekey).filter(Boolean).slice(0, 300),
+        paletteName: (tax && tax.name) || "",
+        paletteSlots: (tax && tax.slots) || [],
+        objectiveIds: profs.map((p) => p.id).filter(Boolean),
+        objectiveNames: profs.map((p) => p.name).filter(Boolean),
+      },
+    }, "L2");
+  }
+
+  if (spec.code === "L3" && plugs["taxonomy-constellation"]) {
+    const con = plugs["taxonomy-constellation"];
+    const bundle = con._lastConstellationBundle || {};
+    const isDemo = Boolean(bundle.isDemo);
+    const g = bundle.offlineGraph || con._lastGraph || con.lastGraphData || {};
+    const sourcesCount = Array.isArray(bundle.corpus) ? bundle.corpus.length : 0;
+    const nCount = Array.isArray(g.nodes) ? g.nodes.length : sourcesCount;
+    const eCount = Array.isArray(g.edges) ? g.edges.length : 0;
+    const clusterCount = Array.isArray(g.clusters) ? g.clusters.length : 0;
+    const bridgeCount = Array.isArray(g.swansonBridges) ? g.swansonBridges.length : 0;
+    const hasActivity = (nCount > 0 || eCount > 0) && !(o.autoSnapshot && isDemo);
+    return pipeCore.normalizeChronicleLevelReport({
+      levelCode: "L3",
+      hasRun: hasActivity,
+      runAt: hasActivity ? nowIso : "",
+      pluginId: "taxonomy-constellation",
+      pluginName: "Taxonomy Constellation",
+      platform: "obsidian",
+      headline: hasActivity
+        ? `${nCount} corpus nodes · ${eCount} synthesis edges · ${clusterCount} Louvain clusters · ${bridgeCount} Swanson bridges${isDemo ? " (Starter Demo)" : ""}`
+        : "No Constellation synthesis graph built yet",
+      metrics: hasActivity
+        ? {
+            graphNodes: nCount,
+            synthesisEdges: eCount,
+            louvainClusters: clusterCount,
+            swansonBridges: bridgeCount,
+          }
+        : {},
+    }, "L3");
+  }
+
+  if (spec.code === "L3.5" && plugs["evidence-loom"]) {
+    const el = plugs["evidence-loom"];
+    const st = (el && (el.state || el.data || el.settings)) || {};
+    const secs = Array.isArray(st.outline && st.outline.sections)
+      ? st.outline.sections.length
+      : Array.isArray(st.sections)
+      ? st.sections.length
+      : Array.isArray(st.outline)
+      ? st.outline.length
+      : 0;
+    const cards = Array.isArray(st.items)
+      ? st.items.length
+      : Array.isArray(st.cards)
+      ? st.cards.length
+      : Array.isArray(st.cart)
+      ? st.cart.length
+      : 0;
+    const assigned = typeof el.getAssignedItems === "function" ? el.getAssignedItems().length : 0;
+    const rebuttalCards = Array.isArray(st.rebuttal && st.rebuttal.cards) ? st.rebuttal.cards.length : 0;
+    const hasActivity = cards > 0 || assigned > 0 || rebuttalCards > 0;
+    return pipeCore.normalizeChronicleLevelReport({
+      levelCode: "L3.5",
+      hasRun: hasActivity,
+      runAt: hasActivity ? nowIso : "",
+      pluginId: "evidence-loom",
+      pluginName: "Evidence Loom",
+      platform: "obsidian",
+      headline: hasActivity
+        ? `${secs} manuscript sections · ${cards} evidence cards (${assigned} woven)${rebuttalCards > 0 ? ` · ${rebuttalCards} R&R cards` : ""}`
+        : "No Evidence Loom draft sections or cards staged yet",
+      metrics: hasActivity
+        ? {
+            manuscriptSections: secs,
+            evidenceCards: cards,
+            assignedCards: assigned,
+            rebuttalCards,
+          }
+        : {},
+    }, "L3.5");
+  }
+
+  if (spec.code === "L4" && plugs["citation-provenance"]) {
+    const cpa = plugs["citation-provenance"];
+    const aud = cpa && cpa.state && cpa.state.audit && cpa.state.audit.summary;
+    const hasActivity = Boolean(aud);
+    return pipeCore.normalizeChronicleLevelReport({
+      levelCode: "L4",
+      hasRun: hasActivity,
+      runAt: hasActivity ? nowIso : "",
+      pluginId: "citation-provenance",
+      pluginName: "Citation Provenance Auditor",
+      platform: "obsidian",
+      headline: aud
+        ? `Integrity Score ${aud.score}/100 · ${aud.exact} exact · ${aud.variance} variance · ${aud.wrongPage} wrong page`
+        : "No Citation Provenance audit run recorded yet",
+      metrics: aud
+        ? {
+            integrityScore: aud.score,
+            exactQuotes: aud.exact,
+            varianceCount: aud.variance,
+            wrongPageCount: aud.wrongPage,
+            missingRefs: aud.missingReferences,
+          }
+        : {},
+      artifacts: cpa && cpa.state && cpa.state.path ? [cpa.state.path] : [],
+    }, "L4");
+  }
+
+  if (spec.code === "L5") {
+    const ao = plugs["atelier-organon"];
+    const vfs = plugs["vault-fleet-sync"];
+    const allBps = ao && ao.settings && Array.isArray(ao.settings.blueprints)
+      ? ao.settings.blueprints
+      : ao && ao.settings && Array.isArray(ao.settings.customBlueprints)
+      ? ao.settings.customBlueprints
+      : [];
+    const bpCount = allBps.length;
+    let threadCount = ao && Array.isArray(ao._threads) ? ao._threads.length : 0;
+    if (!threadCount && ao && ao.settings && ao.settings.threadsFolder && app && app.vault && typeof app.vault.getMarkdownFiles === "function") {
+      const tfPref = String(ao.settings.threadsFolder).replace(/^\/+|\/+$/g, "") + "/";
+      threadCount = app.vault.getMarkdownFiles().filter((f) => f && String(f.path || "").startsWith(tfPref)).length;
+    }
+    const hasActivity = bpCount > 0 || threadCount > 0 || Boolean(ao && ao._lastRunAt);
+    return pipeCore.normalizeChronicleLevelReport({
+      levelCode: "L5",
+      hasRun: hasActivity,
+      runAt: hasActivity ? nowIso : "",
+      pluginId: ao ? "atelier-organon" : "vault-fleet-sync",
+      pluginName: "Atelier Organon & Vault Fleet",
+      platform: "obsidian",
+      headline: hasActivity
+        ? `Organon active (${bpCount} blueprints${threadCount > 0 ? ` · ${threadCount} saved threads` : ""}) · Fleet Sync ${vfs ? "active (Chronicles isolated)" : "optional"}`
+        : "No Atelier Organon synthesis run recorded yet",
+      metrics: hasActivity
+        ? {
+            organonActive: Boolean(ao),
+            activeBlueprints: bpCount,
+            savedThreads: threadCount,
+            fleetSyncActive: Boolean(vfs),
+          }
+        : {},
+    }, "L5");
+  }
+
+  return pipeCore.normalizeChronicleLevelReport({ levelCode: spec.code, hasRun: false }, spec.code);
+}
+
+function evaluateObsidianSentinelForChronicle(app, chronicle, mode, isActiveStudy) {
+  try {
+    const plugs = (app && app.plugins && app.plugins.plugins) || {};
+    const tzs = plugs["taxonomy-zotero-sync"];
+    const tpt = plugs["taxonomy-pdf-triage"];
+    const reg = typeof window !== "undefined" ? window.__researcherSuiteRegistry : null;
+    const tzsReg = reg && typeof reg.getPlugin === "function" ? reg.getPlugin("taxonomy-zotero-sync") : null;
+    const studyTags = tpt && tpt.settings && Array.isArray(tpt.settings.researchProfiles)
+      ? tpt.settings.researchProfiles
+          .filter((p) => p && p.enabled !== false && p.studyTag)
+          .map((p) => String(p.studyTag).trim())
+      : [];
+    if (tzs && typeof tzs.evaluateChronicleStaleness === "function") {
+      return tzs.evaluateChronicleStaleness(chronicle, { mode, isActiveStudy, studyTags });
+    }
+    if (tzsReg && typeof tzsReg.evaluateChronicleStaleness === "function") {
+      return tzsReg.evaluateChronicleStaleness(chronicle, { mode, isActiveStudy, studyTags });
+    }
+    const g = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : {});
+    const sCore = g.SentinelCore || (tzs && tzs.sentinelCore) || (tzsReg && tzsReg.sentinelCore);
+    const items =
+      tzs && typeof tzs.getSentinelCohortItems === "function"
+        ? tzs.getSentinelCohortItems()
+        : tzs && typeof tzs.getSyncMatrixRows === "function"
+        ? tzs.getSyncMatrixRows()
+        : [];
+    if (sCore && typeof sCore.evaluateStudyChronicleStaleness === "function") {
+      return sCore.evaluateStudyChronicleStaleness(chronicle, items, { mode, isActiveStudy, studyTags });
+    }
+  } catch (_) {}
+  return null;
+}
+
+function getObsidianChronicleRuntime(app) {
+  const g = typeof window !== "undefined" ? window : globalThis;
+  if (g.__aporiaStudyChronicleRuntime && g.__aporiaStudyChronicleRuntime.app === app) {
+    return g.__aporiaStudyChronicleRuntime;
+  }
+
+  let store = pipeCore.createEmptyChronicleStore();
+  let loadedFromDisk = false;
+  let loadPromise = null;
+  let writeChain = Promise.resolve();
+  const enqueueWrite = (fn) => {
+    const next = writeChain.then(fn, fn);
+    writeChain = next.catch(() => {});
+    return next;
+  };
+
+  const resolveStoreAdapterPath = () => {
+    const cfgDir = (app && app.vault && app.vault.configDir) || ".obsidian";
+    const manifests = (app && app.plugins && app.plugins.manifests) || {};
+    const hostId = manifests["taxonomy-pdf-triage"]
+      ? "taxonomy-pdf-triage"
+      : Object.keys(FALLBACK_REPO_MAP).find((id) => Boolean(manifests[id])) || "taxonomy-pdf-triage";
+    return `${cfgDir}/plugins/${hostId}/chronicle-history.json`;
+  };
+
+  const scrubLegacyZeroActivityPlaceholders = (targetStore) => {
+    if (!targetStore || !targetStore.studies || typeof pipeCore.isZeroActivityLegacyReport !== "function") return false;
+    let cleaned = false;
+    for (const st of Object.values(targetStore.studies)) {
+      if (!st || !st.levels) continue;
+      for (const sp of pipeCore.CHRONICLE_LEVEL_SPECS) {
+        const lv = st.levels[sp.code];
+        if (lv && pipeCore.isZeroActivityLegacyReport(lv)) {
+          st.levels[sp.code] = pipeCore.normalizeChronicleLevelReport({ levelCode: sp.code, hasRun: false }, sp.code);
+          cleaned = true;
+        }
+      }
+    }
+    return cleaned;
+  };
+
+  const ensureLoaded = () => {
+    if (loadedFromDisk) return Promise.resolve(store);
+    if (!loadPromise) {
+      loadPromise = (async () => {
+        try {
+          const tpt = app && app.plugins && app.plugins.plugins && app.plugins.plugins["taxonomy-pdf-triage"];
+          if (tpt && tpt.settings && tpt.settings.studyChronicleStore) {
+            store = pipeCore.normalizeChronicleStore(tpt.settings.studyChronicleStore);
+          }
+          const adapter = app && app.vault && app.vault.adapter;
+          const p = resolveStoreAdapterPath();
+          if (adapter && typeof adapter.exists === "function" && (await adapter.exists(p))) {
+            const raw = await adapter.read(p);
+            if (raw) store = pipeCore.normalizeChronicleStore(JSON.parse(raw));
+          }
+          if (scrubLegacyZeroActivityPlaceholders(store)) {
+            void persistStore();
+          }
+        } catch (_) {}
+        loadedFromDisk = true;
+        return store;
+      })();
+    }
+    return loadPromise;
+  };
+
+  const persistStore = () =>
+    enqueueWrite(async () => {
+      try {
+        const adapter = app && app.vault && app.vault.adapter;
+        const p = resolveStoreAdapterPath();
+        if (adapter && typeof adapter.write === "function") {
+          const parentDir = p.slice(0, p.lastIndexOf("/"));
+          if (parentDir && typeof adapter.exists === "function" && !(await adapter.exists(parentDir)) && typeof adapter.mkdir === "function") {
+            await adapter.mkdir(parentDir);
+          }
+          await adapter.write(p, JSON.stringify(store, null, 2));
+        }
+        const tpt = app && app.plugins && app.plugins.plugins && app.plugins.plugins["taxonomy-pdf-triage"];
+        if (tpt && tpt.settings) {
+          tpt.settings.studyChronicleStore = store;
+        }
+      } catch (_) {}
+    });
+
+  const assertSafeVaultMarkdownPath = (relPath) => {
+    const raw = String(relPath == null ? "" : relPath);
+    if (!raw || raw.indexOf("\0") !== -1) {
+      throw new Error("Unsafe vault path: empty or null byte rejected.");
+    }
+    const normalized = raw.replace(/\\/g, "/").trim();
+    if (/^[A-Za-z]:/.test(normalized) || normalized.startsWith("//")) {
+      throw new Error("Unsafe vault path: Windows drive or UNC prefix rejected.");
+    }
+    const clean = normalized.replace(/^\/+/, "").replace(/\/+$/, "");
+    if (!clean) {
+      throw new Error("Unsafe vault path: empty path.");
+    }
+    const parts = clean.split("/");
+    for (let i = 0; i < parts.length; i++) {
+      const seg = parts[i];
+      if (!seg || seg === "." || seg === "..") {
+        throw new Error(`Unsafe vault path segment rejected: "${seg}"`);
+      }
+      const low = seg.toLowerCase();
+      let decoded = low;
+      try { decoded = decodeURIComponent(low); } catch (_) {}
+      if (
+        low === ".obsidian" ||
+        decoded === ".obsidian" ||
+        low.indexOf("_irb_key_local_only") !== -1 ||
+        decoded.indexOf("_irb_key_local_only") !== -1 ||
+        /^pseudonyms\.json(?:\.|$)/i.test(low) ||
+        /^pseudonyms\.json(?:\.|$)/i.test(decoded)
+      ) {
+        throw new Error(`Protected vault path segment rejected: "${seg}"`);
+      }
+    }
+    return parts.join("/");
+  };
+
+  const ensureVaultFolder = async (folderPath) => {
+    const clean = String(folderPath || "").trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+    if (!clean || !app || !app.vault) return;
+    const safeFolder = assertSafeVaultMarkdownPath(clean);
+    const parts = safeFolder.split("/");
+    let cur = "";
+    for (let i = 0; i < parts.length; i++) {
+      cur = cur ? `${cur}/${parts[i]}` : parts[i];
+      if (!app.vault.getAbstractFileByPath(cur) && typeof app.vault.createFolder === "function") {
+        try { await app.vault.createFolder(cur); } catch (_) {}
+      }
+    }
+  };
+
+  const writeVaultMarkdownFile = async (relPath, content) => {
+    const clean = assertSafeVaultMarkdownPath(relPath);
+    if (!app || !app.vault) return clean;
+    const slashIdx = clean.lastIndexOf("/");
+    if (slashIdx > 0) await ensureVaultFolder(clean.slice(0, slashIdx));
+    const existing = app.vault.getAbstractFileByPath(clean);
+    if (existing && typeof app.vault.modify === "function") {
+      await app.vault.modify(existing, content);
+    } else if (typeof app.vault.create === "function") {
+      await app.vault.create(clean, content);
+    }
+    return clean;
+  };
+
+  const broadcastActivationToSuite = async (activationPayload) => {
+    if (!activationPayload) return;
+    try {
+      const reg = g.__researcherSuiteRegistry;
+      if (reg) {
+        reg.activeStudyChronicle = activationPayload;
+        if (typeof reg.getAllPlugins === "function") {
+          for (const p of reg.getAllPlugins()) {
+            if (p && typeof p.activateChronicleSession === "function") {
+              try { await p.activateChronicleSession(activationPayload); } catch (_) {}
+            }
+          }
+        }
+      }
+      const plugs = (app && app.plugins && app.plugins.plugins) || {};
+      const tpt = plugs["taxonomy-pdf-triage"];
+      if (tpt && typeof tpt.applyChronicleActivationPayload === "function") {
+        await tpt.applyChronicleActivationPayload(activationPayload);
+      }
+    } catch (_) {}
+  };
+
+  const syncWithZoteroIfEnabled = async (chronicle) => {
+    await ensureLoaded();
+    if (!store.settings.chronicleCrossAppSync) return { synced: false, reason: "disabled" };
+    if (!chronicle || !chronicle.studyId) return { synced: false, reason: "no-chronicle" };
+    const studyId = chronicle.studyId;
+    try {
+      const plugs = (app && app.plugins && app.plugins.plugins) || {};
+      const tzs = plugs["taxonomy-zotero-sync"];
+      const port = (tzs && tzs.settings && tzs.settings.localPort) || 23119;
+      if (typeof obsidian.requestUrl !== "function") return { synced: false, reason: "no-requestUrl" };
+      const resp = await obsidian.requestUrl({
+        url: `http://localhost:${port}/aporia-atelier/sync-write`,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Zotero-Allowed-Request": "1",
+        },
+        body: JSON.stringify({
+          action: "sync-chronicle",
+          chronicle,
+          crossAppSyncEnabled: store.settings.chronicleCrossAppSync,
+        }),
+        throw: false,
+      });
+      if (resp && resp.status === 200 && resp.json && resp.json.ok) {
+        const latestLocal = (store.studies && store.studies[studyId]) || chronicle;
+        if (!resp.json.chronicle || resp.json.crossAppSyncEnabled === false) {
+          return {
+            synced: true,
+            merged: false,
+            reason: resp.json.reason || "cross-app-sync-disabled",
+            chronicle: latestLocal,
+          };
+        }
+        const merged = pipeCore.mergeCrossAppChronicles(latestLocal, resp.json.chronicle, {
+          localSyncEnabled: store.settings.chronicleCrossAppSync,
+          remoteSyncEnabled: resp.json.crossAppSyncEnabled !== false,
+          requireSameStudyId: true,
+        });
+        if (merged.merged) {
+          store.studies[merged.chronicle.studyId] = merged.chronicle;
+          await persistStore();
+        }
+        return { synced: true, merged: merged.merged, reason: merged.reason, chronicle: merged.chronicle };
+      }
+      if (resp && typeof resp.status === "number" && resp.status > 0) {
+        return {
+          synced: false,
+          reason: "http-error",
+          status: resp.status,
+          detail: (resp.json && (resp.json.error || resp.json.message)) || "",
+        };
+      }
+    } catch (_) {}
+    return { synced: false, reason: "unreachable" };
+  };
+
+  const rt = {
+    app,
+    ensureLoaded,
+    getStore: () => store,
+    updateSettings: async (patch) => {
+      await ensureLoaded();
+      store.settings = pipeCore.normalizeChronicleSettings(Object.assign({}, store.settings, patch || {}));
+      await persistStore();
+      return store.settings;
+    },
+    isInspecting: () => Boolean(store.inspectingMode && store.inspectingStudyId && store.studies[store.inspectingStudyId]),
+    getActiveChronicle: () => store.studies[store.activeStudyId] || Object.values(store.studies)[0],
+    getDisplayedChronicle: () => {
+      if (store.inspectingMode && store.inspectingStudyId && store.studies[store.inspectingStudyId]) {
+        return store.studies[store.inspectingStudyId];
+      }
+      return store.studies[store.activeStudyId] || Object.values(store.studies)[0];
+    },
+    getTrafficLights: (targetChron) => {
+      const chron = targetChron || rt.getDisplayedChronicle();
+      const isAct = chron.studyId === store.activeStudyId && !rt.isInspecting();
+      const sentinelReport = evaluateObsidianSentinelForChronicle(app, chron, store.settings.sentinelStaleMode, isAct);
+      return pipeCore.computeChronicleTrafficLights(chron, {
+        sentinelReport,
+        sentinelStaleMode: store.settings.sentinelStaleMode,
+        isActiveStudy: isAct,
+      });
+    },
+    createNewStudy: async (studyName, makeActive) => {
+      await ensureLoaded();
+      const chron = pipeCore.createEmptyStudyChronicle(studyName, { folder: store.settings.chronicleVaultFolder });
+      store.studies[chron.studyId] = chron;
+      if (makeActive !== false) {
+        store.activeStudyId = chron.studyId;
+        store.inspectingMode = false;
+        store.inspectingStudyId = "";
+      } else {
+        store.inspectingStudyId = chron.studyId;
+        store.inspectingMode = true;
+      }
+      await persistStore();
+      return chron;
+    },
+    selectForInspect: async (studyId) => {
+      await ensureLoaded();
+      if (!store.studies[studyId]) return null;
+      if (studyId === store.activeStudyId) {
+        store.inspectingMode = false;
+        store.inspectingStudyId = "";
+      } else {
+        store.inspectingStudyId = studyId;
+        store.inspectingMode = true;
+      }
+      await persistStore();
+      return rt.getDisplayedChronicle();
+    },
+    recordLevelReport: async (levelReport, opts) => {
+      await ensureLoaded();
+      const o = opts && typeof opts === "object" ? opts : {};
+      const rec = pipeCore.recordChronicleRunToStore(store, levelReport, o);
+      store = rec.store;
+      await persistStore();
+      if ((o.writeVaultMd || store.settings.chronicleAutoWriteVaultMd) && rec.chronicle) {
+        await rt.writeOverallMarkdown(rec.chronicle, levelReport);
+      }
+      if (store.settings.chronicleCrossAppSync && rec.chronicle) {
+        void syncWithZoteroIfEnabled(rec.chronicle);
+      }
+      return rec;
+    },
+    renameStudy: async (nextRawName, targetStudyId) => {
+      await ensureLoaded();
+      const targetId = targetStudyId || store.activeStudyId;
+      const chron = store.studies[targetId] || rt.getActiveChronicle();
+      if (!chron) return null;
+      const prevName = chron.studyName;
+      const prevPath = chron.vaultChroniclePath;
+      const cleanName = pipeCore.sanitizeChronicleStudyName(nextRawName || prevName);
+      const nextNames = pipeCore.buildChronicleFilenames(cleanName, store.settings.chronicleVaultFolder);
+      chron.studyName = cleanName;
+      chron.vaultChroniclePath = nextNames.overallPath;
+      chron.updatedAt = new Date().toISOString();
+      if (Array.isArray(store.runHistory)) {
+        for (const r of store.runHistory) {
+          if (r && r.studyId === chron.studyId) r.studyName = cleanName;
+        }
+      }
+      await persistStore();
+      let renamedVaultFile = false;
+      try {
+        if (prevPath && prevPath !== nextNames.overallPath && app && app.vault) {
+          const oldAf = app.vault.getAbstractFileByPath(prevPath);
+          const conflictAf = app.vault.getAbstractFileByPath(nextNames.overallPath);
+          if (oldAf && !conflictAf) {
+            const slashIdx = nextNames.overallPath.lastIndexOf("/");
+            if (slashIdx > 0) await ensureVaultFolder(nextNames.overallPath.slice(0, slashIdx));
+            if (app.fileManager && typeof app.fileManager.renameFile === "function") {
+              await app.fileManager.renameFile(oldAf, nextNames.overallPath);
+            } else if (typeof app.vault.rename === "function") {
+              await app.vault.rename(oldAf, nextNames.overallPath);
+            }
+            renamedVaultFile = true;
+            const newAf = app.vault.getAbstractFileByPath(nextNames.overallPath);
+            if (newAf && typeof app.vault.read === "function" && typeof app.vault.modify === "function") {
+              const oldMd = await app.vault.read(newAf);
+              const headingUpdated = oldMd.replace(/^#\s+.+?\s+[—-]\s+Study Chronicle\s*$/m, `# ${cleanName} — Study Chronicle`);
+              const nextMd = pipeCore.upsertChronicleInMarkdown(headingUpdated, chron, {
+                studyName: cleanName,
+                sentinelReport: evaluateObsidianSentinelForChronicle(app, chron, store.settings.sentinelStaleMode, chron.studyId === store.activeStudyId),
+                sentinelStaleMode: store.settings.sentinelStaleMode,
+                isActiveStudy: chron.studyId === store.activeStudyId,
+              });
+              await app.vault.modify(newAf, nextMd);
+            }
+          }
+        }
+      } catch (_) {}
+      return { chronicle: chron, prevName, prevPath, nextPath: nextNames.overallPath, renamedVaultFile };
+    },
+    captureAndSaveLevel: async (levelCode, opts) => {
+      await ensureLoaded();
+      const o = opts && typeof opts === "object" ? opts : {};
+      const spec = pipeCore.getChronicleLevelSpec(levelCode);
+      const report = collectObsidianLiveLevelReport(app, levelCode, o);
+      if (!report.hasRun && !o.allowEmpty) {
+        return {
+          recorded: false,
+          unrun: true,
+          studyName: (rt.getActiveChronicle() && rt.getActiveChronicle().studyName) || "Active Research Study",
+          report,
+          chronicle: rt.getActiveChronicle(),
+          message: `No live activity recorded yet in ${spec.pluginsLabel} — open or run ${spec.code} (${spec.title}) first before recording telemetry.`,
+        };
+      }
+      report.hasRun = true;
+      if (!report.runAt) report.runAt = new Date().toISOString();
+      const rec = await rt.recordLevelReport(report, Object.assign({ forceRecord: true }, o));
+      return { recorded: true, unrun: false, studyName: (rec.chronicle && rec.chronicle.studyName) || "Active Research Study", report, chronicle: rec.chronicle };
+    },
+    captureAllInstalledLevels: async (opts) => {
+      await ensureLoaded();
+      let capturedCount = 0;
+      const capturedCodes = [];
+      const skippedCodes = [];
+      const activeBefore = rt.getActiveChronicle();
+      for (const sp of pipeCore.CHRONICLE_LEVEL_SPECS) {
+        const rep = collectObsidianLiveLevelReport(app, sp.code, { autoSnapshot: true });
+        if (rep && rep.hasRun) {
+          const rec = pipeCore.recordChronicleRunToStore(store, rep, { forceRecord: true });
+          store = rec.store;
+          capturedCount++;
+          capturedCodes.push(sp.code);
+        } else {
+          skippedCodes.push(sp.code);
+          if (
+            activeBefore &&
+            activeBefore.levels &&
+            activeBefore.levels[sp.code] &&
+            typeof pipeCore.isZeroActivityLegacyReport === "function" &&
+            pipeCore.isZeroActivityLegacyReport(activeBefore.levels[sp.code])
+          ) {
+            activeBefore.levels[sp.code] = pipeCore.normalizeChronicleLevelReport({ levelCode: sp.code, hasRun: false }, sp.code);
+          }
+        }
+      }
+      await persistStore();
+      const active = rt.getActiveChronicle();
+      if ((opts && opts.writeVaultMd) || store.settings.chronicleAutoWriteVaultMd) {
+        await rt.writeOverallMarkdown(active);
+      }
+      if (store.settings.chronicleCrossAppSync) {
+        await syncWithZoteroIfEnabled(active);
+      }
+      return { capturedCount, capturedCodes, skippedCodes, chronicle: active };
+    },
+    writeOverallMarkdown: (targetChron, singleUpdatedLevel) =>
+      enqueueWrite(async () => {
+        await ensureLoaded();
+        const chron = targetChron || rt.getDisplayedChronicle();
+        const names = pipeCore.buildChronicleFilenames(chron.studyName, store.settings.chronicleVaultFolder);
+        const targetPath = chron.vaultChroniclePath || names.overallPath;
+        let existingMd = "";
+        try {
+          const af = app && app.vault && app.vault.getAbstractFileByPath(targetPath);
+          if (af && typeof app.vault.read === "function") existingMd = await app.vault.read(af);
+        } catch (_) {}
+        const trafficOpts = {
+          sentinelReport: evaluateObsidianSentinelForChronicle(app, chron, store.settings.sentinelStaleMode, chron.studyId === store.activeStudyId),
+          sentinelStaleMode: store.settings.sentinelStaleMode,
+          isActiveStudy: chron.studyId === store.activeStudyId,
+        };
+        let nextMd = "";
+        if (existingMd && singleUpdatedLevel) {
+          nextMd = pipeCore.upsertChronicleLevelInMarkdown(existingMd, singleUpdatedLevel, Object.assign({ studyName: chron.studyName }, trafficOpts));
+        } else if (existingMd && typeof pipeCore.upsertChronicleInMarkdown === "function") {
+          nextMd = pipeCore.upsertChronicleInMarkdown(existingMd, chron, Object.assign({ studyName: chron.studyName }, trafficOpts));
+        } else {
+          nextMd = pipeCore.formatOverallStudyChronicleMD(chron, trafficOpts);
+        }
+        return await writeVaultMarkdownFile(targetPath, nextMd);
+      }),
+    exportSingleLevelMarkdown: async (levelCode, targetChron) => {
+      await ensureLoaded();
+      const chron = targetChron || rt.getDisplayedChronicle();
+      const code = pipeCore.normalizeChronicleLevelCode(levelCode);
+      let lv = chron.levels[code];
+      if (!lv || !lv.hasRun) {
+        lv = collectObsidianLiveLevelReport(app, code);
+        lv.hasRun = true;
+      }
+      const names = pipeCore.buildChronicleFilenames(chron.studyName, store.settings.chronicleVaultFolder);
+      const md = pipeCore.formatSingleLevelChronicleMD(chron, lv);
+      return await writeVaultMarkdownFile(names.getLevelPath(code), md);
+    },
+    importMarkdownText: async (markdownText, opts) => {
+      await ensureLoaded();
+      const tpt = app && app.plugins && app.plugins.plugins && app.plugins.plugins["taxonomy-pdf-triage"];
+      const snap = tpt && typeof tpt.captureChronicleRollbackSnapshot === "function" ? tpt.captureChronicleRollbackSnapshot() : null;
+      const res = pipeCore.importChronicleToStore(store, markdownText, Object.assign({ currentWorkspaceSnapshot: snap }, opts));
+      if (res.ok) {
+        store = res.store;
+        await persistStore();
+        if (res.mode === "activated" && res.activationPayload) {
+          await broadcastActivationToSuite(res.activationPayload);
+        }
+      }
+      return res;
+    },
+    activateStudyOrLevels: async (studyId, levelCodes) => {
+      await ensureLoaded();
+      const tpt = app && app.plugins && app.plugins.plugins && app.plugins.plugins["taxonomy-pdf-triage"];
+      const snap = tpt && typeof tpt.captureChronicleRollbackSnapshot === "function" ? tpt.captureChronicleRollbackSnapshot() : null;
+      const res = pipeCore.planChronicleActivation(store, studyId || rt.getDisplayedChronicle().studyId, {
+        levelCodes,
+        currentWorkspaceSnapshot: snap,
+      });
+      if (res.ok) {
+        store = res.store;
+        await persistStore();
+        await broadcastActivationToSuite(res.activationPayload);
+      }
+      return res;
+    },
+    undoLastActivation: async () => {
+      await ensureLoaded();
+      const res = pipeCore.undoLastChronicleActivation(store);
+      if (res.ok) {
+        store = res.store;
+        await persistStore();
+        const tpt = app && app.plugins && app.plugins.plugins && app.plugins.plugins["taxonomy-pdf-triage"];
+        if (res.restoredWorkspaceSnapshot && tpt && typeof tpt.restoreChronicleRollbackSnapshot === "function") {
+          await tpt.restoreChronicleRollbackSnapshot(res.restoredWorkspaceSnapshot);
+        }
+      }
+      return res;
+    },
+    togglePinRun: async (runId) => {
+      await ensureLoaded();
+      const res = pipeCore.togglePinChronicleRun(store, runId);
+      store = res.store;
+      await persistStore();
+      return res;
+    },
+    syncWithZotero: async () => {
+      await ensureLoaded();
+      return await syncWithZoteroIfEnabled(rt.getActiveChronicle());
+    },
+  };
+
+  g.__aporiaStudyChronicleRuntime = rt;
+  void ensureLoaded();
+  return rt;
+}
+
+function appendStudyChronicleButton(parent, app, stageId, opts) {
+  if (!parent) return null;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const spec = pipeCore.getChronicleLevelSpec(stageId);
+  const btn = parent.createEl("button", {
+    type: "button",
+    cls: `aa-stage-pill${o.compact ? " is-compact" : ""}${o.tight ? " is-tight" : ""}`,
+  });
+  const stage = pipeCore.getPipelineStageById(spec.stageId);
+  applyStagePillColors(btn, stage, getTheme(parent) === "light");
+  btn.createSpan({ text: o.iconOnly ? "📜" : `📜 ${spec.code} Chronicle` });
+  const tip = `Study Chronicle (${spec.code}) — Inspect run memory, save ${spec.code}.md or Overall Study Chronicle, and view project status lights`;
+  btn.setAttribute("aria-label", tip);
+  btn.setAttribute("data-tooltip-position", o.tooltipPos || "bottom");
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    openPipelineGuideModal(app, spec.stageId, btn, "chronicle");
+  });
+  return btn;
+}
+
+function appendGuideRichText(parent, rawText) {
+  if (!parent) return;
+  const doc = getDoc(parent);
+  const tokens = typeof pipeCore.tokenizeGuideRichText === "function"
+    ? pipeCore.tokenizeGuideRichText(rawText)
+    : [{ type: "text", value: String(rawText == null ? "" : rawText) }];
+  for (const tok of tokens) {
+    if (!tok || !tok.value) continue;
+    if (tok.type === "kbd") {
+      parent.createEl("kbd", { cls: "aa-sguide-kbd", text: tok.value });
+    } else if (tok.type === "code") {
+      parent.createEl("code", { cls: "aa-sguide-code", text: tok.value });
+    } else if (tok.type === "strong") {
+      parent.createEl("strong", { text: tok.value });
+    } else if (doc && typeof doc.createTextNode === "function" && typeof parent.appendChild === "function") {
+      parent.appendChild(doc.createTextNode(tok.value));
+    } else if (typeof parent.createSpan === "function") {
+      parent.createSpan({ text: tok.value });
+    }
+  }
+}
+
+function normalizeStudioGuideCards(curTab) {
+  if (!curTab) return [];
+  if (Array.isArray(curTab.cards) && curTab.cards.length) {
+    return curTab.cards.map((c, idx) => ({
+      num: c.num != null ? c.num : idx + 1,
+      heading: c.heading || c.title || `Step ${idx + 1}`,
+      body: c.body || c.detail || "",
+      bullets: Array.isArray(c.bullets) ? c.bullets : [],
+    }));
+  }
+  if (Array.isArray(curTab.steps) && curTab.steps.length) {
+    return curTab.steps.map((s, idx) => ({
+      num: s.num != null ? s.num : idx + 1,
+      heading: s.title || s.heading || `Step ${idx + 1}`,
+      body: s.detail || s.body || "",
+      bullets: Array.isArray(s.bullets) ? s.bullets : [],
+    }));
+  }
+  if (Array.isArray(curTab.sections) && curTab.sections.length) {
+    return curTab.sections.map((sec, idx) => ({
+      num: idx + 1,
+      heading: sec.heading || sec.title || `Section ${idx + 1}`,
+      body: sec.body || "",
+      bullets: Array.isArray(sec.bullets) ? sec.bullets : [],
+    }));
+  }
+  return [];
+}
+
+class AporiaStudioGuideModal extends Modal {
+  constructor(app, guideIdOrSpec, opts) {
+    super(app);
+    const o = opts && typeof opts === "object" ? opts : {};
+    this.opts = o;
+    this.spec = typeof guideIdOrSpec === "string"
+      ? pipeCore.getStudioGuideSpec(guideIdOrSpec)
+      : (guideIdOrSpec || pipeCore.getStudioGuideSpec("zotero-desk"));
+    this.targetDoc = o.targetDoc || null;
+    const resolved = typeof pipeCore.resolveStudioGuideTab === "function"
+      ? pipeCore.resolveStudioGuideTab(this.spec, o.initialTab)
+      : (this.spec && Array.isArray(this.spec.tabs) && this.spec.tabs[0]);
+    this.activeTabId = (resolved && resolved.id) || "overview";
+    this._keyHandler = null;
+  }
+
+  onOpen() {
+    if (this.targetDoc && this.targetDoc.body && this.containerEl && this.containerEl.ownerDocument !== this.targetDoc) {
+      try { this.targetDoc.body.appendChild(this.containerEl); } catch (_) {}
+    }
+    this.modalEl.addClass("aa-pipe-modal", "aa-sguide-modal");
+    if (this.opts.modalClass) {
+      for (const c of String(this.opts.modalClass).split(/\s+/).filter(Boolean)) {
+        this.modalEl.addClass(c);
+      }
+    }
+    const titleLabel = this.opts.titleOverride || (this.spec && this.spec.title) || "Visual Studio Guide";
+    ensureAccessibleModalClose(this.modalEl, () => this.close(), titleLabel);
+    this._cssChangeRef =
+      this.app && this.app.workspace && typeof this.app.workspace.on === "function"
+        ? this.app.workspace.on("css-change", () => {
+            if (this.contentEl && this.contentEl.isConnected) this.render();
+          })
+        : null;
+    this.render();
+  }
+
+  setTab(tabId) {
+    const resolved = typeof pipeCore.resolveStudioGuideTab === "function"
+      ? pipeCore.resolveStudioGuideTab(this.spec, tabId)
+      : (this.spec.tabs || []).find((t) => t.id === tabId);
+    if (resolved && resolved.id) {
+      this.activeTabId = resolved.id;
+      this.render();
+    }
+  }
+
+  render() {
+    const box = this.contentEl;
+    box.empty();
+    const spec = this.spec;
+    const tabs = Array.isArray(spec && spec.tabs) ? spec.tabs : [];
+    if (!tabs.length) return;
+    const theme = getTheme(this.targetDoc ? this.targetDoc.body : box);
+    const isLight = theme === "light";
+    const curIdx = Math.max(0, tabs.findIndex((t) => t.id === this.activeTabId));
+    const curTab = tabs[curIdx] || tabs[0];
+    this.activeTabId = curTab.id;
+    const tabAccent = isLight
+      ? (curTab.dotColorLight || spec.accentLight || "#6d28d9")
+      : (curTab.dotColorDark || spec.accentDark || "#a78bfa");
+
+    // Row 1 Unified Branded Header: [76x46 Bento Logo + Micro Stage Pill Underneath] + [ALL-CAPS Colored Title + Subtitle] ... [ALPHA/BETA] [Doctor] [Orb]
+    const bentoSvg = typeof spec.customBentoSvg === "function"
+      ? spec.customBentoSvg(theme)
+      : (typeof pipeCore.renderStudioGuideBentoLogoSVG === "function"
+        ? pipeCore.renderStudioGuideBentoLogoSVG(spec.id, theme)
+        : pipeCore.renderPipelineHeaderBentoSVG(theme));
+    const uhead = renderUnifiedHeader(box, this.app, {
+      variant: "modal",
+      inModal: true,
+      extraClass: "aa-pipe-head aa-sguide-head",
+      guideId: spec.id,
+      stageId: spec.stageId || "l2",
+      bentoSvg,
+      title: this.opts.titleOverride || spec.title,
+      subtitle: this.opts.subtitleOverride || spec.subtitle || "",
+    });
+    const brandPair = uhead.rightEl;
+    appendBetaBadge(brandPair, this.app, {
+      sourcePluginId: spec.pluginIdObsidian || spec.pluginId || "atelier-organon",
+      sourcePluginName: spec.pluginName || spec.title,
+      onClick: typeof this.opts.onBetaClick === "function" ? this.opts.onBetaClick : undefined,
+    });
+    appendSuiteDoctorButton(brandPair, this.app, {
+      compact: true,
+      sourcePluginId: spec.pluginIdObsidian || spec.pluginId || "atelier-organon",
+      sourcePluginName: spec.pluginName || spec.title,
+    });
+    const orbBtn = brandPair.createEl("button", {
+      type: "button",
+      cls: "aa-sguide-orb-btn",
+    });
+    const orbTip = "Aporia Atelier — Open Interactive Research Pipeline Guide";
+    orbBtn.setAttribute("aria-label", orbTip);
+    orbBtn.setAttribute("data-tooltip-position", "bottom");
+    appendSafeSvg(orbBtn, renderAporiaEmblemSvg(theme, 18));
+    const resolvedStage = pipeCore.getPipelineStageById(spec.stageId || "l2");
+    const guidePageId = (resolvedStage && (resolvedStage.guidePageId || resolvedStage.id)) || "overview";
+    orbBtn.addEventListener("click", () => {
+      openPipelineGuideModal(this.app, guidePageId, orbBtn, guidePageId);
+    });
+
+    // Multi-Tab Colored-Dot Stepper Bar
+    const tabBar = box.createDiv({
+      cls: "aa-pipe-stepper aa-sguide-tabs",
+      attr: { role: "tablist", "aria-label": `${spec.pluginName || spec.title} Visual Guide Tabs` },
+    });
+    const tabBtns = [];
+    for (let i = 0; i < tabs.length; i++) {
+      const t = tabs[i];
+      const isAct = t.id === curTab.id;
+      const tColor = isLight
+        ? (t.dotColorLight || spec.accentLight || "#6d28d9")
+        : (t.dotColorDark || spec.accentDark || "#a78bfa");
+      const btn = tabBar.createEl("button", {
+        type: "button",
+        cls: `aa-pipe-step-btn aa-sguide-tab-btn${isAct ? " is-active" : ""}`,
+        attr: {
+          role: "tab",
+          "aria-selected": isAct ? "true" : "false",
+          tabindex: isAct ? "0" : "-1",
+          "data-tab-id": t.id,
+        },
+      });
+      setCssVar(btn, "--aa-step-c", tColor);
+      const dot = btn.createSpan({ cls: "aa-pipe-step-dot" });
+      setCssVar(dot, "--aa-step-c", tColor);
+      btn.createSpan({ text: t.label });
+      btn.addEventListener("click", () => {
+        this.activeTabId = t.id;
+        this.render();
+      });
+      btn.addEventListener("keydown", (ev) => {
+        let nextI = -1;
+        if (ev.key === "ArrowRight") nextI = (i + 1) % tabs.length;
+        else if (ev.key === "ArrowLeft") nextI = (i - 1 + tabs.length) % tabs.length;
+        else if (ev.key === "Home") nextI = 0;
+        else if (ev.key === "End") nextI = tabs.length - 1;
+        if (nextI >= 0) {
+          ev.preventDefault();
+          this.activeTabId = tabs[nextI].id;
+          this.render();
+          if (typeof this.contentEl.querySelectorAll === "function") {
+            const newBtns = this.contentEl.querySelectorAll(".aa-sguide-tab-btn");
+            if (newBtns[nextI] && typeof newBtns[nextI].focus === "function") newBtns[nextI].focus();
+          }
+        }
+      });
+      tabBtns.push(btn);
+    }
+
+    const ctx = {
+      modal: this,
+      app: this.app,
+      spec,
+      activeTab: curTab,
+      activeIndex: curIdx,
+      theme,
+      isLight,
+      close: () => this.close(),
+      setTab: (id) => this.setTab(id),
+    };
+
+    if (typeof this.opts.renderTopStrip === "function") {
+      const stripHost = box.createDiv({ cls: "aa-sguide-top-strip" });
+      this.opts.renderTopStrip(stripHost, ctx);
+    }
+
+    // Scrollable Tab Page Body
+    const body = box.createDiv({
+      cls: "aa-pipe-body aa-sguide-body",
+      attr: { role: "tabpanel" },
+    });
+    setCssVar(body, "--aa-sguide-c", tabAccent);
+
+    const hero = body.createDiv({ cls: "aa-pipe-detail-hero aa-sguide-hero" });
+    setCssVar(hero, "--aa-stage-c", tabAccent);
+    const kickerRow = hero.createDiv({ cls: "aa-sguide-kicker-row" });
+    if (curTab.kicker) {
+      const k = kickerRow.createSpan({ cls: "aa-sguide-kicker", text: curTab.kicker });
+      setCssVar(k, "--aa-sguide-c", tabAccent);
+    }
+    if (curTab.badge) {
+      const b = kickerRow.createSpan({ cls: "aa-sguide-badge", text: curTab.badge });
+      setCssVar(b, "--aa-sguide-c", tabAccent);
+    }
+    hero.createEl("h3", { cls: "aa-pipe-detail-title aa-sguide-hero-title", text: curTab.title });
+    if (curTab.summary) {
+      const sumEl = hero.createDiv({ cls: "aa-pipe-detail-tag aa-sguide-summary" });
+      appendGuideRichText(sumEl, curTab.summary);
+    }
+
+    // Pure-Vector Interactive Diagram SVG
+    const svgMarkup = typeof spec.customTabSvg === "function"
+      ? spec.customTabSvg(curTab, theme)
+      : (typeof pipeCore.renderStudioGuideTabSVG === "function"
+        ? pipeCore.renderStudioGuideTabSVG(spec, curTab.id, theme)
+        : "");
+    let svgWrap = null;
+    if (svgMarkup) {
+      svgWrap = body.createDiv({ cls: "aa-pipe-flow-wrap aa-sguide-svg-box" });
+      appendSafeSvg(svgWrap, svgMarkup);
+    }
+
+    // 2x2 Left-Accented Numbered Bento Cards
+    const cards = normalizeStudioGuideCards(curTab);
+    let cardGrid = null;
+    if (cards.length) {
+      cardGrid = body.createDiv({ cls: "aa-sguide-grid" });
+      for (const c of cards) {
+        const stepStr = String(c.num);
+        const card = cardGrid.createDiv({
+          cls: "aa-sguide-card",
+          attr: { "data-guide-step": stepStr, tabindex: "0" },
+        });
+        setCssVar(card, "--aa-sguide-c", tabAccent);
+        const cHead = card.createDiv({ cls: "aa-sguide-card-head" });
+        const numBadge = cHead.createSpan({ cls: "aa-sguide-num", text: stepStr });
+        setCssVar(numBadge, "--aa-sguide-c", tabAccent);
+        cHead.createEl("h4", { cls: "aa-sguide-card-title", text: c.heading });
+        if (c.body) {
+          const cBody = card.createDiv({ cls: "aa-sguide-card-body" });
+          appendGuideRichText(cBody, c.body);
+        }
+        if (c.bullets && c.bullets.length) {
+          const ul = card.createEl("ul", { cls: "aa-sguide-card-list" });
+          for (const bTxt of c.bullets) {
+            const li = ul.createEl("li");
+            appendGuideRichText(li, bTxt);
+          }
+        }
+      }
+    }
+
+    // Bidirectional SVG <-> Bento Card Step Hover Highlighting
+    if (
+      svgWrap &&
+      cardGrid &&
+      typeof svgWrap.querySelectorAll === "function" &&
+      typeof cardGrid.querySelectorAll === "function"
+    ) {
+      const setStepHighlight = (stepVal, on) => {
+        if (!stepVal) return;
+        svgWrap.querySelectorAll(`[data-guide-step="${stepVal}"]`).forEach((n) => {
+          if (n.classList) n.classList.toggle("is-step-hi", on);
+        });
+        cardGrid.querySelectorAll(`.aa-sguide-card[data-guide-step="${stepVal}"]`).forEach((n) => {
+          if (n.classList) n.classList.toggle("is-step-hi", on);
+        });
+      };
+      svgWrap.querySelectorAll("[data-guide-step]").forEach((node) => {
+        const st = node.getAttribute("data-guide-step");
+        node.addEventListener("mouseenter", () => setStepHighlight(st, true));
+        node.addEventListener("mouseleave", () => setStepHighlight(st, false));
+      });
+      cardGrid.querySelectorAll(".aa-sguide-card[data-guide-step]").forEach((card) => {
+        const st = card.getAttribute("data-guide-step");
+        card.addEventListener("mouseenter", () => setStepHighlight(st, true));
+        card.addEventListener("mouseleave", () => setStepHighlight(st, false));
+        card.addEventListener("focusin", () => setStepHighlight(st, true));
+        card.addEventListener("focusout", () => setStepHighlight(st, false));
+      });
+    }
+
+    if (typeof this.opts.renderExtraTabContent === "function") {
+      this.opts.renderExtraTabContent(body, curTab, ctx);
+    }
+
+    if (curTab.tip) {
+      const tipBox = body.createDiv({ cls: "aa-sguide-tip" });
+      setCssVar(tipBox, "--aa-sguide-c", tabAccent);
+      tipBox.createSpan({ cls: "aa-sguide-tip-kicker", text: "PRO TIP" });
+      const tipBody = tipBox.createSpan({ cls: "aa-sguide-tip-text" });
+      appendGuideRichText(tipBody, curTab.tip);
+    }
+
+    // Sticky Footer Stepper & Action Buttons
+    const footer = box.createDiv({ cls: "aa-pipe-footer aa-sguide-footer" });
+    const prevBtn = footer.createEl("button", { type: "button", cls: "aa-pipe-nav-btn", text: "← Previous" });
+    prevBtn.disabled = curIdx <= 0;
+    prevBtn.addEventListener("click", () => {
+      if (curIdx > 0) {
+        this.activeTabId = tabs[curIdx - 1].id;
+        this.render();
+      }
+    });
+
+    footer.createSpan({
+      cls: "aa-sguide-page-pill",
+      text: `Page ${curIdx + 1} of ${tabs.length}`,
+    });
+
+    const nextBtn = footer.createEl("button", { type: "button", cls: "aa-pipe-nav-btn", text: "Next Page →" });
+    nextBtn.disabled = curIdx >= tabs.length - 1;
+    nextBtn.addEventListener("click", () => {
+      if (curIdx < tabs.length - 1) {
+        this.activeTabId = tabs[curIdx + 1].id;
+        this.render();
+      }
+    });
+
+    footer.createDiv({ cls: "aa-pipe-footer-spacer" });
+
+    const actions = Array.isArray(this.opts.actions) ? this.opts.actions : [];
+    for (const act of actions) {
+      if (!act || !act.label || typeof act.onClick !== "function") continue;
+      if (typeof act.whenTab === "string" && act.whenTab !== curTab.id) continue;
+      const clsParts = ["aa-pipe-nav-btn"];
+      if (act.accent) clsParts.push("is-accent");
+      if (act.primary) clsParts.push("mod-cta");
+      if (act.cls) clsParts.push(act.cls);
+      const aBtn = footer.createEl("button", {
+        type: "button",
+        cls: clsParts.join(" "),
+        text: act.label,
+      });
+      if (act.tooltip) {
+        aBtn.setAttribute("aria-label", act.tooltip);
+        aBtn.setAttribute("data-tooltip-position", "top");
+      }
+      aBtn.addEventListener("click", (ev) => {
+        if (act.closeOnClick) this.close();
+        act.onClick(ctx, ev, aBtn);
+      });
+    }
+
+    if (spec.stageId && !this.opts.hidePipelineButton) {
+      const pipeBtn = footer.createEl("button", {
+        type: "button",
+        cls: "aa-pipe-nav-btn",
+        text: "Pipeline Guide",
+      });
+      pipeBtn.addEventListener("click", () => {
+        openPipelineGuideModal(this.app, guidePageId, pipeBtn, guidePageId);
+      });
+    }
+
+    const doneBtn = footer.createEl("button", { type: "button", cls: "aa-pipe-nav-btn mod-cta", text: "Got it" });
+    doneBtn.addEventListener("click", () => this.close());
+  }
+
+  onClose() {
+    if (this._cssChangeRef && this.app && this.app.workspace && typeof this.app.workspace.offref === "function") {
+      try { this.app.workspace.offref(this._cssChangeRef); } catch (_) {}
+    }
+    this._cssChangeRef = null;
+    this.contentEl.empty();
+  }
+}
+
+function openStudioGuideModal(app, guideIdOrSpec, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const modal = new AporiaStudioGuideModal(app, guideIdOrSpec, o);
+  const anchor =
+    o.sourceEl ||
+    (o.targetDoc && (o.targetDoc.body || o.targetDoc)) ||
+    (o.hostDoc && (o.hostDoc.body || o.hostDoc)) ||
+    null;
+  return openModalInHostDoc(modal, anchor);
+}
+
+module.exports = {
+  AporiaPipelineGuideModal,
+  AporiaStudioGuideModal,
+  AporiaOfflineIssueModal,
+  SuiteComponentPickerModal,
+  openSuiteComponentPickerModal,
+  renderTargetComponentTriggerButton,
+  getObsidianCaptureCartStore,
+  notifyCaptureCartChanged,
+  triggerSuiteWideBlurredSnap,
+  readCartImageFromClipboard,
+  collectSensitiveDomHintRects,
+  renderTrueRatioBlackoutCanvas,
+  renumberCartItems,
+  autoSmartBlackoutCartItems,
+  openCartImageLightbox,
+  openCaptureCartDrawer,
+  appendCaptureCartButton,
+  recordWorkspaceNavState,
+  bindWorkspaceNavButtons,
+  openWorkspaceMoreMenu,
+  showTrackedWorkspaceMenu,
+  dismissActiveWorkspaceMenu,
+  installSuiteMultiWindowMenuGuard,
+  teardownSuiteMultiWindowMenuGuard,
+  syncActiveWindowForTarget,
+  dismissOrphanDomMenusInDoc,
+  openPipelineGuideModal,
+  openStudioGuideModal,
+  appendGuideRichText,
+  openModalInHostDoc,
+  isTopmostModalInDoc,
+  copyTextInHostWindow,
+  ensureAccessibleModalClose,
+  appendPipelineStagePill,
+  CANONICAL_SUITE_DOCK_DEFS,
+  renderSuiteCompanionDock,
+  renderUnifiedHeader,
+  teardownFloatingSuiteDocks,
+  teardownSuiteWorkspaceHistoryIfEmpty,
+  openSuiteDoctorOrFallback,
+  appendSuiteDoctorButton,
+  appendBetaBadge,
+  renderCopySheetsSvg,
+  mountCopySheetsIcon,
+  showWindowAwareNotice,
+  mountGuideQuestionIcon,
+  renderHelpCircleSvg,
+  renderDoctorPulseSvg,
+  scrubFallbackText,
+  neutralizeFallbackBreakouts,
+  containsIrbShieldSchemaText,
+  UNIFIED_IRB_SCHEMA_RE,
+  getObsidianChronicleRuntime,
+  collectObsidianLiveLevelReport,
+  appendStudyChronicleButton,
+  scheduleInWin,
+  cancelInWin,
+  rafInWin,
+  cancelRafInWin,
+  readCartImageFromClipboardDetailed,
+  hasValidRasterMagicBytes,
+  isValidRasterDataUrl,
+  isBlockedIrbFile,
+  pipeCore,
+};

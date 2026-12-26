@@ -1,7 +1,20 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import {
+  appendAporiaAtelierMark,
+  appendSafeSvg,
+  renderAporiaAtelierOrbSVG,
+  renderFleetLogoBentoSVG,
+} from "./bentoBanners";
 import type VaultFleetSyncPlugin from "./main";
 import { AddVaultModal, VaultExclusionsModal } from "./previewModal";
-import { DataJsonSyncMode } from "./types";
+import { DataJsonSyncMode, SecretPreferredBackend } from "./types";
+import {
+  appendBetaBadge,
+  appendSuiteDoctorButton,
+  mountGuideQuestionIcon,
+  openModalInHostDoc,
+  renderUnifiedHeader,
+} from "./ui/pipeline-guide-ui";
 
 export class VaultFleetSyncSettingTab extends PluginSettingTab {
   private plugin: VaultFleetSyncPlugin;
@@ -14,11 +27,52 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
   public display(): void {
     const { containerEl } = this;
     containerEl.empty();
+    containerEl.addClass("vfs-settings-root");
+
+    const theme = containerEl.ownerDocument.body.classList.contains("theme-light")
+      ? "light"
+      : "dark";
+    const uhead = renderUnifiedHeader(containerEl, this.app, {
+      variant: "modal",
+      extraClass: "vfs-settings-brand",
+      rightClass: "vfs-brand-right",
+      tone: "fleet",
+      stageId: "l5-fleet",
+      bentoSvg: renderFleetLogoBentoSVG(theme),
+      title: "Vault Fleet Sync",
+      subtitle: "Multi-vault plugin/theme/hotkey matrix, 5 Aporia Suite channels & AES-256-GCM Secret Relay.",
+    });
+    const brandRight = uhead.rightEl;
+    appendBetaBadge(brandRight, this.app, {
+      sourcePluginId: "vault-fleet-sync",
+      sourcePluginName: "Vault Fleet Sync Settings",
+    });
+    appendSuiteDoctorButton(brandRight, this.app, {
+      compact: true,
+      sourcePluginId: "vault-fleet-sync",
+      sourcePluginName: "Vault Fleet Sync Settings",
+    });
+    const guideBtn = brandRight.createEl("button", {
+      type: "button",
+      cls: "aa-guide-icon-btn is-compact",
+    });
+    guideBtn.setAttribute(
+      "aria-label",
+      "Open Vault Fleet Sync, Profile Blueprints & Encrypted Secret Relay Quick Guide"
+    );
+    guideBtn.setAttribute("data-tooltip-position", "bottom");
+    mountGuideQuestionIcon(guideBtn, 13);
+    guideBtn.addEventListener("click", () => {
+      this.plugin.openQuickGuideModal(guideBtn);
+    });
+    appendAporiaAtelierMark(brandRight, "Vault Fleet Sync Settings", {
+      iconOnly: true,
+    });
 
     const state = this.plugin.getFleetState();
     const snapshot = this.plugin.getSyncEngine().buildFleetSnapshot(state);
 
-    new Setting(containerEl)
+    const suiteDashSetting = new Setting(containerEl)
       .setName("Fleet dashboard & quick sync")
       .setDesc(
         state.lastSyncSummary
@@ -28,6 +82,11 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
       .addButton((btn) =>
         btn.setButtonText("Open fleet matrix").onClick(async () => {
           await this.plugin.activateMatrixView();
+        })
+      )
+      .addButton((btn) =>
+        btn.setButtonText("Suite & blueprints").onClick(async () => {
+          await this.plugin.openSuiteTab();
         })
       )
       .addButton((btn) =>
@@ -43,6 +102,7 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
             });
           })
       );
+    suiteDashSetting.settingEl.dataset.settingId = "suiteSync";
 
     const hiddenCount = Object.values(state.vaults).filter((v) => v.hidden).length;
     const rosterHeading = new Setting(containerEl)
@@ -65,18 +125,22 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
       )
       .addButton((btn) =>
         btn.setButtonText("+ Add vault").onClick(() => {
-          new AddVaultModal(this.app, async (rawPath, customName) => {
-            const res = this.plugin
-              .getRegistry()
-              .addManualVault(state, rawPath, customName);
-            if (res.ok) {
-              await this.plugin.saveFleetState();
-              this.display();
-            }
-            return res;
-          }).open();
+          openModalInHostDoc(
+            new AddVaultModal(this.app, async (rawPath, customName) => {
+              const res = this.plugin
+                .getRegistry()
+                .addManualVault(state, rawPath, customName);
+              if (res.ok) {
+                await this.plugin.saveFleetState();
+                this.display();
+              }
+              return res;
+            }),
+            btn.buttonEl || containerEl
+          );
         })
       );
+    rosterHeading.settingEl.dataset.settingId = "vaultRoster";
 
     if (hiddenCount > 0) {
       rosterHeading.addButton((btn) =>
@@ -112,10 +176,13 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
         )
         .addButton((btn) =>
           btn.setButtonText(`Exclusions (${exclCount})`).onClick(() => {
-            new VaultExclusionsModal(this.app, v.config, snapshot, async () => {
-              await this.plugin.saveFleetState();
-              this.display();
-            }).open();
+            openModalInHostDoc(
+              new VaultExclusionsModal(this.app, v.config, snapshot, async () => {
+                await this.plugin.saveFleetState();
+                this.display();
+              }),
+              btn.buttonEl || containerEl
+            );
           })
         );
 
@@ -148,14 +215,26 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
       .setDesc(
         "Installs or updates Vault Fleet Sync itself in every active vault above and turns it on there, so the fleet matrix opens from whichever vault you are in. Your other plugins, settings, and notes are not touched."
       )
-      .addButton((btn) =>
-        btn.setButtonText("Install in all vaults").onClick(async () => {
+      .addButton((btn) => {
+        btn.buttonEl.addClass("vfs-btn-install-fleet");
+        btn.buttonEl.empty();
+        const orbSpan = btn.buttonEl.createSpan({
+          cls: "vfs-btn-install-fleet-orb",
+          attr: { "aria-hidden": "true" },
+        });
+        appendSafeSvg(orbSpan, renderAporiaAtelierOrbSVG(16));
+        btn.buttonEl.createSpan({
+          cls: "vfs-btn-install-fleet-label",
+          text: "Install in all vaults",
+        });
+        btn.onClick(async () => {
           await this.plugin.bootstrapSelfAcrossFleet();
           this.display();
-        })
-      );
+        });
+      });
 
-    new Setting(containerEl).setName("Bulk sync scope").setHeading();
+    const syncScopeHeading = new Setting(containerEl).setName("Bulk sync scope").setHeading();
+    syncScopeHeading.settingEl.dataset.settingId = "syncCategories";
 
     new Setting(containerEl)
       .setName("Sync community plugins")
@@ -239,7 +318,8 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
         })
       );
 
-    new Setting(containerEl).setName("Live fleet auto-sync (autopilot)").setHeading();
+    const autoSyncHeading = new Setting(containerEl).setName("Live fleet auto-sync (autopilot)").setHeading();
+    autoSyncHeading.settingEl.dataset.settingId = "autoSync";
 
     const autoArmed = Boolean(state.autoSync?.enabled);
     const autoVaults = snapshot.vaults.filter((v) => v.config.enabledInFleet);
@@ -341,7 +421,7 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
 
     new Setting(containerEl).setName("Safety, credentials & backups").setHeading();
 
-    new Setting(containerEl)
+    const secretSyncSetting = new Setting(containerEl)
       .setName("Local SecretStorage relay")
       .setDesc(
         "Opt-in device-local relay for Obsidian SecretStorage keys (such as Gemini, Anthropic, OpenAI, or Zotero API keys) stored owner-only (0600) outside all vault folders."
@@ -358,6 +438,7 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
           this.display();
         })
       );
+    secretSyncSetting.settingEl.dataset.settingId = "secretSync";
 
     if (state.secretSync.enabled) {
       new Setting(containerEl)
@@ -375,7 +456,7 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
       new Setting(containerEl)
         .setName("Auto-push keys when saved in supported plugins")
         .setDesc(
-          "Automatically update the local relay whenever you save or rotate an API key in a compatible plugin such as Taxonomy PDF Triage."
+          "Automatically update the local relay whenever you save or rotate an API key in a compatible plugin such as Taxonomy Triage."
         )
         .addToggle((t) =>
           t.setValue(state.secretSync.autoPushOnSave).onChange(async (val) => {
@@ -384,6 +465,41 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
           })
         );
     }
+
+    const encStatus = this.plugin.getSecretEncryptionStatus();
+    const secretEncryptionSetting = new Setting(containerEl)
+      .setName("Require OS-keychain encryption for secret relay")
+      .setDesc(
+        `Active backend: ${encStatus.backendLabel}. When enabled, the relay refuses to write plaintext secrets if no OS keychain is available.`
+      )
+      .addToggle((t) =>
+        t
+          .setValue(state.secretSync.requireEncryption !== false)
+          .onChange(async (val) => {
+            state.secretSync.requireEncryption = val;
+            await this.plugin.saveFleetState();
+            this.display();
+          })
+      );
+    secretEncryptionSetting.settingEl.dataset.settingId = "secretEncryption";
+
+    new Setting(containerEl)
+      .setName("Secret relay encryption backend")
+      .setDesc(
+        "Prefer Electron safeStorage first, then Linux secret-tool with AES-256-GCM. Keys never enter vault folders or command-line arguments."
+      )
+      .addDropdown((dd) =>
+        dd
+          .addOption("auto", "Auto (OS keychain)")
+          .addOption("safeStorage", "Electron safeStorage")
+          .addOption("secret-tool", "Linux secret-tool + AES-256-GCM")
+          .setValue(state.secretSync.preferredBackend || "auto")
+          .onChange(async (val) => {
+            state.secretSync.preferredBackend = val as SecretPreferredBackend;
+            await this.plugin.saveFleetState();
+            this.display();
+          })
+      );
 
     new Setting(containerEl)
       .setName("Plugin settings (data.json) policy")
@@ -408,7 +524,22 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
           })
       );
 
-    new Setting(containerEl)
+    const isolateChroniclesSetting = new Setting(containerEl)
+      .setName("Isolate Study Chronicles & run history per vault")
+      .setDesc(
+        "Enabled by default for multi-vault researchers. Protects each vault's active Study Chronicle and run memory (chronicle-history.json) from being overwritten when syncing plugins or data.json settings across vaults. Turn off only if you intentionally want data.json syncs to mirror the same active Study Chronicle across vaults."
+      )
+      .addToggle((t) =>
+        t
+          .setValue(state.syncCategories.isolateStudyChroniclesPerVault !== false)
+          .onChange(async (val) => {
+            state.syncCategories.isolateStudyChroniclesPerVault = val;
+            await this.plugin.saveFleetState();
+          })
+      );
+    isolateChroniclesSetting.settingEl.dataset.settingId = "isolateStudyChroniclesPerVault";
+
+    const startupDriftSetting = new Setting(containerEl)
       .setName("Startup fleet drift check")
       .setDesc(
         "Show a subtle notice on startup if plugins in this vault are older than newer versions installed in your other vaults."
@@ -419,8 +550,9 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
           await this.plugin.saveFleetState();
         })
       );
+    startupDriftSetting.settingEl.dataset.settingId = "startupDriftCheck";
 
-    new Setting(containerEl)
+    const maxBackupsSetting = new Setting(containerEl)
       .setName("Rollback snapshots retained per vault")
       .setDesc(
         "Maximum number of automatic pre-sync backups kept in each vault configuration directory."
@@ -434,6 +566,41 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
             await this.plugin.saveFleetState();
           })
       );
+    maxBackupsSetting.settingEl.dataset.settingId = "maxBackupsPerVault";
+  }
+
+  public renderTab(): void {
+    this.display();
+  }
+
+  public getElementForDefinition(
+    def?: { id?: string; name?: string } | null
+  ): HTMLElement | null {
+    if (!this.containerEl) return null;
+    const wantId = String(def?.id ?? "").trim();
+    if (wantId) {
+      const tagged = Array.from(
+        this.containerEl.querySelectorAll<HTMLElement>(".setting-item[data-setting-id]")
+      );
+      const exactId = tagged.find((el) => el.dataset.settingId === wantId);
+      if (exactId) return exactId;
+    }
+    const want = String(def?.name ?? "").trim().toLowerCase();
+    if (!want) return null;
+    const items = Array.from(
+      this.containerEl.querySelectorAll<HTMLElement>(".setting-item")
+    );
+    let partial: HTMLElement | null = null;
+    for (const item of items) {
+      const nameEl = item.querySelector(".setting-item-name");
+      const txt = String(nameEl?.textContent ?? "").trim().toLowerCase();
+      if (!txt) continue;
+      if (txt === want) return item;
+      if (!partial && (txt.includes(want) || want.includes(txt))) {
+        partial = item;
+      }
+    }
+    return partial;
   }
 
   public getSettingDefinitions(): {
@@ -451,20 +618,38 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
       },
       {
         id: "syncCategories",
-        name: "Sync categories",
-        desc: "Community plugins, CSS snippets, themes, core plugin toggles, and hotkeys.",
+        name: "Bulk sync scope",
+        desc: "Sync categories: community plugins, CSS snippets, themes, core plugin toggles, and hotkeys.",
         type: "custom",
       },
       {
         id: "secretSync",
-        name: "Device-local SecretStorage relay",
-        desc: "Optional disabled-by-default relay outside all vaults for API keys.",
+        name: "Local SecretStorage relay",
+        desc: "Optional disabled-by-default device-local relay outside all vaults for API keys.",
         type: "toggle",
       },
       {
         id: "autoSync",
-        name: "Live fleet auto-sync (Autopilot)",
+        name: "Live fleet auto-sync (autopilot)",
         desc: "Automatically propagate changes across armed vaults with rollback snapshots.",
+        type: "toggle",
+      },
+      {
+        id: "suiteSync",
+        name: "Fleet dashboard & quick sync",
+        desc: "Open the Fleet Matrix and Aporia Atelier suite & blueprints (palettes, objectives, import templates, Organon blueprints, and .base views).",
+        type: "custom",
+      },
+      {
+        id: "secretEncryption",
+        name: "Require OS-keychain encryption for secret relay",
+        desc: "Encrypt device-local relay secrets with Electron safeStorage or Linux secret-tool AES-256-GCM.",
+        type: "toggle",
+      },
+      {
+        id: "isolateStudyChroniclesPerVault",
+        name: "Isolate Study Chronicles & run history per vault",
+        desc: "Default-ON Study Chronicle isolation protecting each vault's _Study_Chronicles/ folder and chronicle-history.json ledger during fleet syncs.",
         type: "toggle",
       },
       {

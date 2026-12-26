@@ -1,5 +1,9 @@
 import { App, ButtonComponent, Modal, Setting } from "obsidian";
-import { appendSafeSvg, renderAutoSyncBeaconSVG } from "./bentoBanners";
+import {
+  appendSafeSvg,
+  renderAutoSyncBeaconSVG,
+  renderFleetModalHeader,
+} from "./bentoBanners";
 import type VaultFleetSyncPlugin from "./main";
 import { AutoSyncSettings } from "./types";
 
@@ -47,10 +51,12 @@ export class AutoSyncArmModal extends Modal {
       ? "light"
       : "dark";
 
-    this.setTitle(
+    renderFleetModalHeader(
+      this,
       alreadyArmed
         ? "Configure live fleet auto-sync"
-        : "Arm live fleet auto-sync"
+        : "Arm live fleet auto-sync",
+      "Auto-Sync Configuration"
     );
 
     const draft: AutoSyncSettings = {

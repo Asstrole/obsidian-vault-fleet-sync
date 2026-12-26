@@ -163,16 +163,16 @@
       <text x="285" y="25" text-anchor="middle" font-size="10.2" font-weight="600" fill="#ddd6fe">Push newest →</text>
 
       <rect x="372" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
-      <text x="418" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.26.0</text>
+      <text x="418" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.33.0</text>
 
       <rect x="504" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
-      <text x="550" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.26.0</text>
+      <text x="550" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.33.0</text>
 
       <rect x="628" y="11" width="104" height="22" rx="11" fill="#f59e0b" fill-opacity="0.15" stroke="#f59e0b" stroke-opacity="0.6"/>
       <text x="680" y="25" text-anchor="middle" font-size="10.2" font-weight="600" fill="#fcd34d">↻ 1.25 → 1.26</text>
 
       <rect x="766" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
-      <text x="812" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.26.0</text>
+      <text x="812" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.33.0</text>
     </g>
 
     <!-- Row 4: Templater -->
@@ -206,16 +206,16 @@
       <text x="285" y="25" text-anchor="middle" font-size="10.2" fill="#64748b">All synced</text>
 
       <rect x="372" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
-      <text x="418" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.5.2</text>
+      <text x="418" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v2.0.0</text>
 
       <rect x="504" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
-      <text x="550" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.5.2</text>
+      <text x="550" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v2.0.0</text>
 
       <rect x="634" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
-      <text x="680" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.5.2</text>
+      <text x="680" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v2.0.0</text>
 
       <rect x="766" y="11" width="92" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
-      <text x="812" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v1.5.2</text>
+      <text x="812" y="25" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6ee7b7">✓ v2.0.0</text>
     </g>
   </g>
 

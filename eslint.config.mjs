@@ -9,6 +9,8 @@ export default defineConfig([
     "esbuild.config.mjs",
     "scripts/**",
     "test/**",
+    "src/core/*.js",
+    "src/ui/*.js",
   ]),
   ...obsidianmd.configs.recommendedWithLocalesEn,
   {

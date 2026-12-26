@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 308 48" width="308" height="48" role="img" aria-label="Aporia Atelier">
+  <style>
+    .aa-pill-frame { stroke: url(#aaPillRim); stroke-width: 1.8; }
+    .aa-pill-dot-hi { fill: #a78bfa; opacity: 0.86; }
+    .aa-pill-dot-lo { fill: #8b5cf6; opacity: 0.66; }
+    @media (prefers-color-scheme: light) {
+      .aa-pill-frame { stroke: #5b21b6; stroke-width: 2.0; }
+      .aa-pill-dot-hi { fill: #c4b5fd; opacity: 0.94; }
+      .aa-pill-dot-lo { fill: #a78bfa; opacity: 0.78; }
+    }
+  </style>
+  <defs>
+    <linearGradient id="aaPillBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#291c57"/>
+      <stop offset="50%" stop-color="#1a113a"/>
+      <stop offset="100%" stop-color="#110b26"/>
+    </linearGradient>
+    <linearGradient id="aaPillRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ddd6fe"/>
+      <stop offset="45%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="aaPillGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="48%" stop-color="#ffffff" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect class="aa-pill-frame" x="2" y="2" width="304" height="44" rx="22" fill="url(#aaPillBg)"/>
+  <rect x="3" y="3" width="302" height="42" rx="21" fill="url(#aaPillGlow)"/>
+  <circle class="aa-pill-dot-hi" cx="24" cy="24" r="2.0"/>
+  <circle class="aa-pill-dot-lo" cx="34" cy="24" r="1.3"/>
+  <text x="154" y="29.4" text-anchor="middle" fill="#f5f3ff" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15.5" font-weight="800" letter-spacing="4.4">APORIA ATELIER</text>
+  <circle class="aa-pill-dot-lo" cx="274" cy="24" r="1.3"/>
+  <circle class="aa-pill-dot-hi" cx="284" cy="24" r="2.0"/>
+</svg>

@@ -2,6 +2,30 @@ export type VaultRoleProfile = "full" | "lite" | "reference" | "custom";
 
 export type DataJsonSyncMode = "never" | "seed-missing-scrubbed" | "overwrite-scrubbed";
 
+export interface VaultPinnedIncludes {
+  plugins?: string[];
+  snippets?: string[];
+  themes?: string[];
+  corePlugins?: string[];
+}
+
+export interface RolePresetPolicy {
+  label: string;
+  inheritGlobal: boolean;
+  excludedPlugins: string[];
+  excludedSnippets: string[];
+  excludedThemes: string[];
+  excludedCorePlugins: string[];
+}
+
+export interface GlobalFleetPolicy {
+  defaultExcludedPlugins: string[];
+  defaultExcludedSnippets: string[];
+  defaultExcludedThemes: string[];
+  defaultExcludedCorePlugins: string[];
+  rolePresets: Record<VaultRoleProfile, RolePresetPolicy>;
+}
+
 export interface TrackedVaultConfig {
   path: string;
   name: string;
@@ -9,6 +33,9 @@ export interface TrackedVaultConfig {
   hidden?: boolean;
   excludeFromSecrets?: boolean;
   excludeFromAutoSync?: boolean;
+  inheritGlobalPolicy?: boolean;
+  isolatedVault?: boolean;
+  pinnedIncludes?: VaultPinnedIncludes;
   profile: VaultRoleProfile;
   excludedPlugins: string[];
   excludedSnippets: string[];
@@ -18,11 +45,19 @@ export interface TrackedVaultConfig {
   addedSource: "obsidian-json" | "parent-scan" | "manual";
 }
 
+export type SecretPreferredBackend =
+  | "auto"
+  | "safeStorage"
+  | "secret-tool"
+  | "file-0600";
+
 export interface SecretSyncSettings {
   enabled: boolean;
   autoPullOnOpen: boolean;
   autoPushOnSave: boolean;
   overwriteExisting: boolean;
+  requireEncryption?: boolean;
+  preferredBackend?: SecretPreferredBackend;
 }
 
 export interface AutoSyncLogEntry {
@@ -53,11 +88,13 @@ export interface SyncCategorySettings {
   corePlugins: boolean;
   hotkeysAdditive: boolean;
   dataJsonMode: DataJsonSyncMode;
+  isolateStudyChroniclesPerVault?: boolean;
 }
 
 export interface SharedFleetState {
   schemaVersion: number;
   vaults: Record<string, TrackedVaultConfig>;
+  globalPolicy?: GlobalFleetPolicy;
   syncCategories: SyncCategorySettings;
   secretSync: SecretSyncSettings;
   autoSync: AutoSyncSettings;
@@ -306,4 +343,103 @@ export interface SyncExecutionResult {
   failedActions: Array<{ action: SyncAction; error: string }>;
   createdBackups: BackupManifest[];
   scrubbedKeysByTarget: Record<string, string[]>;
+}
+
+// ── v2.0.0 Suite Sync & Researcher Profile Blueprint Types ──────────────────
+
+export type SuiteAssetChannelId =
+  | "palettes"
+  | "objectives"
+  | "templates"
+  | "blueprints"
+  | "bases";
+
+export interface SuiteAssetVaultStatus {
+  present: boolean;
+  summary: string;
+  hash: string;
+  itemCount: number;
+}
+
+export interface FleetSuiteAssetRow {
+  channelId: SuiteAssetChannelId;
+  label: string;
+  description: string;
+  ownerPluginId: string | null;
+  byVault: Record<string, SuiteAssetVaultStatus>;
+  hasDrift: boolean;
+}
+
+export interface SuiteAssetSyncAction {
+  channelId: SuiteAssetChannelId;
+  label: string;
+  sourceVaultPath: string;
+  sourceVaultName: string;
+  targetVaultPath: string;
+  targetVaultName: string;
+  summary: string;
+  targetSummary: string;
+  selected: boolean;
+}
+
+export interface SuiteAssetSyncPlan {
+  sourceVaultPath: string;
+  sourceVaultName: string;
+  actions: SuiteAssetSyncAction[];
+  skippedIsolatedCount: number;
+  skippedExcludedCount: number;
+}
+
+export interface PortableSuiteConfig {
+  palettes?: Record<string, Record<string, unknown>>;
+  objectives?: Record<string, Record<string, unknown>>;
+  templates?: Record<string, Record<string, unknown>>;
+  blueprints?: Record<string, Record<string, unknown>>;
+  bases?: Record<string, string>;
+}
+
+export interface FleetProfileBlueprint {
+  format: "aporia-fleet-profile-v1";
+  schemaVersion: 1;
+  name: string;
+  description: string;
+  roleProfile: VaultRoleProfile;
+  exportedAt: string;
+  plugins: {
+    installedIds: string[];
+    enabledIds: string[];
+  };
+  snippets: {
+    files: Record<string, string>;
+    enabledNames: string[];
+  };
+  themes: {
+    names: string[];
+    activeTheme: string;
+  };
+  corePlugins: Record<string, boolean>;
+  hotkeys: Record<string, HotkeyChord[]>;
+  suiteConfig?: PortableSuiteConfig;
+}
+
+export interface BlueprintApplyPlan {
+  blueprintName: string;
+  targetVaultPath: string;
+  targetVaultName: string;
+  isolatedBlocked: boolean;
+  pluginsToEnable: string[];
+  pluginsMissingLocally: string[];
+  snippetsToWrite: string[];
+  corePluginChanges: string[];
+  hotkeyChanges: string[];
+  suiteChannelsToMerge: SuiteAssetChannelId[];
+  skippedExcluded: string[];
+}
+
+export interface BlueprintApplyResult {
+  backup: BackupManifest | null;
+  appliedCount: number;
+  skippedExcluded: string[];
+  missingPlugins: string[];
+  warnings: string[];
 }

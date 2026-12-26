@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
+import { isItemExcludedForVault } from "./inheritance";
 import { compareVersions, SyncEngine } from "./syncEngine";
 import {
   AutoSyncLogEntry,
@@ -418,7 +419,8 @@ export function planAutoSyncActions(
     !triggerVault.hasObsidianDir ||
     !triggerVault.config.enabledInFleet ||
     triggerVault.config.hidden ||
-    triggerVault.config.excludeFromAutoSync
+    triggerVault.config.excludeFromAutoSync ||
+    triggerVault.config.isolatedVault
   ) {
     return [];
   }
@@ -430,7 +432,8 @@ export function planAutoSyncActions(
       v.hasObsidianDir &&
       v.config.enabledInFleet &&
       !v.config.hidden &&
-      !v.config.excludeFromAutoSync
+      !v.config.excludeFromAutoSync &&
+      !v.config.isolatedVault
   );
   if (targets.length === 0) return [];
 
@@ -465,7 +468,7 @@ export function planAutoSyncActions(
       if (!integrity.ok) continue;
 
       for (const tgt of targets) {
-        if (tgt.config.excludedPlugins.includes(row.id)) continue;
+        if (isItemExcludedForVault(state, tgt.config, "plugin", row.id)) continue;
         const tgtInst = row.byVault[tgt.config.path];
         if (!tgtInst) {
           const enable = Boolean(auto.enableNewPlugins);
@@ -556,7 +559,7 @@ export function planAutoSyncActions(
       if (!checkSnippet(snippetPath)) continue;
 
       for (const tgt of targets) {
-        if (tgt.config.excludedSnippets.includes(row.name)) continue;
+        if (isItemExcludedForVault(state, tgt.config, "snippet", row.name)) continue;
         const tgtInst = row.byVault[tgt.config.path];
         if (!tgtInst) {
           actions.push({
@@ -623,7 +626,7 @@ export function planAutoSyncActions(
       if (!checkTheme(themeDir)) continue;
 
       for (const tgt of targets) {
-        if (tgt.config.excludedThemes.includes(row.name)) continue;
+        if (isItemExcludedForVault(state, tgt.config, "theme", row.name)) continue;
         const tgtInst = row.byVault[tgt.config.path];
         if (!tgtInst) {
           actions.push({

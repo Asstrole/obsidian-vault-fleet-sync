@@ -1,6 +1,7 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
+import { isItemExcludedForVault } from "./inheritance";
 import {
   BackupEntryRecord,
   BackupManifest,
@@ -31,13 +32,44 @@ import { normalizeVaultPath, VaultRegistry } from "./vaultRegistry";
 
 const IGNORED_PLUGIN_ENTRIES = new Set([
   "data.json",
+  "sync-index.json",
+  "index-cache.json",
+  "local-annotations.json",
+  "chronicle-history.json",
+  "_irb_key_local_only",
+  "pseudonyms.json",
   ".git",
   "node_modules",
-  ".DS_Store",
+  ".ds_store",
 ]);
 
+/**
+ * Per-vault local endpoint, filesystem path, and sync-cursor keys in `data.json`
+ * (e.g. Dev sandbox `localPort: 23129` / `~/Zotero-Dev/data/storage` vs production `:23119`).
+ * Never broadcast across vaults or counted as cross-vault settings drift.
+ */
+const PER_VAULT_ISOLATED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
+  "localPort",
+  "zoteroStoragePath",
+  "libraryCursors",
+  "lastSyncIso",
+]);
+
+function normalizeIgnoreSet(ignoreNames: Set<string>): Set<string> {
+  const lower = new Set<string>();
+  for (const name of ignoreNames) {
+    lower.add(name.toLowerCase());
+  }
+  return lower;
+}
+
+function isIgnoredEntryName(name: string, lowerIgnoreNames: Set<string>): boolean {
+  const lower = name.toLowerCase();
+  return lowerIgnoreNames.has(lower) || lower.includes(".vfs-tmp-");
+}
+
 const DEFAULT_SECRET_KEY_REGEX =
-  /(api[_-]?key|secret|token|password|passwd|credential|oauth|bearer|private[_-]?key|client[_-]?secret|session[_-]?id|^pat$|[_-]pat$)/i;
+  /(api[_-]?key|secret|token|password|passwd|credential|oauth|bearer|private[_-]?key|client[_-]?secret|session[_-]?id|pseudonym|^pat$|[_-]pat$)/i;
 
 let tmpCounter = 0;
 
@@ -112,33 +144,106 @@ export function atomicWriteFile(destPath: string, content: string | Buffer): voi
   const dir = path.dirname(destPath);
   fs.mkdirSync(dir, { recursive: true });
   const tmpPath = `${destPath}.vfs-tmp-${process.pid}-${Date.now()}-${++tmpCounter}`;
-  fs.writeFileSync(tmpPath, content);
-  fs.renameSync(tmpPath, destPath);
+  try {
+    fs.writeFileSync(tmpPath, content);
+    fs.renameSync(tmpPath, destPath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) {
+        fs.unlinkSync(tmpPath);
+      }
+    } catch {
+      // Ignore temp cleanup failure
+    }
+    throw err;
+  }
+}
+
+function splitSemverParts(version: string): { core: string; pre: string } {
+  const cleaned = (version || "0.0.0").replace(/^v/i, "").trim();
+  const plusIdx = cleaned.indexOf("+");
+  const withoutBuild = plusIdx >= 0 ? cleaned.slice(0, plusIdx) : cleaned;
+  const dashIdx = withoutBuild.indexOf("-");
+  if (dashIdx === -1) {
+    return { core: withoutBuild, pre: "" };
+  }
+  return {
+    core: withoutBuild.slice(0, dashIdx),
+    pre: withoutBuild.slice(dashIdx + 1),
+  };
 }
 
 export function compareVersions(vA: string, vB: string): number {
-  const cleanA = (vA || "0.0.0").replace(/^v/i, "").trim();
-  const cleanB = (vB || "0.0.0").replace(/^v/i, "").trim();
-  if (cleanA === cleanB) return 0;
+  const a = splitSemverParts(vA);
+  const b = splitSemverParts(vB);
+  if (a.core === b.core && a.pre === b.pre) return 0;
 
-  const [coreA, preA] = cleanA.split("-", 2);
-  const [coreB, preB] = cleanB.split("-", 2);
-
-  const partsA = coreA.split(".").map((n) => parseInt(n, 10) || 0);
-  const partsB = coreB.split(".").map((n) => parseInt(n, 10) || 0);
+  const partsA = a.core.split(".").map((n) => parseInt(n, 10) || 0);
+  const partsB = b.core.split(".").map((n) => parseInt(n, 10) || 0);
   const len = Math.max(partsA.length, partsB.length);
 
   for (let i = 0; i < len; i++) {
-    const a = partsA[i] ?? 0;
-    const b = partsB[i] ?? 0;
-    if (a > b) return 1;
-    if (a < b) return -1;
+    const numA = partsA[i] ?? 0;
+    const numB = partsB[i] ?? 0;
+    if (numA > numB) return 1;
+    if (numA < numB) return -1;
   }
 
-  if (!preA && preB) return 1;
-  if (preA && !preB) return -1;
-  if (preA && preB) return preA.localeCompare(preB);
+  if (!a.pre && b.pre) return 1;
+  if (a.pre && !b.pre) return -1;
+  if (a.pre && b.pre) {
+    const segsA = a.pre.split(".");
+    const segsB = b.pre.split(".");
+    const segLen = Math.min(segsA.length, segsB.length);
+    for (let i = 0; i < segLen; i++) {
+      const sA = segsA[i];
+      const sB = segsB[i];
+      if (sA === sB) continue;
+      const isNumA = /^\d+$/.test(sA);
+      const isNumB = /^\d+$/.test(sB);
+      if (isNumA && isNumB) {
+        const nA = Number(sA);
+        const nB = Number(sB);
+        if (nA !== nB) return nA > nB ? 1 : -1;
+      } else if (isNumA !== isNumB) {
+        return isNumA ? -1 : 1;
+      } else {
+        return sA > sB ? 1 : -1;
+      }
+    }
+    if (segsA.length !== segsB.length) {
+      return segsA.length > segsB.length ? 1 : -1;
+    }
+  }
   return 0;
+}
+
+function canonicalJsonHash(value: unknown): string {
+  const json = JSON.stringify(value, (_k, v: unknown) => {
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      const sorted: Record<string, unknown> = {};
+      for (const k of Object.keys(v).sort()) {
+        sorted[k] = (v as Record<string, unknown>)[k];
+      }
+      return sorted;
+    }
+    return v;
+  });
+  return crypto.createHash("sha256").update(json || "", "utf8").digest("hex").slice(0, 16);
+}
+
+function stripVaultIsolatedSettingsKeys(
+  value: unknown,
+  isolateChronicles: boolean
+): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (isolateChronicles && k === "studyChronicleStore") continue;
+    if (PER_VAULT_ISOLATED_SETTINGS_KEYS.has(k)) continue;
+    out[k] = v;
+  }
+  return out;
 }
 
 export function hashBuffer(buf: Buffer): string {
@@ -177,6 +282,7 @@ export function hashDirectoryCode(
   dirPath: string,
   ignoreNames: Set<string> = IGNORED_PLUGIN_ENTRIES
 ): { hash: string; newestMtimeMs: number } {
+  const lowerIgnore = normalizeIgnoreSet(ignoreNames);
   const files: { fullPath: string; relPath: string; size: number; mtimeMs: number }[] = [];
   let newestMtimeMs = 0;
   let totalBytes = 0;
@@ -191,7 +297,7 @@ export function hashDirectoryCode(
 
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (ignoreNames.has(entry.name) || entry.name.includes(".vfs-tmp-")) {
+      if (isIgnoredEntryName(entry.name, lowerIgnore)) {
         continue;
       }
       const fullPath = path.join(currentDir, entry.name);
@@ -215,7 +321,7 @@ export function hashDirectoryCode(
   }
 
   collect(dirPath, "");
-  const ignoreKey = Array.from(ignoreNames).sort().join(",");
+  const ignoreKey = Array.from(lowerIgnore).sort().join(",");
   const cacheKey = `${path.resolve(dirPath)}::${ignoreKey}`;
   const sig = `${files.length}:${newestMtimeMs}:${totalBytes}:${files.map((f) => `${f.relPath}@${f.size}@${f.mtimeMs}`).join("|")}`;
   const cached = DIR_HASH_CACHE.get(cacheKey);
@@ -286,10 +392,21 @@ export function scrubSecretsFromJson(
 
       for (const [k, v] of Object.entries(srcNode as Record<string, unknown>)) {
         const nextPath = keyPath ? `${keyPath}.${k}` : k;
-        if (isSensitiveKey(k) && v !== null && v !== "" && v !== false) {
+        const hasTargetKey = hasOwn(tgtObj, k);
+        const targetVal = hasTargetKey ? tgtObj[k] : undefined;
+        const targetHasSecret =
+          hasTargetKey &&
+          targetVal !== undefined &&
+          targetVal !== null &&
+          targetVal !== "" &&
+          targetVal !== false;
+        const sourceHasSecret =
+          v !== undefined && v !== null && v !== "" && v !== false;
+
+        if (isSensitiveKey(k) && (targetHasSecret || sourceHasSecret)) {
           scrubbedKeyPaths.push(nextPath);
-          if (Object.prototype.hasOwnProperty.call(tgtObj, k)) {
-            result[k] = tgtObj[k];
+          if (hasTargetKey && targetVal !== undefined) {
+            result[k] = targetVal;
           } else if (typeof v === "string") {
             result[k] = "";
           } else if (Array.isArray(v)) {
@@ -788,7 +905,8 @@ export class SyncEngine {
       let hasDrift = false;
       for (const v of vaults) {
         if (!activeVaultPaths.has(v.config.path)) continue;
-        if (v.config.excludedPlugins.includes(pluginId)) continue;
+        if (v.config.isolatedVault) continue;
+        if (isItemExcludedForVault(state, v.config, "plugin", pluginId)) continue;
         const inst = byVault[v.config.path];
         if (!inst || inst.codeHash !== bestInstance.codeHash) {
           hasDrift = true;
@@ -833,7 +951,8 @@ export class SyncEngine {
       let hasDrift = false;
       for (const v of vaults) {
         if (!activeVaultPaths.has(v.config.path)) continue;
-        if (v.config.excludedSnippets.includes(sName)) continue;
+        if (v.config.isolatedVault) continue;
+        if (isItemExcludedForVault(state, v.config, "snippet", sName)) continue;
         const inst = byVault[v.config.path];
         if (!inst || inst.hash !== bestInst.hash) {
           hasDrift = true;
@@ -878,7 +997,8 @@ export class SyncEngine {
       let hasDrift = false;
       for (const v of vaults) {
         if (!activeVaultPaths.has(v.config.path)) continue;
-        if (v.config.excludedThemes.includes(tName)) continue;
+        if (v.config.isolatedVault) continue;
+        if (isItemExcludedForVault(state, v.config, "theme", tName)) continue;
         const inst = byVault[v.config.path];
         if (!inst || inst.hash !== bestInst.hash) {
           hasDrift = true;
@@ -908,7 +1028,8 @@ export class SyncEngine {
         byVault[v.config.path] = val;
         if (
           activeVaultPaths.has(v.config.path) &&
-          !v.config.excludedCorePlugins.includes(cid) &&
+          !v.config.isolatedVault &&
+          !isItemExcludedForVault(state, v.config, "core-plugin", cid) &&
           typeof val === "boolean"
         ) {
           seenValues.add(val);
@@ -1112,13 +1233,21 @@ export class SyncEngine {
     const targets = snapshot.vaults.filter((v) => {
       if (v.config.path === normSource) return false;
       if (!v.exists || !v.hasObsidianDir) return false;
+      if (v.config.isolatedVault) return false;
       if (explicit) return explicit.includes(v.config.path);
       return v.config.enabledInFleet;
     });
 
     const cats = state.syncCategories;
     const actions: SyncAction[] = [];
-    let skippedExcludedCount = 0;
+    let skippedExcludedCount = snapshot.vaults.filter(
+      (v) =>
+        v.config.path !== normSource &&
+        v.exists &&
+        v.hasObsidianDir &&
+        Boolean(v.config.isolatedVault) &&
+        (explicit ? explicit.includes(v.config.path) : v.config.enabledInFleet)
+    ).length;
     let uncheckedOlderCount = 0;
 
     const base = (tgt: DiscoveredVaultStatus) => ({
@@ -1138,7 +1267,7 @@ export class SyncEngine {
           const srcInst = row.byVault[normSource];
           const tgtInst = row.byVault[tgt.config.path];
           if (!srcInst && !tgtInst) continue;
-          if (tgt.config.excludedPlugins.includes(row.id)) {
+          if (isItemExcludedForVault(state, tgt.config, "plugin", row.id)) {
             if (srcInst) skippedExcludedCount++;
             continue;
           }
@@ -1208,9 +1337,10 @@ export class SyncEngine {
 
             if (srcInst.hasDataJson && cats.dataJsonMode !== "never") {
               const needData =
-                cats.dataJsonMode === "overwrite-scrubbed" ||
-                (cats.dataJsonMode === "seed-missing-scrubbed" &&
-                  (!tgtInst || !tgtInst.hasDataJson));
+                cats.dataJsonMode === "overwrite-scrubbed"
+                  ? this.pluginDataNeedsSync(state, normSource, tgt.config.path, row.id)
+                  : cats.dataJsonMode === "seed-missing-scrubbed" &&
+                    (!tgtInst || !tgtInst.hasDataJson);
               if (needData) {
                 actions.push({
                   ...base(tgt),
@@ -1267,7 +1397,7 @@ export class SyncEngine {
           const srcInst = row.byVault[normSource];
           const tgtInst = row.byVault[tgt.config.path];
           if (!srcInst && !tgtInst) continue;
-          if (tgt.config.excludedSnippets.includes(row.name)) {
+          if (isItemExcludedForVault(state, tgt.config, "snippet", row.name)) {
             if (srcInst) skippedExcludedCount++;
             continue;
           }
@@ -1362,7 +1492,7 @@ export class SyncEngine {
           const srcInst = row.byVault[normSource];
           const tgtInst = row.byVault[tgt.config.path];
           if (!srcInst && !tgtInst) continue;
-          if (tgt.config.excludedThemes.includes(row.name)) {
+          if (isItemExcludedForVault(state, tgt.config, "theme", row.name)) {
             if (srcInst) skippedExcludedCount++;
             continue;
           }
@@ -1414,7 +1544,7 @@ export class SyncEngine {
         if (mirror) {
           const srcActive = this.readVaultActiveTheme(normSource);
           const tgtActive = this.readVaultActiveTheme(tgt.config.path);
-          if (srcActive !== tgtActive && !tgt.config.excludedThemes.includes(srcActive)) {
+          if (srcActive !== tgtActive && !isItemExcludedForVault(state, tgt.config, "theme", srcActive)) {
             actions.push({
               ...base(tgt),
               id: `theme-active:${tgt.config.path}`,
@@ -1436,7 +1566,7 @@ export class SyncEngine {
         for (const row of snapshot.corePlugins) {
           const srcVal = row.byVault[normSource];
           if (typeof srcVal !== "boolean") continue;
-          if (tgt.config.excludedCorePlugins.includes(row.id)) {
+          if (isItemExcludedForVault(state, tgt.config, "core-plugin", row.id)) {
             skippedExcludedCount++;
             continue;
           }
@@ -1552,7 +1682,7 @@ export class SyncEngine {
       if (!tgtVault || !tgtVault.exists) continue;
 
       if (category === "plugin") {
-        if (respectExclusions && tgtVault.config.excludedPlugins.includes(itemId)) {
+        if (respectExclusions && (tgtVault.config.isolatedVault || isItemExcludedForVault(state, tgtVault.config, "plugin", itemId))) {
           continue;
         }
         const row = snapshot.plugins.find((p) => p.id === itemId);
@@ -1613,6 +1743,7 @@ export class SyncEngine {
         const row = snapshot.plugins.find((p) => p.id === itemId);
         const srcInst = row?.byVault[normSource];
         if (!row || !srcInst || !srcInst.hasDataJson) continue;
+        if (!this.pluginDataNeedsSync(state, normSource, normTgt, itemId)) continue;
         const tgtInst = row.byVault[normTgt];
         actions.push({
           id: `plugin-data:${itemId}:${normTgt}`,
@@ -1630,7 +1761,7 @@ export class SyncEngine {
           selected: true,
         });
       } else if (category === "snippet") {
-        if (respectExclusions && tgtVault.config.excludedSnippets.includes(itemId)) {
+        if (respectExclusions && (tgtVault.config.isolatedVault || isItemExcludedForVault(state, tgtVault.config, "snippet", itemId))) {
           continue;
         }
         const row = snapshot.snippets.find((s) => s.name === itemId);
@@ -1678,7 +1809,7 @@ export class SyncEngine {
           selected: true,
         });
       } else if (category === "theme") {
-        if (respectExclusions && tgtVault.config.excludedThemes.includes(itemId)) {
+        if (respectExclusions && (tgtVault.config.isolatedVault || isItemExcludedForVault(state, tgtVault.config, "theme", itemId))) {
           continue;
         }
         const row = snapshot.themes.find((t) => t.name === itemId);
@@ -1710,7 +1841,7 @@ export class SyncEngine {
           selected: true,
         });
       } else if (category === "core-plugin") {
-        if (respectExclusions && tgtVault.config.excludedCorePlugins.includes(itemId)) {
+        if (respectExclusions && (tgtVault.config.isolatedVault || isItemExcludedForVault(state, tgtVault.config, "core-plugin", itemId))) {
           continue;
         }
         const row = snapshot.corePlugins.find((c) => c.id === itemId);
@@ -1761,7 +1892,7 @@ export class SyncEngine {
       if (!tgt || !tgt.hasObsidianDir) continue;
 
       if (category === "plugin") {
-        if (respectExclusions && tgt.config.excludedPlugins.includes(itemId)) continue;
+        if (respectExclusions && (tgt.config.isolatedVault || isItemExcludedForVault(state, tgt.config, "plugin", itemId))) continue;
         const row = snapshot.plugins.find((p) => p.id === itemId);
         const inst = row?.byVault[tgtPath];
         if (!row || !inst || inst.enabled === enabled) continue;
@@ -1783,7 +1914,7 @@ export class SyncEngine {
           targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
         });
       } else if (category === "snippet") {
-        if (respectExclusions && tgt.config.excludedSnippets.includes(itemId)) continue;
+        if (respectExclusions && (tgt.config.isolatedVault || isItemExcludedForVault(state, tgt.config, "snippet", itemId))) continue;
         const row = snapshot.snippets.find((s) => s.name === itemId);
         const inst = row?.byVault[tgtPath];
         if (!row || !inst || inst.enabled === enabled) continue;
@@ -1805,7 +1936,7 @@ export class SyncEngine {
           targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
         });
       } else if (category === "theme") {
-        if (respectExclusions && tgt.config.excludedThemes.includes(itemId)) continue;
+        if (respectExclusions && (tgt.config.isolatedVault || isItemExcludedForVault(state, tgt.config, "theme", itemId))) continue;
         const row = snapshot.themes.find((t) => t.name === itemId);
         const inst = row?.byVault[tgtPath];
         if (!row || !inst) continue;
@@ -1829,7 +1960,7 @@ export class SyncEngine {
           targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
         });
       } else if (category === "core-plugin") {
-        if (respectExclusions && tgt.config.excludedCorePlugins.includes(itemId)) continue;
+        if (respectExclusions && (tgt.config.isolatedVault || isItemExcludedForVault(state, tgt.config, "core-plugin", itemId))) continue;
         const row = snapshot.corePlugins.find((c) => c.id === itemId);
         const curVal = Boolean(row?.byVault[tgtPath]);
         if (curVal === enabled) continue;
@@ -1875,7 +2006,7 @@ export class SyncEngine {
       if (!tgt || !tgt.hasObsidianDir) continue;
 
       if (category === "plugin") {
-        if (respectExclusions && tgt.config.excludedPlugins.includes(itemId)) continue;
+        if (respectExclusions && (tgt.config.isolatedVault || isItemExcludedForVault(state, tgt.config, "plugin", itemId))) continue;
         const row = snapshot.plugins.find((p) => p.id === itemId);
         const inst = row?.byVault[tgtPath];
         if (!row || !inst) continue;
@@ -1897,7 +2028,7 @@ export class SyncEngine {
           targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
         });
       } else if (category === "snippet") {
-        if (respectExclusions && tgt.config.excludedSnippets.includes(itemId)) continue;
+        if (respectExclusions && (tgt.config.isolatedVault || isItemExcludedForVault(state, tgt.config, "snippet", itemId))) continue;
         const row = snapshot.snippets.find((s) => s.name === itemId);
         const inst = row?.byVault[tgtPath];
         if (!row || !inst) continue;
@@ -1919,7 +2050,7 @@ export class SyncEngine {
           targetIsOpenWarning: tgt.isOpenInObsidian && !tgt.isCurrentVault,
         });
       } else if (category === "theme") {
-        if (respectExclusions && tgt.config.excludedThemes.includes(itemId)) continue;
+        if (respectExclusions && (tgt.config.isolatedVault || isItemExcludedForVault(state, tgt.config, "theme", itemId))) continue;
         const row = snapshot.themes.find((t) => t.name === itemId);
         const inst = row?.byVault[tgtPath];
         if (!row || !inst) continue;
@@ -2152,12 +2283,24 @@ export class SyncEngine {
       const dirs = fs.readdirSync(backupsRoot, { withFileTypes: true });
       for (const d of dirs) {
         if (!d.isDirectory()) continue;
+        try {
+          assertSafeEntryName(d.name);
+        } catch {
+          continue;
+        }
         const mfPath = path.join(backupsRoot, d.name, "backup-manifest.json");
         if (fs.existsSync(mfPath)) {
           try {
-            const mf = parseJsonUnknown(
-              fs.readFileSync(mfPath, "utf8")
-            ) as BackupManifest;
+            const parsed = parseJsonUnknown(fs.readFileSync(mfPath, "utf8"));
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+              continue;
+            }
+            const mf = parsed as BackupManifest;
+            // Always overwrite backupId from the trusted directory name.
+            mf.backupId = d.name;
+            if (typeof mf.createdAt !== "string") {
+              mf.createdAt = "";
+            }
             manifests.push(mf);
           } catch {
             // Skip unreadable backup manifest
@@ -2173,20 +2316,70 @@ export class SyncEngine {
   }
 
   public restoreVaultBackup(vaultPath: string, backupId: string): void {
-    const obsDir = this.getObsidianDir(vaultPath);
-    const backupDir = path.join(obsDir, ".vault-fleet-backups", backupId);
+    assertSafeEntryName(backupId);
+    const obsDir = path.resolve(this.getObsidianDir(vaultPath));
+    const backupsRoot = path.resolve(obsDir, ".vault-fleet-backups");
+    const backupDir = path.resolve(backupsRoot, backupId);
+    if (
+      backupDir === backupsRoot ||
+      !backupDir.startsWith(`${backupsRoot}${path.sep}`)
+    ) {
+      throw new Error(`Invalid backup snapshot ID: ${backupId}`);
+    }
     const mfPath = path.join(backupDir, "backup-manifest.json");
     if (!fs.existsSync(mfPath)) {
       throw new Error(`Backup snapshot not found: ${backupId}`);
     }
 
-    const manifest = parseJsonUnknown(
-      fs.readFileSync(mfPath, "utf8")
-    ) as BackupManifest;
-    for (const entry of manifest.entries) {
-      const targetDest = path.join(obsDir, entry.relativePath);
-      const savedCopy = path.join(backupDir, "files", entry.relativePath);
+    const parsed = parseJsonUnknown(fs.readFileSync(mfPath, "utf8"));
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      !Array.isArray((parsed as BackupManifest).entries)
+    ) {
+      throw new Error(`Invalid backup manifest: ${backupId}`);
+    }
+    const manifest = parsed as BackupManifest;
+    const filesRoot = path.resolve(backupDir, "files");
 
+    // Pre-validate every entry path strictly before performing any filesystem mutation.
+    const validatedEntries: Array<{
+      entry: BackupEntryRecord;
+      targetDest: string;
+      savedCopy: string;
+    }> = [];
+    for (const entry of manifest.entries) {
+      const rp = entry && typeof entry.relativePath === "string" ? entry.relativePath : "";
+      if (
+        !rp ||
+        rp.includes("..") ||
+        rp.includes("\0") ||
+        path.isAbsolute(rp) ||
+        rp.startsWith("/") ||
+        rp.startsWith("\\") ||
+        /^[A-Za-z]:/.test(rp)
+      ) {
+        throw new Error(`Refusing unsafe backup entry path: ${JSON.stringify(rp)}`);
+      }
+      const segments = rp.split(/[/\\]/);
+      if (segments.some((seg) => !seg || seg === "." || seg === "..")) {
+        throw new Error(`Refusing unsafe backup entry path: ${JSON.stringify(rp)}`);
+      }
+      const targetDest = path.resolve(obsDir, rp);
+      const savedCopy = path.resolve(filesRoot, rp);
+      if (
+        targetDest === obsDir ||
+        !targetDest.startsWith(`${obsDir}${path.sep}`) ||
+        savedCopy === filesRoot ||
+        !savedCopy.startsWith(`${filesRoot}${path.sep}`)
+      ) {
+        throw new Error(`Refusing backup entry escaping vault root: ${JSON.stringify(rp)}`);
+      }
+      validatedEntries.push({ entry, targetDest, savedCopy });
+    }
+
+    for (const { entry, targetDest, savedCopy } of validatedEntries) {
       if (!entry.existedBefore) {
         if (fs.existsSync(targetDest)) {
           fs.rmSync(targetDest, { recursive: true, force: true });
@@ -2263,6 +2456,7 @@ export class SyncEngine {
         this.togglePluginEnabledInVault(action.targetVaultPath, action.itemId, true);
       }
     } else if (action.category === "plugin-data") {
+      assertSafeEntryName(action.itemId);
       const srcDataPath = path.join(srcObs, "plugins", action.itemId, "data.json");
       const tgtDataPath = path.join(tgtObs, "plugins", action.itemId, "data.json");
       if (!fs.existsSync(srcDataPath)) return;
@@ -2282,6 +2476,40 @@ export class SyncEngine {
         rawTgt,
         state.customSecretPatterns
       );
+      const isolateChronicles =
+        state.syncCategories.isolateStudyChroniclesPerVault !== false;
+      if (
+        scrub.scrubbedData &&
+        typeof scrub.scrubbedData === "object" &&
+        !Array.isArray(scrub.scrubbedData)
+      ) {
+        const outObj = scrub.scrubbedData as Record<string, unknown>;
+        const tgtObj =
+          rawTgt && typeof rawTgt === "object" && !Array.isArray(rawTgt)
+            ? (rawTgt as Record<string, unknown>)
+            : null;
+        for (const isoKey of PER_VAULT_ISOLATED_SETTINGS_KEYS) {
+          if (tgtObj && isoKey in tgtObj) {
+            outObj[isoKey] = tgtObj[isoKey];
+          } else {
+            delete outObj[isoKey];
+          }
+        }
+        if (isolateChronicles) {
+          if (tgtObj && "studyChronicleStore" in tgtObj) {
+            outObj.studyChronicleStore = tgtObj.studyChronicleStore;
+          } else {
+            delete outObj.studyChronicleStore;
+          }
+        }
+      }
+      if (!isolateChronicles) {
+        const srcHistPath = path.join(srcObs, "plugins", action.itemId, "chronicle-history.json");
+        const tgtHistPath = path.join(tgtObs, "plugins", action.itemId, "chronicle-history.json");
+        if (fs.existsSync(srcHistPath)) {
+          atomicWriteFile(tgtHistPath, fs.readFileSync(srcHistPath));
+        }
+      }
       if (scrub.scrubbedKeyPaths.length > 0) {
         const key = `${action.targetVaultName}:${action.itemId}`;
         result.scrubbedKeysByTarget[key] = scrub.scrubbedKeyPaths;
@@ -2387,17 +2615,110 @@ export class SyncEngine {
     atomicWriteFile(tgtHkPath, JSON.stringify(next, null, 2) + "\n");
   }
 
+  private pluginDataNeedsSync(
+    state: SharedFleetState,
+    srcVaultPath: string,
+    tgtVaultPath: string,
+    pluginId: string
+  ): boolean {
+    try {
+      assertSafeEntryName(pluginId);
+    } catch {
+      return false;
+    }
+    const srcObs = this.getObsidianDir(srcVaultPath);
+    const tgtObs = this.getObsidianDir(tgtVaultPath);
+    const srcDataPath = path.join(srcObs, "plugins", pluginId, "data.json");
+    const tgtDataPath = path.join(tgtObs, "plugins", pluginId, "data.json");
+    if (!fs.existsSync(srcDataPath)) return false;
+    if (!fs.existsSync(tgtDataPath)) return true;
+
+    let rawSrc: unknown;
+    let rawTgt: unknown;
+    try {
+      rawSrc = parseJsonUnknown(fs.readFileSync(srcDataPath, "utf8"));
+      rawTgt = parseJsonUnknown(fs.readFileSync(tgtDataPath, "utf8"));
+    } catch {
+      return true;
+    }
+
+    const scrub = scrubSecretsFromJson(rawSrc, rawTgt, state.customSecretPatterns);
+    const isolateChronicles =
+      state.syncCategories.isolateStudyChroniclesPerVault !== false;
+
+    const compareSrc = stripVaultIsolatedSettingsKeys(
+      scrub.scrubbedData,
+      isolateChronicles
+    );
+    const compareTgt = stripVaultIsolatedSettingsKeys(
+      rawTgt,
+      isolateChronicles
+    );
+
+    if (canonicalJsonHash(compareSrc) !== canonicalJsonHash(compareTgt)) {
+      return true;
+    }
+
+    if (!isolateChronicles) {
+      const srcHistPath = path.join(srcObs, "plugins", pluginId, "chronicle-history.json");
+      const tgtHistPath = path.join(tgtObs, "plugins", pluginId, "chronicle-history.json");
+      if (fs.existsSync(srcHistPath)) {
+        if (!fs.existsSync(tgtHistPath)) return true;
+        try {
+          if (!fs.readFileSync(srcHistPath).equals(fs.readFileSync(tgtHistPath))) {
+            return true;
+          }
+        } catch {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
   private syncPluginDirectoryCode(srcDir: string, tgtDir: string): void {
     fs.mkdirSync(tgtDir, { recursive: true });
     this.copyDirectoryRecursive(srcDir, tgtDir, IGNORED_PLUGIN_ENTRIES);
+    this.pruneStaleEntriesRecursive(srcDir, tgtDir, IGNORED_PLUGIN_ENTRIES);
+  }
 
-    const srcEntries = new Set(fs.readdirSync(srcDir));
-    for (const tgtEntry of fs.readdirSync(tgtDir)) {
-      if (IGNORED_PLUGIN_ENTRIES.has(tgtEntry) || tgtEntry.includes(".vfs-tmp-")) {
+  private pruneStaleEntriesRecursive(
+    srcDir: string,
+    tgtDir: string,
+    ignoreNames: Set<string>
+  ): void {
+    const lowerIgnore = normalizeIgnoreSet(ignoreNames);
+    const srcByName = new Map<string, fs.Dirent>();
+    for (const ent of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      if (isIgnoredEntryName(ent.name, lowerIgnore)) {
         continue;
       }
-      if (!srcEntries.has(tgtEntry)) {
-        fs.rmSync(path.join(tgtDir, tgtEntry), { recursive: true, force: true });
+      srcByName.set(ent.name, ent);
+    }
+
+    for (const tgtEnt of fs.readdirSync(tgtDir, { withFileTypes: true })) {
+      if (isIgnoredEntryName(tgtEnt.name, lowerIgnore)) {
+        continue;
+      }
+      const srcEnt = srcByName.get(tgtEnt.name);
+      const tgtFull = path.join(tgtDir, tgtEnt.name);
+      if (!srcEnt) {
+        fs.rmSync(tgtFull, { recursive: true, force: true });
+      } else if (tgtEnt.isDirectory() && srcEnt.isDirectory()) {
+        this.pruneStaleEntriesRecursive(
+          path.join(srcDir, srcEnt.name),
+          tgtFull,
+          lowerIgnore
+        );
+      } else if (tgtEnt.isDirectory() !== srcEnt.isDirectory()) {
+        fs.rmSync(tgtFull, { recursive: true, force: true });
+        const srcFull = path.join(srcDir, srcEnt.name);
+        if (srcEnt.isDirectory()) {
+          this.copyDirectoryRecursive(srcFull, tgtFull, lowerIgnore);
+        } else if (srcEnt.isFile()) {
+          atomicWriteFile(tgtFull, fs.readFileSync(srcFull));
+        }
       }
     }
   }
@@ -2407,16 +2728,17 @@ export class SyncEngine {
     tgtDir: string,
     ignoreNames: Set<string>
   ): void {
+    const lowerIgnore = normalizeIgnoreSet(ignoreNames);
     fs.mkdirSync(tgtDir, { recursive: true });
     const entries = fs.readdirSync(srcDir, { withFileTypes: true });
     for (const entry of entries) {
-      if (ignoreNames.has(entry.name) || entry.name.includes(".vfs-tmp-")) {
+      if (isIgnoredEntryName(entry.name, lowerIgnore)) {
         continue;
       }
       const srcFull = path.join(srcDir, entry.name);
       const tgtFull = path.join(tgtDir, entry.name);
       if (entry.isDirectory()) {
-        this.copyDirectoryRecursive(srcFull, tgtFull, ignoreNames);
+        this.copyDirectoryRecursive(srcFull, tgtFull, lowerIgnore);
       } else if (entry.isFile()) {
         atomicWriteFile(tgtFull, fs.readFileSync(srcFull));
       }
@@ -2447,10 +2769,12 @@ export class SyncEngine {
           act.operation === "update" ||
           act.operation === "remove"
         ) {
+          assertSafeEntryName(act.itemId);
           relPathsToTrack.set(path.join("plugins", act.itemId), true);
         }
         relPathsToTrack.set("community-plugins.json", false);
       } else if (act.category === "plugin-data") {
+        assertSafeEntryName(act.itemId);
         relPathsToTrack.set(path.join("plugins", act.itemId, "data.json"), false);
       } else if (act.category === "snippet") {
         if (
@@ -2458,6 +2782,7 @@ export class SyncEngine {
           act.operation === "update" ||
           act.operation === "remove"
         ) {
+          assertSafeEntryName(act.itemId);
           relPathsToTrack.set(path.join("snippets", `${act.itemId}.css`), false);
         }
         relPathsToTrack.set("appearance.json", false);
@@ -2465,6 +2790,7 @@ export class SyncEngine {
         if (act.operation === "enable-state") {
           relPathsToTrack.set("appearance.json", false);
         } else {
+          assertSafeEntryName(act.itemId);
           relPathsToTrack.set(path.join("themes", act.itemId), true);
           if (act.operation === "remove") {
             relPathsToTrack.set("appearance.json", false);
@@ -2520,17 +2846,99 @@ export class SyncEngine {
     return manifest;
   }
 
+  public createTargetBackup(
+    targetVaultPath: string,
+    targetVaultName: string,
+    sourceVaultName: string,
+    summary: string,
+    relPaths: Array<{ relativePath: string; isDirectory?: boolean }>,
+    maxBackups = 10
+  ): BackupManifest | null {
+    const obsDir = path.resolve(this.getObsidianDir(targetVaultPath));
+    const deduped = new Map<string, boolean>();
+    for (const item of relPaths) {
+      const rp = String(item.relativePath || "");
+      if (!rp || rp.includes("..") || rp.includes("\0") || path.isAbsolute(rp)) continue;
+      const resolved = path.resolve(obsDir, rp);
+      if (!resolved.startsWith(`${obsDir}${path.sep}`)) continue;
+      deduped.set(rp, Boolean(item.isDirectory));
+    }
+    if (deduped.size === 0) return null;
+
+    const backupId =
+      new Date().toISOString().replace(/[:.]/g, "-") +
+      "-" +
+      Math.random().toString(36).slice(2, 6);
+    const backupsRoot = path.join(obsDir, ".vault-fleet-backups");
+    const backupDir = path.join(backupsRoot, backupId);
+    const filesDir = path.join(backupDir, "files");
+    fs.mkdirSync(filesDir, { recursive: true });
+    const entries: BackupEntryRecord[] = [];
+
+    for (const [relPath, isDir] of deduped.entries()) {
+      const fullTarget = path.join(obsDir, relPath);
+      const existedBefore = fs.existsSync(fullTarget);
+      entries.push({ relativePath: relPath, existedBefore, isDirectory: isDir });
+      if (existedBefore) {
+        const destCopy = path.join(filesDir, relPath);
+        if (isDir) {
+          this.copyDirectoryRecursive(
+            fullTarget,
+            destCopy,
+            new Set([".git", "node_modules"])
+          );
+        } else {
+          atomicWriteFile(destCopy, fs.readFileSync(fullTarget));
+        }
+      }
+    }
+
+    const manifest: BackupManifest = {
+      backupId,
+      createdAt: new Date().toISOString(),
+      sourceVaultName,
+      targetVaultPath,
+      targetVaultName,
+      summary,
+      entries,
+    };
+
+    atomicWriteFile(
+      path.join(backupDir, "backup-manifest.json"),
+      JSON.stringify(manifest, null, 2) + "\n"
+    );
+    this.pruneOldBackups(targetVaultPath, Math.max(1, maxBackups));
+    return manifest;
+  }
+
+  public installPluginFromVault(
+    sourceVaultPath: string,
+    targetVaultPath: string,
+    pluginId: string
+  ): boolean {
+    try {
+      assertSafeEntryName(pluginId);
+    } catch {
+      return false;
+    }
+    const srcDir = path.join(this.getObsidianDir(sourceVaultPath), "plugins", pluginId);
+    const dstDir = path.join(this.getObsidianDir(targetVaultPath), "plugins", pluginId);
+    if (!fs.existsSync(srcDir) || !fs.existsSync(path.join(srcDir, "manifest.json"))) {
+      return false;
+    }
+    this.copyDirectoryRecursive(srcDir, dstDir, IGNORED_PLUGIN_ENTRIES);
+    return true;
+  }
+
   private pruneOldBackups(vaultPath: string, maxBackups: number): void {
     const all = this.listVaultBackups(vaultPath);
     if (all.length <= maxBackups) return;
 
-    const obsDir = this.getObsidianDir(vaultPath);
     for (const old of all.slice(maxBackups)) {
-      const dir = path.join(obsDir, ".vault-fleet-backups", old.backupId);
       try {
-        fs.rmSync(dir, { recursive: true, force: true });
+        this.deleteVaultBackup(vaultPath, old.backupId);
       } catch {
-        // Ignore cleanup failure
+        // Ignore cleanup failure or invalid backup ID
       }
     }
   }
