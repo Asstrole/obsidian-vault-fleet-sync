@@ -1339,7 +1339,6 @@ export class FleetMatrixView extends ItemView {
 
     const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
     const actStack = actTd.createDiv({ cls: "vfs-actions-stack" });
-    const actWrap = actStack.createDiv({ cls: "vfs-actions-subrow" });
 
     const preferredSrc =
       row.byVault[this.selectedSourceVaultPath]?.codeHash === row.bestCodeHash
@@ -1357,7 +1356,7 @@ export class FleetMatrixView extends ItemView {
       cls: "vfs-mini-btn is-row-primary",
       text: "Push newest →",
     });
-    actStack.prepend(broadcastBtn);
+    const actWrap = actStack.createDiv({ cls: "vfs-actions-subrow" });
     broadcastBtn.disabled = needing.length === 0;
     setTip(
       broadcastBtn,
@@ -3267,7 +3266,6 @@ export class FleetMatrixView extends ItemView {
     // Row actions
     const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
     const hkActStack = actTd.createDiv({ cls: "vfs-actions-stack is-compact-stack" });
-    const actWrap = hkActStack.createDiv({ cls: "vfs-actions-subrow" });
     const missingTargets =
       srcBindings === null
         ? []
@@ -3284,7 +3282,7 @@ export class FleetMatrixView extends ItemView {
       cls: "vfs-mini-btn is-row-primary",
       text: "Push →",
     });
-    hkActStack.prepend(pushBtn);
+    const actWrap = hkActStack.createDiv({ cls: "vfs-actions-subrow" });
     pushBtn.disabled = srcBindings === null || missingTargets.length === 0;
     setTip(
       pushBtn,
