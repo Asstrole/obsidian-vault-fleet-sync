@@ -4,7 +4,7 @@
 <br>
 <img src="docs/aporia-atelier-orb.svg" width="140" alt="Aporia Atelier Emblem (Beta)">
 <br>
-<img src="docs/release-date-badge.svg" height="26" alt="Public Beta Release · December 25, 2026">
+<img src="docs/release-date-badge.svg" height="26" alt="Public Beta · Zotero 7–11 &amp; Obsidian">
 
 <h1>Vault Fleet Sync</h1>
 

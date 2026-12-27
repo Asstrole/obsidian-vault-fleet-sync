@@ -37,7 +37,7 @@
       shortLabel: "L0 · LIBRARY",
       stepLabel: "L0 Library",
       stageName: "Library Ingest & Hygiene",
-      tagline: "Connect Zotero 7–10 locally, read PDFs in-tab, and keep metadata, filenames, and citations spotless.",
+      tagline: "Connect Zotero 7–11 locally, read PDFs in-tab, and keep metadata, filenames, and citations spotless.",
       colorDark: "#f87171",
       colorLight: "#b91c1c",
       bgDark: "rgba(248, 113, 113, 0.14)",
@@ -48,7 +48,7 @@
       obsidianPluginName: "Zotero Desk",
       obsidianOpenCmd: "taxonomy-zotero-sync:open-command-center",
       zoteroPluginName: "Library Sentinel",
-      receivesFrom: "Raw PDFs, Zotero 7–10 Personal & Group libraries, tablet/e-ink annotations, and bibliography lists.",
+      receivesFrom: "Raw PDFs, Zotero 7–11 Personal & Group libraries, tablet/e-ink annotations, and bibliography lists.",
       doesHere: "Browse 3-pane libraries over localhost:23119, read/code PDFs in-tab, customize Literature Note templates, lint APA 7 titles, merge tag case-collisions, normalize PDF filenames, upgrade preprints, and chase references.",
       handsOffTo: "Clean Literature Notes (with anti-overwrite sync zones) and PDFs ready for Layer 1 Coding and Layer 2 AI Triage.",
       workflows: [
@@ -56,7 +56,7 @@
         "Run Hygiene Sentinel to fix APA 7 titles, #llm/#LLM tag collisions, and messy arXiv PDF filenames before citing.",
         "Use Dual-PDF Dialectical Split to place two conflicting papers side-by-side and emit provenance-ready quote pairs.",
       ],
-      methodsNote: "Bibliographic records, PDF attachments, and citekey metadata were organized locally via Zotero 7–10 and audited for APA 7 title casing, duplicate entries, and preprint publication updates prior to coding.",
+      methodsNote: "Bibliographic records, PDF attachments, and citekey metadata were organized locally via Zotero 7–11 and audited for APA 7 title casing, duplicate entries, and preprint publication updates prior to coding.",
     },
     {
       id: "l1",
@@ -3124,7 +3124,7 @@
       repo: "zotero-library-sentinel",
       name: "Library Sentinel",
       platform: "zotero",
-      platformLabel: "Zotero 7–10",
+      platformLabel: "Zotero 7–11",
       layer: "L0",
       stageId: "l0",
       pillLabel: "L0 · SENTINEL",
@@ -3160,7 +3160,7 @@
       repo: "zotero-taxonomy-notetaker",
       name: "Taxonomy Note-Taker",
       platform: "zotero",
-      platformLabel: "Zotero 7–10",
+      platformLabel: "Zotero 7–11",
       layer: "L1",
       stageId: "l1",
       pillLabel: "L1 · CODING",
@@ -3214,7 +3214,7 @@
       repo: "zotero-taxonomy-triage",
       name: "Taxonomy Triage",
       platform: "zotero",
-      platformLabel: "Zotero 7–10",
+      platformLabel: "Zotero 7–11",
       layer: "L2",
       stageId: "l2",
       pillLabel: "L2 · TRIAGE",
@@ -3250,7 +3250,7 @@
       repo: "zotero-taxonomy-constellation",
       name: "Taxonomy Constellation",
       platform: "zotero",
-      platformLabel: "Zotero 7–10",
+      platformLabel: "Zotero 7–11",
       layer: "L3",
       stageId: "l3",
       pillLabel: "L3 · SYNTHESIS",
@@ -3304,7 +3304,7 @@
       repo: "zotero-citation-provenance",
       name: "Citation Provenance",
       platform: "zotero",
-      platformLabel: "Zotero 7–10",
+      platformLabel: "Zotero 7–11",
       layer: "L4",
       stageId: "l4",
       pillLabel: "L4 · AUDIT",
@@ -3340,7 +3340,7 @@
       repo: "zotero-atelier-organon",
       name: "Atelier Organon",
       platform: "zotero",
-      platformLabel: "Zotero 7–10",
+      platformLabel: "Zotero 7–11",
       layer: "L5",
       stageId: "l5-ai",
       pillLabel: "L5 · WORKBENCH",
@@ -4141,7 +4141,7 @@
       // Step 3: Local Zotero + Obsidian Stores
       `<g class="aa-sguide-svg-step" data-guide-step="3">`,
       `<rect x="454" y="34" width="138" height="58" rx="8" fill="${p.card}" stroke="${p.cyan}" stroke-width="1.3"/>`,
-      `<text x="464" y="52" font-family="${p.font}" font-size="10.4" font-weight="700" fill="${p.fg}">3. Zotero 7–10</text>`,
+      `<text x="464" y="52" font-family="${p.font}" font-size="10.4" font-weight="700" fill="${p.fg}">3. Zotero 7–11</text>`,
       `<text x="464" y="67" font-family="${p.font}" font-size="9.2" fill="${p.muted}">:23119 + immutable</text>`,
       `<text x="464" y="80" font-family="${p.mono}" font-size="8.8" fill="${p.cyan}">RO zotero.sqlite</text>`,
       `</g>`,
@@ -4263,7 +4263,7 @@
         `<rect x="192" y="83" width="212" height="19" rx="4" fill="${p.cardAlt}"/>`,
         `<text x="198" y="96" font-family="${p.mono}" font-size="8.6" fill="${p.fg}">Dolese (2026) Agency</text>`,
         `<rect x="332" y="86" width="34" height="13" rx="4" fill="${p.card}" stroke="${p.amber}"/><text x="349" y="95.5" text-anchor="middle" font-family="${p.mono}" font-size="8" font-weight="700" fill="${p.amber}">Skim</text>`,
-        `<text x="192" y="118" font-family="${p.font}" font-size="8.9" fill="${p.muted}">Right-click parity with Zotero 7–10</text>`,
+        `<text x="192" y="118" font-family="${p.font}" font-size="8.9" fill="${p.muted}">Right-click parity with Zotero 7–11</text>`,
         `</g>`,
         // Pane 3: Inspector & Write Bridge
         `<g class="aa-sguide-svg-step" data-guide-step="3">`,
@@ -4826,14 +4826,107 @@
     return deckParts.join("");
   }
 
-  const STUDIO_GUIDE_CATALOG = {
-    "zotero-desk": {
+  const _sharedStudioGuideFactories =
+    typeof globalThis !== "undefined" && globalThis
+      ? (globalThis.__aporiaStudioGuideFactories =
+          globalThis.__aporiaStudioGuideFactories || Object.create(null))
+      : Object.create(null);
+
+  const _GUIDE_STAGE_FALLBACK = {
+    "zotero-desk": { stageId: "l0", title: "Zotero Desk — Visual Studio Guide" },
+    "template-studio": { stageId: "l0", title: "Visual Import Template Studio — Guide" },
+    "library-sentinel": { stageId: "l0", title: "Library Sentinel — Hygiene Guide" },
+    "taxonomy-notetaker": { stageId: "l1", title: "Taxonomy Note-Taker — Coding Studio Guide" },
+    "taxonomy-digest": { stageId: "l1", title: "Interactive Taxonomy Digest — Guide" },
+    "nested-tag-tree": { stageId: "l1", title: "Nested Tag Tree Explorer — Guide" },
+    "qualitative-studio": { stageId: "l15", title: "Qualitative Studio — CAQDAS Guide" },
+    "research-radar": { stageId: "l2", title: "Research Radar — Inspector Guide" },
+    "taxonomy-constellation": { stageId: "l3", title: "Taxonomy Constellation — Synthesis Guide" },
+    "evidence-loom": { stageId: "l35", title: "Evidence Loom — Manuscript Weaver Guide" },
+    "citation-provenance": { stageId: "l4", title: "Citation Provenance — Auditor Guide" },
+    "atelier-organon": { stageId: "l5", title: "Atelier Organon — Workbench Guide" },
+    "blueprint-studio": { stageId: "l5", title: "Blueprint Studio — Slash Pack Guide" },
+    "suite-doctor": { stageId: "l5", title: "Organon Suite Doctor — Diagnostics Guide" },
+    "vault-fleet-sync": { stageId: "l5", title: "Vault Fleet Sync — Multi-Vault Guide" },
+  };
+
+  function _buildFallbackStudioGuideSpec(id) {
+    const meta = _GUIDE_STAGE_FALLBACK[id] || { stageId: "l2", title: "Aporia Atelier — Studio Guide" };
+    const st = getPipelineStageById(meta.stageId) || PIPELINE_STAGES[0];
+    return {
+      id,
+      stageId: st.id,
+      pluginIdObsidian: st.obsidianPluginId || "",
+      title: meta.title,
+      subtitle: st.tagline,
+      methodsNote: st.methodsNote || "",
+      tabs: [
+        {
+          id: "overview",
+          aliases: ["anatomy"],
+          label: "1 · Stage Overview",
+          dotDark: st.colorDark,
+          dotLight: st.colorLight,
+          kicker: st.shortLabel + " · " + st.stageName.toUpperCase(),
+          badge: "On-Demand Guide",
+          title: st.stageName,
+          summary: st.doesHere,
+          diagram: {
+            archetype: "four-step-flow",
+            tone: "violet",
+            header: st.shortLabel + " — " + st.stageName.toUpperCase(),
+            stages: [
+              { kicker: "INPUTS", title: "Receives From", line1: sgClip(st.receivesFrom, 26), line2: "Local plain files", pill: st.layerCode, tone: "cyan" },
+              { kicker: "CORE", title: st.obsidianPluginName || st.zoteroPluginName, line1: sgClip(st.tagline, 26), line2: "Offline-first core", pill: "MIT Open", tone: "violet" },
+              { kicker: "HANDOFF", title: "Feeds Next Stage", line1: sgClip(st.handsOffTo, 26), line2: "Clean YAML & MD", pill: "Zero Lock-In", tone: "emerald" },
+              { kicker: "PIPELINE", title: "Full L0 → L5 Map", line1: "Click Pipeline Guide", line2: "below for all stages", pill: "11 Stages", tone: "amber" },
+            ],
+          },
+          cards: (st.workflows || []).map((w, idx) => ({
+            step: idx + 1,
+            tag: st.shortLabel,
+            heading: "Workflow " + (idx + 1),
+            tone: idx === 0 ? "cyan" : idx === 1 ? "violet" : "emerald",
+            bullets: [w],
+          })),
+          tip: "Install or enable " + (st.obsidianPluginName || st.zoteroPluginName) + " to unlock its full multi-tab interactive Visual Studio Guide.",
+        },
+      ],
+    };
+  }
+
+  const STUDIO_GUIDE_CATALOG = {};
+  function _defineLazyStudioGuide(id, factoryFn) {
+    if (typeof factoryFn === "function") {
+      _sharedStudioGuideFactories[id] = factoryFn;
+    }
+    let cached = null;
+    Object.defineProperty(STUDIO_GUIDE_CATALOG, id, {
+      enumerable: true,
+      configurable: true,
+      get: function () {
+        if (cached) return cached;
+        const fn = typeof factoryFn === "function" ? factoryFn : _sharedStudioGuideFactories[id];
+        if (typeof fn === "function") {
+          cached = fn();
+          return cached;
+        }
+        return _buildFallbackStudioGuideSpec(id);
+      },
+    });
+  }
+
+  _defineLazyStudioGuide(
+    "zotero-desk",
+    typeof __AA_STRIP_GUIDE_ZOTERO_DESK__ === "undefined"
+      ? function () {
+          return {
       id: "zotero-desk",
       stageId: "l0",
       pluginIdObsidian: "taxonomy-zotero-sync",
       title: "Zotero Desk — Visual Library, Reader & 2-Way Sync Guide",
-      subtitle: "Zero-cloud local Zotero 7–10 bridge (:23119), 5-state self-healing 2-way sync, in-tab PDF coding, Dual-PDF split, Template Studio, and 9-tab Library Sentinel hygiene.",
-      methodsNote: "Bibliographic metadata, PDF attachments, and citekey records were synchronized locally between Zotero 7–10 and Obsidian Markdown notes using surgical sync-zone delimiters and audited for APA 7 title hygiene prior to coding.",
+      subtitle: "Zero-cloud local Zotero 7–11 bridge (:23119), 5-state self-healing 2-way sync, in-tab PDF coding, Dual-PDF split, Template Studio, and 9-tab Library Sentinel hygiene.",
+      methodsNote: "Bibliographic metadata, PDF attachments, and citekey records were synchronized locally between Zotero 7–11 and Obsidian Markdown notes using surgical sync-zone delimiters and audited for APA 7 title hygiene prior to coding.",
       tabs: [
         {
           id: "library-sync",
@@ -4844,7 +4937,7 @@
           kicker: "TAB 1 · LOCAL API (:23119) · WRITE BRIDGE · 5-STATE TRAFFIC LIGHTS",
           badge: "Zero Cloud Lock-In",
           title: "3-Pane Zotero Library, Reading Tiers & Self-Healing 2-Way Sync",
-          summary: "Browse Personal and Group Zotero 7–10 libraries, nested collections, Saved Searches, and Trash directly inside Obsidian over localhost:23119 with zero Zotero Web API key required.",
+          summary: "Browse Personal and Group Zotero 7–11 libraries, nested collections, Saved Searches, and Trash directly inside Obsidian over localhost:23119 with zero Zotero Web API key required.",
           diagram: { archetype: "workspace-leds", tone: "red", header: "3-PANE ZOTERO LIBRARY × LOCALHOST:23119 WRITE BRIDGE × 5-STATE LED TELEMETRY" },
           cards: [
             {
@@ -4899,7 +4992,7 @@
           kicker: "TAB 2 · IN-TAB PDF.JS READER · DUAL-PDF SPLIT · EXACT-RECT BACK-LINKS",
           badge: "Eye-Safe Dark / OLED",
           title: "9-Slot In-Tab PDF Coding, Dialectical Dual-PDF & Deep-Link Jump Back",
-          summary: "Read, highlight, underline, area-crop figures, and compare two conflicting papers side-by-side in 5 eye-safe paper themes — every highlight writes back to Zotero 7–10 automatically.",
+          summary: "Read, highlight, underline, area-crop figures, and compare two conflicting papers side-by-side in 5 eye-safe paper themes — every highlight writes back to Zotero 7–11 automatically.",
           diagram: { archetype: "dual-pdf-deeplink", tone: "cyan", header: "IN-TAB 9-SLOT PDF CODING · DUAL-PDF DIALECTICAL SPLIT · EXACT-COORDINATE BACK-LINKS" },
           cards: [
             {
@@ -5044,7 +5137,7 @@
               tone: "teal",
               bullets: [
                 "Uses CIE76 $L^*a^*b^*$ perceptual distance (rather than naive RGB math) so warm golds, corals, mints, and violets snap to your active 9-slot palette accurately.",
-                "Strictly emits Zotero 7–10 compliant lowercase `#rrggbb` hex values over the Write Bridge."
+                "Strictly emits Zotero 7–11 compliant lowercase `#rrggbb` hex values over the Write Bridge."
               ]
             },
             {
@@ -5205,9 +5298,16 @@
           tip: "Pipeline Handoff: L0 Zotero Desk feeds clean, sync-fenced Literature Notes and PDFs directly into L1 Taxonomy Note-Taker, L1.5 Qualitative Studio, and L2 Taxonomy Triage."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "template-studio": {
+  _defineLazyStudioGuide(
+    "template-studio",
+    typeof __AA_STRIP_GUIDE_TEMPLATE_STUDIO__ === "undefined"
+      ? function () {
+          return {
       id: "template-studio",
       stageId: "l0",
       pluginIdObsidian: "taxonomy-zotero-sync",
@@ -5476,9 +5576,16 @@
           tip: "Always click 'Insert Starter' first when authoring a custom .md template so your TNT_SYNC_START/END and NOTES_START/END fences are pre-wired cleanly."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "library-sentinel": {
+  _defineLazyStudioGuide(
+    "library-sentinel",
+    typeof __AA_STRIP_GUIDE_LIBRARY_SENTINEL__ === "undefined"
+      ? function () {
+          return {
       id: "library-sentinel",
       stageId: "l0-sentinel",
       pluginIdObsidian: "taxonomy-zotero-sync",
@@ -5774,7 +5881,7 @@
             tone: "amber",
             header: "PDF READER SELECTION → CITATION CHASER → OA PDF + DC:RELATION → CHRONICLE WATCH",
             stages: [
-              { kicker: "PDF READER", title: "Select Reference", line1: "Right-click 12+ chars:", line2: "Chase Cited Reference…", pill: "Zotero 7–10 Safe", tone: "cyan" },
+              { kicker: "PDF READER", title: "Select Reference", line1: "Right-click 12+ chars:", line2: "Chase Cited Reference…", pill: "Zotero 7–11 Safe", tone: "cyan" },
               { kicker: "RESOLVE", title: "Crossref + Unpaywall", line1: "Extracts DOI, arXiv,", line2: "authors, year & venue", pill: "Live Parse Chips", tone: "violet" },
               { kicker: "IMPORT + LINK", title: "OA PDF & dc:relation", line1: "Imports item + OA PDF", line2: "& links citing <-> cited", pill: "Gold Graph Edge", tone: "emerald" },
               { kicker: "CHRONICLE", title: "Auto / On / Off Watch", line1: "Flags 🟠 stale stages", line2: "when cohort changes", pill: "6 Hygiene Triggers", tone: "amber" },
@@ -5824,9 +5931,16 @@
           tip: "In Command Center → Study Chronicle, keep Sentinel Staleness Watch on 'Auto' (default) to monitor your active study continuously while keeping archived studies quiet."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "taxonomy-notetaker": {
+  _defineLazyStudioGuide(
+    "taxonomy-notetaker",
+    typeof __AA_STRIP_GUIDE_TAXONOMY_NOTETAKER__ === "undefined"
+      ? function () {
+          return {
       id: "taxonomy-notetaker",
       stageId: "l1",
       pluginIdObsidian: "taxonomy-notetaker",
@@ -5844,7 +5958,7 @@
           kicker: "TAB 1 · 9 SEMANTIC SLOTS (ALT+1..9) · 3 CODING MODES · FLOATING BAR & EDGE RAIL",
           badge: "Obsidian + Zotero Parity",
           title: "9-Slot 3-Mode Semantic Coding Bench & Marathon Vertical Edge Rail",
-          summary: "Turn every Obsidian Markdown note and Zotero 7–10 ProseMirror note into a rapid keyboard-first coding bench where every color carries explicit epistemological meaning.",
+          summary: "Turn every Obsidian Markdown note and Zotero 7–11 ProseMirror note into a rapid keyboard-first coding bench where every color carries explicit epistemological meaning.",
           diagram: { archetype: "nine-slot-bench", tone: "teal", header: "9-SLOT CHROMATIC SPINE × 3 ORTHOGONAL MODES × DOCKABLE MARATHON EDGE RAIL" },
           cards: [
             {
@@ -6148,7 +6262,7 @@
               heading: "1-Click External Tablet / E-Ink Highlight Snap",
               tone: "cyan",
               bullets: [
-                "Normalize external iPad, Boox, or reMarkable PDF annotation colors to your active 9-slot palette in perceptual CIE76 Lab space (emitting strict lowercase `#rrggbb` for Zotero 7–10)."
+                "Normalize external iPad, Boox, or reMarkable PDF annotation colors to your active 9-slot palette in perceptual CIE76 Lab space (emitting strict lowercase `#rrggbb` for Zotero 7–11)."
               ]
             },
             {
@@ -6164,9 +6278,16 @@
           tip: "Pipeline Handoff: Every 9-slot highlight and #subcode you create in L1 flows directly into L1.5 Qualitative Studio, L2 Taxonomy Triage, and L3 Taxonomy Constellation."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "taxonomy-digest": {
+  _defineLazyStudioGuide(
+    "taxonomy-digest",
+    typeof __AA_STRIP_GUIDE_TAXONOMY_DIGEST__ === "undefined"
+      ? function () {
+          return {
       id: "taxonomy-digest",
       stageId: "l1",
       pluginIdZotero: "zotero-taxonomy-notetaker@asstrole",
@@ -6421,9 +6542,16 @@
           tip: "Embed exported Digest .svg Visual Boards directly inside Obsidian notes (`![[Board.svg]]`) for crisp retina vector rendering at any zoom level."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "nested-tag-tree": {
+  _defineLazyStudioGuide(
+    "nested-tag-tree",
+    typeof __AA_STRIP_GUIDE_NESTED_TAG_TREE__ === "undefined"
+      ? function () {
+          return {
       id: "nested-tag-tree",
       stageId: "l1",
       pluginIdObsidian: "taxonomy-constellation",
@@ -6701,9 +6829,16 @@
           tip: "Multi-monitor workflow: keep Taxonomy Constellation or Nested Tag Tree full-screen on Display 1, and click [⧉] to pop primary PDFs/notes onto Display 2."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "qualitative-studio": {
+  _defineLazyStudioGuide(
+    "qualitative-studio",
+    typeof __AA_STRIP_GUIDE_QUALITATIVE_STUDIO__ === "undefined"
+      ? function () {
+          return {
       id: "qualitative-studio",
       stageId: "l15",
       pluginIdObsidian: "qualitative-studio",
@@ -7094,9 +7229,16 @@
           tip: "Committee members use NVivo or ATLAS.ti? Hand them your exported .qdpx archive — every plain-Markdown highlight, hierarchy level, and analytical memo opens natively in their software."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "research-radar": {
+  _defineLazyStudioGuide(
+    "research-radar",
+    typeof __AA_STRIP_GUIDE_RESEARCH_RADAR__ === "undefined"
+      ? function () {
+          return {
       id: "research-radar",
       stageId: "l2",
       pluginIdObsidian: "taxonomy-pdf-triage",
@@ -7113,7 +7255,7 @@
           kicker: "TAB 1 · LIVE ACTIVE-NOTE / ZOTERO-ITEM HEADS-UP RADAR · 1-CLICK TRIAGE LAUNCH",
           badge: "260px Narrow-Sidebar Safe",
           title: "Instant Heads-Up Inspection as You Browse Papers & Notes",
-          summary: "Docked in Obsidian's right sidebar and Zotero 7–10's Item Pane, Research Radar updates automatically as you switch files or Zotero items — showing triage status and objective fit at a glance.",
+          summary: "Docked in Obsidian's right sidebar and Zotero 7–11's Item Pane, Research Radar updates automatically as you switch files or Zotero items — showing triage status and objective fit at a glance.",
           diagram: {
             archetype: "four-step-flow",
             tone: "cyan",
@@ -7350,9 +7492,16 @@
           tip: "Hover any orange lamp in Research Radar to read the exact staleness reason (e.g., 'Upstream L2 output changed' or 'Library Sentinel: 1 preprint upgrade candidate')."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "taxonomy-constellation": {
+  _defineLazyStudioGuide(
+    "taxonomy-constellation",
+    typeof __AA_STRIP_GUIDE_TAXONOMY_CONSTELLATION__ === "undefined"
+      ? function () {
+          return {
       id: "taxonomy-constellation",
       stageId: "l3",
       pluginIdObsidian: "taxonomy-constellation",
@@ -7744,9 +7893,16 @@
           tip: "Every Constellation export in _Constellation_Exports/ supports 1-click '🎁 + Share Kit' staging and records graph metrics into Study Chronicle (L3)."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "evidence-loom": {
+  _defineLazyStudioGuide(
+    "evidence-loom",
+    typeof __AA_STRIP_GUIDE_EVIDENCE_LOOM__ === "undefined"
+      ? function () {
+          return {
       id: "evidence-loom",
       stageId: "l35",
       pluginIdObsidian: "evidence-loom",
@@ -8130,9 +8286,16 @@
           tip: "Pipeline Handoff: After compiling your `.md` or `.docx` in L3.5 Evidence Loom, click straight into L4 Citation Provenance for final verbatim quote & retraction certification."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "citation-provenance": {
+  _defineLazyStudioGuide(
+    "citation-provenance",
+    typeof __AA_STRIP_GUIDE_CITATION_PROVENANCE__ === "undefined"
+      ? function () {
+          return {
       id: "citation-provenance",
       stageId: "l4",
       pluginIdObsidian: "citation-provenance",
@@ -8307,7 +8470,7 @@
               tone: "amber",
               bullets: [
                 "The recessed 2-Deck Command Bezel pairs a Forensic Chronometer + 10-Segment Integrity Meter with an interactive **`4×2` 8-Lamp LED Annunciator** (`EXACT`, `VARIANCE`, `PAGE #`, `UNVERIF`, `MISS REF`, `ORPHAN`, `NO SRC`, `SHIELD`) using `aria-pressed` click-to-filter + `Lamp Filter: <LABEL> (N) [Show All ×]`.",
-                "In Zotero 7–10, the matching **`3×2` 6-Lamp `Provenance Shield`** Item-Pane card mirrors per-item verification flags."
+                "In Zotero 7–11, the matching **`3×2` 6-Lamp `Provenance Shield`** Item-Pane card mirrors per-item verification flags."
               ]
             },
             {
@@ -8399,7 +8562,7 @@
               ]
             }
           ],
-          tip: "In Zotero 7–10, the docked Provenance Shield Item-Pane card also lets you check any selected library item's citation & retraction status in one glance."
+          tip: "In Zotero 7–11, the docked Provenance Shield Item-Pane card also lets you check any selected library item's citation & retraction status in one glance."
         },
         {
           id: "certificates-print",
@@ -8464,9 +8627,16 @@
           tip: "Include your 100/100 Provenance Certificate inside a Share Kit .zip whenever submitting dissertation chapters to your chair or co-authors."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "atelier-organon": {
+  _defineLazyStudioGuide(
+    "atelier-organon",
+    typeof __AA_STRIP_GUIDE_ATELIER_ORGANON__ === "undefined"
+      ? function () {
+          return {
       id: "atelier-organon",
       stageId: "l5-ai",
       pluginIdObsidian: "atelier-organon",
@@ -8787,9 +8957,16 @@
           tip: "Want to inspect how aporia-atelier-mcp connects external agents? Click the 'L5 · WORKBENCH' stage pill in the header above and select 'L5 Fleet & MCP'!"
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "blueprint-studio": {
+  _defineLazyStudioGuide(
+    "blueprint-studio",
+    typeof __AA_STRIP_GUIDE_BLUEPRINT_STUDIO__ === "undefined"
+      ? function () {
+          return {
       id: "blueprint-studio",
       stageId: "l5-ai",
       pluginIdObsidian: "atelier-organon",
@@ -9048,9 +9225,16 @@
           tip: "Exported Blueprint Packs contain zero API keys or vault note contents — making them 100% safe to share with students, co-authors, or lab teammates."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "suite-doctor": {
+  _defineLazyStudioGuide(
+    "suite-doctor",
+    typeof __AA_STRIP_GUIDE_SUITE_DOCTOR__ === "undefined"
+      ? function () {
+          return {
       id: "suite-doctor",
       stageId: "l5-doctor",
       pluginIdObsidian: "atelier-organon",
@@ -9306,9 +9490,16 @@
           tip: "Shortcuts anywhere in Suite Doctor: F4 opens/focuses · Ctrl+V pastes clipboard image to Cart · Esc closes Lightbox → Drawer → Picker → Modal one layer at a time."
         }
       ]
-    },
+    };
+        }
+      : null
+  );
 
-    "vault-fleet-sync": {
+  _defineLazyStudioGuide(
+    "vault-fleet-sync",
+    typeof __AA_STRIP_GUIDE_VAULT_FLEET_SYNC__ === "undefined"
+      ? function () {
+          return {
       id: "vault-fleet-sync",
       stageId: "l5-fleet",
       pluginIdObsidian: "vault-fleet-sync",
@@ -9630,12 +9821,16 @@
           tip: "Secret Relay never displays raw API key strings on screen — only key handle IDs and encrypted status badges are rendered."
         }
       ]
-    }
-  };
+    };
+        }
+      : null
+  );
 
   function getStudioGuideSpec(guideId) {
     const key = String(guideId || "").trim().toLowerCase();
-    return STUDIO_GUIDE_CATALOG[key] || null;
+    return Object.prototype.hasOwnProperty.call(STUDIO_GUIDE_CATALOG, key)
+      ? STUDIO_GUIDE_CATALOG[key]
+      : null;
   }
 
   function resolveStudioGuideTab(spec, requestedTabId) {
@@ -9663,7 +9858,494 @@
     return renderDiagramArchetype(tab.diagram || {}, theme);
   }
 
+  // ── Frontmatter Property Schema & Anti-Lock-In Alias Engine (ADR-03) ────────
+  const APORIA_FRONTMATTER_SCHEMA = "aa-frontmatter-map-v1";
+  const APORIA_FRONTMATTER_PRESETS = ["clean", "namespaced", "legacy"];
+
+  const APORIA_FRONTMATTER_FIELDS = [
+    {
+      id: "citekey",
+      stage: "L0",
+      label: "Citation Key",
+      desc: "Better BibTeX / Pandoc citation key linking notes, citations, and PDFs.",
+      defaultKey: "citekey",
+      namespacedKey: "aporia_citekey",
+      legacyKey: "citekey",
+      aliases: ["citekey", "citationKey", "citation-key", "citation_key", "aporia_citekey"],
+    },
+    {
+      id: "zoteroKey",
+      stage: "L0",
+      label: "Zotero Item Key",
+      desc: "8-character Zotero item identifier preserving 2-way link across file renames.",
+      defaultKey: "zotero-key",
+      namespacedKey: "aporia_zotero_key",
+      legacyKey: "zotero-key",
+      aliases: ["zotero-key", "zotero_key", "aporia_zotero_key"],
+    },
+    {
+      id: "readingTier",
+      stage: "L2",
+      label: "Reading Tier",
+      desc: "Triage reading priority (e.g. 1_Full_Read, 2_Targeted_Skim, 3_Parked / Tier 1..3).",
+      defaultKey: "reading_tier",
+      namespacedKey: "aporia_reading_tier",
+      legacyKey: "tpt_reading_tier",
+      aliases: ["reading_tier", "aporia_reading_tier", "tpt_reading_tier"],
+    },
+    {
+      id: "thesis",
+      stage: "L2",
+      label: "Core Thesis",
+      desc: "Concise central argument or research question extracted during first-pass triage.",
+      defaultKey: "thesis",
+      namespacedKey: "aporia_thesis",
+      legacyKey: "tpt_thesis",
+      aliases: ["thesis", "aporia_thesis", "tpt_thesis"],
+    },
+    {
+      id: "methods",
+      stage: "L2",
+      label: "Methodology Summary",
+      desc: "Study methodology, corpus, or analytical approach summarized during triage.",
+      defaultKey: "methods",
+      namespacedKey: "aporia_methods",
+      legacyKey: "tpt_methods",
+      aliases: ["methods", "aporia_methods", "tpt_methods"],
+    },
+    {
+      id: "findingsCount",
+      stage: "L2",
+      label: "Findings Count",
+      desc: "Count of empirical or theoretical findings extracted in Taxonomy Triage.",
+      defaultKey: "findings_count",
+      namespacedKey: "aporia_findings_count",
+      legacyKey: "tpt_findings_count",
+      aliases: ["findings_count", "aporia_findings_count", "tpt_findings_count"],
+    },
+    {
+      id: "verifiedCount",
+      stage: "L2",
+      label: "Verified Quotes Count",
+      desc: "Count of page-anchored verbatim passages verified against source text.",
+      defaultKey: "verified_count",
+      namespacedKey: "aporia_verified_count",
+      legacyKey: "tpt_verified_count",
+      aliases: ["verified_count", "aporia_verified_count", "tpt_verified_count"],
+    },
+    {
+      id: "slotsUsed",
+      stage: "L2",
+      label: "9-Slot Categories Used",
+      desc: "Number of active 9-slot semantic color categories populated in the note.",
+      defaultKey: "slots_used",
+      namespacedKey: "aporia_slots_used",
+      legacyKey: "tpt_slots_used",
+      aliases: ["slots_used", "aporia_slots_used", "tpt_slots_used", "tpt_slots_covered"],
+    },
+    {
+      id: "lensAlignment",
+      stage: "L2",
+      label: "Objective / Lens Alignment",
+      desc: "Matched Research Objectives or alignment score from Track A / Track B triage.",
+      defaultKey: "lens_alignment",
+      namespacedKey: "aporia_lens_alignment",
+      legacyKey: "tpt_lens_alignment",
+      aliases: ["lens_alignment", "aporia_lens_alignment", "tpt_lens_alignment"],
+    },
+    {
+      id: "openGaps",
+      stage: "L2",
+      label: "Open Research Gaps",
+      desc: "Unresolved limitations or open research gaps surfaced across Triage and Constellation.",
+      defaultKey: "open_gaps",
+      namespacedKey: "aporia_open_gaps",
+      legacyKey: "tpt_open_gaps",
+      aliases: ["open_gaps", "aporia_open_gaps", "tpt_open_gaps", "tct_open_gaps"],
+    },
+    {
+      id: "visualBook",
+      stage: "L2",
+      label: "Visual Book Link",
+      desc: "Wiki-link to the companion Excalidraw / SVG / HTML Visual Book briefing.",
+      defaultKey: "visual_book",
+      namespacedKey: "aporia_visual_book",
+      legacyKey: "tpt_visual_book",
+      aliases: ["visual_book", "aporia_visual_book", "tpt_visual_book"],
+    },
+    {
+      id: "slideDeck",
+      stage: "L2",
+      label: "Slide Deck Link",
+      desc: "Wiki-link to generated seminar or briefing slide deck markdown.",
+      defaultKey: "slide_deck",
+      namespacedKey: "aporia_slide_deck",
+      legacyKey: "tpt_slide_deck",
+      aliases: ["slide_deck", "aporia_slide_deck", "tpt_slide_deck"],
+    },
+    {
+      id: "cluster",
+      stage: "L3",
+      label: "Constellation Cluster",
+      desc: "Louvain thematic community cluster assigned by Taxonomy Constellation.",
+      defaultKey: "cluster",
+      namespacedKey: "aporia_cluster",
+      legacyKey: "tct_cluster",
+      aliases: ["cluster", "aporia_cluster", "tct_cluster"],
+    },
+    {
+      id: "studyDesign",
+      stage: "L3",
+      label: "Study Design Class",
+      desc: "Inferred or curated research design class for Synthesis Matrix filtering.",
+      defaultKey: "study_design",
+      namespacedKey: "aporia_study_design",
+      legacyKey: "tct_design",
+      aliases: ["study_design", "aporia_study_design", "tct_design"],
+    },
+    {
+      id: "sampleN",
+      stage: "L3",
+      label: "Sample Size (N)",
+      desc: "Participant, corpus, or observation sample size (N) in Synthesis Matrix.",
+      defaultKey: "sample_n",
+      namespacedKey: "aporia_sample_n",
+      legacyKey: "tct_sample_n",
+      aliases: ["sample_n", "aporia_sample_n", "tct_sample_n"],
+    },
+    {
+      id: "maverick",
+      stage: "L3",
+      label: "Maverick / Bridge Source",
+      desc: "Boolean flag marking structurally novel or dissenting maverick sources.",
+      defaultKey: "maverick",
+      namespacedKey: "aporia_maverick",
+      legacyKey: "tct_maverick",
+      aliases: ["maverick", "aporia_maverick", "tct_maverick"],
+    },
+    {
+      id: "stance",
+      stage: "L3",
+      label: "Epistemic Stance",
+      desc: "Interactive Synthesis Matrix stance (Supporting, Contrasting, Methodological, Neutral).",
+      defaultKey: "stance",
+      namespacedKey: "aporia_stance",
+      legacyKey: "tct_stance",
+      aliases: ["stance", "aporia_stance", "tct_stance"],
+    },
+    {
+      id: "auditStatus",
+      stage: "L4",
+      label: "Provenance Audit Status",
+      desc: "Citation Provenance verification status (pass, warn, concern, preprint-upgraded, retracted).",
+      defaultKey: "audit_status",
+      namespacedKey: "aporia_audit_status",
+      legacyKey: "tct_audit",
+      aliases: ["audit_status", "aporia_audit_status", "tct_audit", "tpt_audit_health", "audit_health"],
+    },
+    {
+      id: "auditScore",
+      stage: "L4",
+      label: "Provenance Integrity Score",
+      desc: "0–100 Citation Provenance verification score.",
+      defaultKey: "audit_score",
+      namespacedKey: "aporia_audit_score",
+      legacyKey: "tct_audit_score",
+      aliases: ["audit_score", "aporia_audit_score", "tct_audit_score"],
+    },
+    {
+      id: "auditDate",
+      stage: "L4",
+      label: "Provenance Audit Date",
+      desc: "ISO YYYY-MM-DD date of the most recent Citation Provenance audit.",
+      defaultKey: "audit_date",
+      namespacedKey: "aporia_audit_date",
+      legacyKey: "tct_audit_date",
+      aliases: ["audit_date", "aporia_audit_date", "tct_audit_date"],
+    },
+  ];
+
+  const _FM_FIELD_BY_ID = Object.create(null);
+  const DEFAULT_FRONTMATTER_PROPERTY_MAP = Object.create(null);
+  for (let i = 0; i < APORIA_FRONTMATTER_FIELDS.length; i++) {
+    const f = APORIA_FRONTMATTER_FIELDS[i];
+    _FM_FIELD_BY_ID[f.id] = f;
+    DEFAULT_FRONTMATTER_PROPERTY_MAP[f.id] = f.defaultKey;
+  }
+  Object.freeze(DEFAULT_FRONTMATTER_PROPERTY_MAP);
+
+  const _FORBIDDEN_FM_KEYS = new Set([
+    "__proto__",
+    "prototype",
+    "constructor",
+    "tags",
+    "aliases",
+    "cssclasses",
+    "cssclass",
+    "tpt_schema",
+    "tpt_generated_hash",
+    "tct_schema",
+  ]);
+
+  function sanitizeFrontmatterPropertyKey(rawKey, fallbackKey) {
+    const fb = String(fallbackKey || "property").trim();
+    const cleaned = String(rawKey == null ? "" : rawKey)
+      .trim()
+      .replace(/\s+/g, "_")
+      .replace(/[^A-Za-z0-9_-]/g, "")
+      .replace(/^[-_]+/, "")
+      .slice(0, 48);
+    if (!cleaned || !/^[A-Za-z]/.test(cleaned) || _FORBIDDEN_FM_KEYS.has(cleaned)) {
+      return fb;
+    }
+    return cleaned;
+  }
+
+  function buildFrontmatterPresetMap(presetId) {
+    const p = String(presetId || "clean").trim().toLowerCase();
+    const out = {};
+    for (let i = 0; i < APORIA_FRONTMATTER_FIELDS.length; i++) {
+      const f = APORIA_FRONTMATTER_FIELDS[i];
+      if (p === "namespaced") out[f.id] = f.namespacedKey;
+      else if (p === "legacy") out[f.id] = f.legacyKey;
+      else out[f.id] = f.defaultKey;
+    }
+    return out;
+  }
+
+  function normalizeFrontmatterPropertyMap(rawInput) {
+    const srcObj = rawInput && typeof rawInput === "object" ? rawInput : {};
+    const rawPreset = String(srcObj.preset || "").trim().toLowerCase();
+    const preset = APORIA_FRONTMATTER_PRESETS.includes(rawPreset) ? rawPreset : "custom";
+    const baseKeys = rawPreset && APORIA_FRONTMATTER_PRESETS.includes(rawPreset)
+      ? buildFrontmatterPresetMap(rawPreset)
+      : buildFrontmatterPresetMap("clean");
+    const rawKeys = srcObj.keys && typeof srcObj.keys === "object" ? srcObj.keys : srcObj;
+    const keys = {};
+    const usedLower = new Set();
+    for (let i = 0; i < APORIA_FRONTMATTER_FIELDS.length; i++) {
+      const f = APORIA_FRONTMATTER_FIELDS[i];
+      const candidateRaw = Object.prototype.hasOwnProperty.call(rawKeys, f.id) ? rawKeys[f.id] : baseKeys[f.id];
+      let chosen = sanitizeFrontmatterPropertyKey(candidateRaw, baseKeys[f.id]);
+      if (usedLower.has(chosen.toLowerCase())) {
+        chosen = !usedLower.has(f.defaultKey.toLowerCase()) ? f.defaultKey : f.namespacedKey;
+      }
+      usedLower.add(chosen.toLowerCase());
+      keys[f.id] = chosen;
+    }
+    let detectedPreset = "custom";
+    for (let pIdx = 0; pIdx < APORIA_FRONTMATTER_PRESETS.length; pIdx++) {
+      const pName = APORIA_FRONTMATTER_PRESETS[pIdx];
+      const pMap = buildFrontmatterPresetMap(pName);
+      let allMatch = true;
+      for (let i = 0; i < APORIA_FRONTMATTER_FIELDS.length; i++) {
+        const fid = APORIA_FRONTMATTER_FIELDS[i].id;
+        if (keys[fid] !== pMap[fid]) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (allMatch) {
+        detectedPreset = pName;
+        break;
+      }
+    }
+    return {
+      schema: APORIA_FRONTMATTER_SCHEMA,
+      preset: preset !== "custom" && detectedPreset === preset ? preset : detectedPreset,
+      keys,
+    };
+  }
+
+  function getActiveFrontmatterPropertyMap(overrideMap) {
+    if (overrideMap && typeof overrideMap === "object") {
+      return normalizeFrontmatterPropertyMap(overrideMap);
+    }
+    const g = typeof globalThis !== "undefined" ? globalThis : null;
+    const active = g && g.__aporiaFrontmatterPropertyMap;
+    if (active && typeof active === "object" && active.schema === APORIA_FRONTMATTER_SCHEMA && active.keys) {
+      return active;
+    }
+    if (active && typeof active === "object") {
+      return normalizeFrontmatterPropertyMap(active);
+    }
+    return {
+      schema: APORIA_FRONTMATTER_SCHEMA,
+      preset: "clean",
+      keys: Object.assign({}, DEFAULT_FRONTMATTER_PROPERTY_MAP),
+    };
+  }
+
+  function setActiveFrontmatterPropertyMap(rawMap) {
+    const norm = normalizeFrontmatterPropertyMap(rawMap);
+    if (typeof globalThis !== "undefined" && globalThis) {
+      globalThis.__aporiaFrontmatterPropertyMap = norm;
+    }
+    if (typeof window !== "undefined" && window && typeof window === "object") {
+      try { window.__aporiaFrontmatterPropertyMap = norm; } catch (_) {}
+    }
+    if (typeof Zotero !== "undefined" && Zotero && typeof Zotero === "object") {
+      try { Zotero.__aporiaFrontmatterPropertyMap = norm; } catch (_) {}
+    }
+    return norm;
+  }
+
+  function resolveFrontmatterKey(fieldId, overrideMap) {
+    const f = _FM_FIELD_BY_ID[String(fieldId || "")];
+    if (!f) return sanitizeFrontmatterPropertyKey(fieldId, "property");
+    const active = getActiveFrontmatterPropertyMap(overrideMap);
+    return (active.keys && active.keys[f.id]) || f.defaultKey;
+  }
+
+  function listFrontmatterCandidateKeys(fieldId, overrideMap) {
+    const f = _FM_FIELD_BY_ID[String(fieldId || "")];
+    if (!f) return [String(fieldId || "")].filter(Boolean);
+    const activeKey = resolveFrontmatterKey(f.id, overrideMap);
+    const out = [];
+    const push = (k) => {
+      if (k && out.indexOf(k) === -1) out.push(k);
+    };
+    push(activeKey);
+    push(f.defaultKey);
+    push(f.namespacedKey);
+    push(f.legacyKey);
+    if (Array.isArray(f.aliases)) {
+      for (let i = 0; i < f.aliases.length; i++) push(f.aliases[i]);
+    }
+    return out;
+  }
+
+  function readFrontmatterField(fmObj, fieldId, overrideMap) {
+    if (!fmObj || typeof fmObj !== "object") return undefined;
+    const candidates = listFrontmatterCandidateKeys(fieldId, overrideMap);
+    for (let i = 0; i < candidates.length; i++) {
+      const k = candidates[i];
+      if (Object.prototype.hasOwnProperty.call(fmObj, k)) {
+        const val = fmObj[k];
+        if (val !== undefined && val !== null && val !== "") return val;
+      }
+    }
+    return undefined;
+  }
+
+  function migrateMarkdownFrontmatterKeys(markdownText, targetMap, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const raw = String(markdownText == null ? "" : markdownText);
+    const fmMatch = /^(\uFEFF?---[ \t]*\r?\n)([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n|$))/.exec(raw);
+    if (!fmMatch) {
+      return { changed: false, markdown: raw, renames: [] };
+    }
+    const norm = normalizeFrontmatterPropertyMap(targetMap || getActiveFrontmatterPropertyMap());
+    const extraSourceKeys = o.extraSourceKeys && typeof o.extraSourceKeys === "object" ? o.extraSourceKeys : null;
+    const fmBody = fmMatch[2];
+    const bodyRest = raw.slice(fmMatch[0].length);
+    const eol = fmMatch[1].includes("\r\n") ? "\r\n" : "\n";
+    const lines = fmBody.split(/\r?\n/);
+
+    // Guard: skip internal Excalidraw Visual Book canvas machine marker (tpt_visual_book: true)
+    const isExcalidrawCanvas = lines.some((l) => /^tpt_visual_book\s*:\s*true\s*$/i.test(l.trim())) ||
+      lines.some((l) => /^excalidraw-plugin\s*:/i.test(l.trim()));
+
+    const aliasToField = Object.create(null);
+    const targetKeyOwner = Object.create(null);
+    for (let i = 0; i < APORIA_FRONTMATTER_FIELDS.length; i++) {
+      const f = APORIA_FRONTMATTER_FIELDS[i];
+      const tgt = norm.keys[f.id];
+      targetKeyOwner[tgt] = f.id;
+    }
+    for (let i = 0; i < APORIA_FRONTMATTER_FIELDS.length; i++) {
+      const f = APORIA_FRONTMATTER_FIELDS[i];
+      const tgt = norm.keys[f.id];
+      const candidates = listFrontmatterCandidateKeys(f.id, norm);
+      if (extraSourceKeys && Array.isArray(extraSourceKeys[f.id])) {
+        for (const ek of extraSourceKeys[f.id]) {
+          if (ek && candidates.indexOf(ek) === -1) candidates.push(ek);
+        }
+      }
+      for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
+        const ck = candidates[cIdx];
+        if (ck === tgt) continue;
+        if (f.id === "citekey" && ck === "citationKey" && tgt === "citekey") continue;
+        if (targetKeyOwner[ck] && targetKeyOwner[ck] !== f.id) continue;
+        if (!aliasToField[ck]) aliasToField[ck] = f.id;
+      }
+    }
+
+    const existingTopKeys = new Set();
+    for (let i = 0; i < lines.length; i++) {
+      const km = /^([A-Za-z0-9_-]+)(\s*:.*)$/.exec(lines[i]);
+      if (km) existingTopKeys.add(km[1]);
+    }
+
+    const renames = [];
+    const outLines = [];
+    let skipIndentedContinuation = false;
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (skipIndentedContinuation) {
+        if (/^[ \t]+\S/.test(line)) {
+          continue;
+        }
+        skipIndentedContinuation = false;
+      }
+      const km = /^([A-Za-z0-9_-]+)(\s*:(?:[ \t].*|$))$/.exec(line);
+      if (!km) {
+        outLines.push(line);
+        continue;
+      }
+      const curKey = km[1];
+      const rest = km[2];
+      const fieldId = aliasToField[curKey];
+      if (!fieldId) {
+        outLines.push(line);
+        continue;
+      }
+      if (isExcalidrawCanvas && curKey === "tpt_visual_book" && /^\s*:\s*true\s*$/i.test(rest)) {
+        outLines.push(line);
+        continue;
+      }
+      const tgtKey = norm.keys[fieldId];
+      if (!tgtKey || tgtKey === curKey) {
+        outLines.push(line);
+        continue;
+      }
+      if (existingTopKeys.has(tgtKey)) {
+        if (o.dedupeExisting !== false) {
+          renames.push({ fieldId, fromKey: curKey, toKey: tgtKey, line: i + 1, deduped: true });
+          skipIndentedContinuation = /^\s*:\s*$/.test(rest);
+          continue;
+        }
+        outLines.push(line);
+        continue;
+      }
+      existingTopKeys.add(tgtKey);
+      renames.push({ fieldId, fromKey: curKey, toKey: tgtKey, line: i + 1, deduped: false });
+      outLines.push(tgtKey + rest);
+    }
+
+    if (!renames.length) {
+      return { changed: false, markdown: raw, renames: [] };
+    }
+    const rebuilt = fmMatch[1] + outLines.join(eol) + fmMatch[3] + bodyRest;
+    return { changed: rebuilt !== raw, markdown: rebuilt, renames };
+  }
+
   return {
+    // Frontmatter Property Schema & Migration Engine (ADR-03)
+    APORIA_FRONTMATTER_SCHEMA,
+    APORIA_FRONTMATTER_PRESETS,
+    APORIA_FRONTMATTER_FIELDS,
+    DEFAULT_FRONTMATTER_PROPERTY_MAP,
+    sanitizeFrontmatterPropertyKey,
+    buildFrontmatterPresetMap,
+    normalizeFrontmatterPropertyMap,
+    getActiveFrontmatterPropertyMap,
+    setActiveFrontmatterPropertyMap,
+    resolveFrontmatterKey,
+    listFrontmatterCandidateKeys,
+    readFrontmatterField,
+    migrateMarkdownFrontmatterKeys,
     PIPELINE_STAGES,
     DEFAULT_NINE_SLOT_RIBBON,
     getPipelineStageById,

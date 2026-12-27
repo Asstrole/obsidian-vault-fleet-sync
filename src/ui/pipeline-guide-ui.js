@@ -289,6 +289,11 @@ function dismissActiveWorkspaceMenu(targetDoc, app) {
       }
     } catch (_) {}
     try {
+      if (sweepDoc && typeof sweepDoc.__aaCloseRibbonFlyout === "function") {
+        sweepDoc.__aaCloseRibbonFlyout();
+      }
+    } catch (_) {}
+    try {
       dismissOrphanDomMenusInDoc(sweepDoc, docsToSweep);
     } catch (_) {}
   }
@@ -340,6 +345,8 @@ function resolveDocAndLeafFromContext(app, ctxA, ctxB) {
 function installSuiteMultiWindowMenuGuard(app, ownerId) {
   if (!app || !app.workspace) return null;
   const key = String(ownerId || "suite");
+  void ensureFrontmatterPropertyMapLoaded(app);
+  ensureSuiteRibbonConsolidator(app, key);
   let guard = app.__aaMultiWindowMenuGuard;
   if (guard && !guard.disposed) {
     guard.owners.add(key);
@@ -692,6 +699,7 @@ function installSuiteMultiWindowMenuGuard(app, ownerId) {
 }
 
 function teardownSuiteMultiWindowMenuGuard(app, ownerId) {
+  teardownSuiteRibbonConsolidator(app, ownerId);
   if (!app || !app.__aaMultiWindowMenuGuard) return false;
   const guard = app.__aaMultiWindowMenuGuard;
   const key = String(ownerId || "suite");
@@ -7100,6 +7108,36 @@ function openWorkspaceMoreMenu(arg0, arg1, arg2, arg3) {
       mi.onClick(() => o.onOpenGuide());
     });
   }
+  if (app) {
+    menu.addItem((mi) => {
+      mi.setTitle("YAML Frontmatter Property Map…");
+      if (typeof mi.setIcon === "function") mi.setIcon("sliders-horizontal");
+      mi.onClick(() => {
+        openFrontmatterSchemaModal(app, {
+          sourceEl: anchorEl,
+          targetDoc: doc,
+          sourcePluginId: pid,
+          sourcePluginName: pname,
+        });
+      });
+    });
+    if (countActiveAporiaPlugins(app) >= 2) {
+      const consolidatedNow = isSuiteRibbonConsolidatedActive(app);
+      menu.addItem((mi) => {
+        mi.setTitle(
+          consolidatedNow
+            ? "Show Individual Left-Ribbon Icons"
+            : "Consolidate Left-Ribbon Icons into Single Aporia Orb"
+        );
+        if (typeof mi.setIcon === "function") {
+          mi.setIcon(consolidatedNow ? "panel-left-open" : "sparkles");
+        }
+        mi.onClick(() => {
+          void setSuiteRibbonMode(app, consolidatedNow ? "individual" : "consolidated", doc);
+        });
+      });
+    }
+  }
   if (app && app.setting && typeof app.setting.open === "function") {
     menu.addItem((mi) => {
       mi.setTitle(`${pname} Settings…`);
@@ -8471,7 +8509,922 @@ function openStudioGuideModal(app, guideIdOrSpec, opts) {
   return openModalInHostDoc(modal, anchor);
 }
 
+// ── Vault-Level YAML Property Map & Calm Left-Ribbon Consolidator (ADR-03 / ADR-05) ──
+
+const APORIA_SUITE_PLUGIN_IDS = [
+  "taxonomy-zotero-sync",
+  "taxonomy-notetaker",
+  "qualitative-studio",
+  "taxonomy-pdf-triage",
+  "taxonomy-constellation",
+  "evidence-loom",
+  "citation-provenance",
+  "atelier-organon",
+  "vault-fleet-sync",
+];
+
+const APORIA_NATIVE_RIBBON_LABELS = new Set([
+  "Open Zotero Desk",
+  "L1 · Taxonomy Note-Taker — 9-Slot Coding Palette & Quick Tools",
+  "Open Qualitative Studio",
+  "Open Aporia Atelier Command Center",
+  "Open Research Radar (Right Sidebar)",
+  "Open Taxonomy Constellation",
+  "Open Evidence Loom",
+  "Open provenance audit",
+  "Open Atelier Organon",
+  "Open fleet matrix",
+]);
+
+function getVaultConfigFilePath(app, filename) {
+  const cfgDir = (app && app.vault && app.vault.configDir) ? String(app.vault.configDir).replace(/\/+$/, "") : ".obsidian";
+  return cfgDir + "/" + filename;
+}
+
+async function ensureFrontmatterPropertyMapLoaded(app) {
+  if (!app || !app.vault || !app.vault.adapter || typeof app.vault.adapter.read !== "function") {
+    return pipeCore && pipeCore.getActiveFrontmatterPropertyMap ? pipeCore.getActiveFrontmatterPropertyMap() : null;
+  }
+  if (app.__aaFrontmatterMapLoadPromise) return app.__aaFrontmatterMapLoadPromise;
+  app.__aaFrontmatterMapLoadPromise = (async () => {
+    try {
+      const cfgPath = getVaultConfigFilePath(app, "aporia-frontmatter-map.json");
+      const exists = typeof app.vault.adapter.exists === "function" ? await app.vault.adapter.exists(cfgPath) : true;
+      if (exists) {
+        const raw = await app.vault.adapter.read(cfgPath);
+        const parsed = JSON.parse(String(raw || "{}"));
+        if (pipeCore && typeof pipeCore.setActiveFrontmatterPropertyMap === "function") {
+          const norm = pipeCore.setActiveFrontmatterPropertyMap(parsed);
+          app.__aporiaFrontmatterPropertyMap = norm;
+          return norm;
+        }
+      }
+    } catch (_) {}
+    const fallback = pipeCore && typeof pipeCore.getActiveFrontmatterPropertyMap === "function"
+      ? pipeCore.getActiveFrontmatterPropertyMap()
+      : null;
+    if (fallback) app.__aporiaFrontmatterPropertyMap = fallback;
+    return fallback;
+  })();
+  return app.__aaFrontmatterMapLoadPromise;
+}
+
+async function saveFrontmatterPropertyMapToVault(app, rawMap) {
+  const norm = pipeCore && typeof pipeCore.setActiveFrontmatterPropertyMap === "function"
+    ? pipeCore.setActiveFrontmatterPropertyMap(rawMap)
+    : rawMap;
+  if (app) {
+    app.__aporiaFrontmatterPropertyMap = norm;
+    app.__aaFrontmatterMapLoadPromise = Promise.resolve(norm);
+  }
+  if (app && app.vault && app.vault.adapter && typeof app.vault.adapter.write === "function") {
+    const cfgPath = getVaultConfigFilePath(app, "aporia-frontmatter-map.json");
+    await app.vault.adapter.write(cfgPath, JSON.stringify(norm, null, 2) + "\n");
+  }
+  if (app && app.workspace && typeof app.workspace.trigger === "function") {
+    try { app.workspace.trigger("aporia:frontmatter-map-changed", norm); } catch (_) {}
+  }
+  return norm;
+}
+
+function normalizeUiPrefs(raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const mode = r.ribbonMode === "consolidated" || r.ribbonMode === "individual" ? r.ribbonMode : "auto";
+  return {
+    schema: "aa-ui-prefs-v1",
+    ribbonMode: mode,
+  };
+}
+
+async function ensureAporiaUiPrefsLoaded(app) {
+  if (!app) return normalizeUiPrefs(null);
+  if (app.__aporiaUiPrefs && app.__aporiaUiPrefs.schema === "aa-ui-prefs-v1") return app.__aporiaUiPrefs;
+  if (app.__aaUiPrefsLoadPromise) return app.__aaUiPrefsLoadPromise;
+  app.__aaUiPrefsLoadPromise = (async () => {
+    let loaded = null;
+    try {
+      if (app.vault && app.vault.adapter && typeof app.vault.adapter.read === "function") {
+        const cfgPath = getVaultConfigFilePath(app, "aporia-ui-prefs.json");
+        const exists = typeof app.vault.adapter.exists === "function" ? await app.vault.adapter.exists(cfgPath) : true;
+        if (exists) {
+          loaded = JSON.parse(String((await app.vault.adapter.read(cfgPath)) || "{}"));
+        }
+      }
+    } catch (_) {}
+    const norm = normalizeUiPrefs(loaded);
+    app.__aporiaUiPrefs = norm;
+    return norm;
+  })();
+  return app.__aaUiPrefsLoadPromise;
+}
+
+async function saveAporiaUiPrefsToVault(app, patch) {
+  const cur = (app && app.__aporiaUiPrefs) ? app.__aporiaUiPrefs : normalizeUiPrefs(null);
+  const next = normalizeUiPrefs(Object.assign({}, cur, patch || {}));
+  if (app) {
+    app.__aporiaUiPrefs = next;
+    app.__aaUiPrefsLoadPromise = Promise.resolve(next);
+  }
+  try {
+    if (app && app.vault && app.vault.adapter && typeof app.vault.adapter.write === "function") {
+      const cfgPath = getVaultConfigFilePath(app, "aporia-ui-prefs.json");
+      await app.vault.adapter.write(cfgPath, JSON.stringify(next, null, 2) + "\n");
+    }
+  } catch (_) {}
+  return next;
+}
+
+function countActiveAporiaPlugins(app) {
+  if (!app) return 0;
+  const loaded = (app.plugins && app.plugins.plugins) || {};
+  const enabled = app.plugins && app.plugins.enabledPlugins;
+  const owners = app.__aaSuiteRibbonConsolidator && app.__aaSuiteRibbonConsolidator.owners;
+  const seen = new Set();
+  for (let i = 0; i < APORIA_SUITE_PLUGIN_IDS.length; i++) {
+    const id = APORIA_SUITE_PLUGIN_IDS[i];
+    if (loaded[id] || (enabled && typeof enabled.has === "function" && enabled.has(id)) || (owners && owners.has(id))) {
+      seen.add(id);
+    }
+  }
+  return seen.size;
+}
+
+function isSuiteRibbonConsolidatedActive(app) {
+  const prefs = (app && app.__aporiaUiPrefs) || normalizeUiPrefs(null);
+  const count = countActiveAporiaPlugins(app);
+  if (count === 0) return false;
+  if (prefs.ribbonMode === "individual") return false;
+  if (prefs.ribbonMode === "consolidated") return true;
+  return count >= 2;
+}
+
+async function setSuiteRibbonMode(app, mode, hostDoc) {
+  await saveAporiaUiPrefsToVault(app, { ribbonMode: mode });
+  if (app && app.__aaSuiteRibbonConsolidator && typeof app.__aaSuiteRibbonConsolidator.syncAll === "function") {
+    app.__aaSuiteRibbonConsolidator.syncAll();
+  }
+  const msg =
+    mode === "individual"
+      ? "Showing individual Aporia left-ribbon icons. Re-consolidate anytime from any Aporia workspace ⋮ menu."
+      : "Consolidated Aporia left-ribbon icons into the single Aporia Orb quick-launch button.";
+  showWindowAwareNotice(hostDoc || getDoc(null), msg, 3800);
+}
+
+function renderRibbonOrbMonochromeSvg(size) {
+  const sz = size || 18;
+  return [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + sz + '" height="' + sz + '" class="svg-icon aa-ribbon-orb-svg" aria-hidden="true">',
+    '<path d="M 17.2 3.5 A 9.8 9.8 0 1 0 20.5 6.8" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>',
+    '<circle cx="19.3" cy="4.7" r="1.35" fill="var(--aa-orb-spark, #a78bfa)"/>',
+    '<path d="M 7.4 17.6 L 12 6.1 L 16.6 17.6" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<line x1="9.2" y1="13.7" x2="14.8" y2="13.7" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>',
+    '<circle cx="12" cy="13.7" r="1.45" fill="var(--aa-orb-spark, #a78bfa)"/>',
+    "</svg>",
+  ].join("");
+}
+
+function openRibbonOrbContextMenu(app, orbBtn, ev) {
+  const MenuCtor = obsidian && obsidian.Menu;
+  if (typeof MenuCtor !== "function") return false;
+  const doc = getDoc(orbBtn);
+  const menu = new MenuCtor();
+  menu.addItem((mi) => {
+    mi.setTitle("YAML Frontmatter Property Map…");
+    if (typeof mi.setIcon === "function") mi.setIcon("sliders-horizontal");
+    mi.onClick(() => openFrontmatterSchemaModal(app, { sourceEl: orbBtn, targetDoc: doc }));
+  });
+  menu.addItem((mi) => {
+    mi.setTitle("Research Pipeline Guide (L0 → L5)");
+    if (typeof mi.setIcon === "function") mi.setIcon("compass");
+    mi.onClick(() => openPipelineGuideModal(app, "l0", orbBtn));
+  });
+  menu.addItem((mi) => {
+    mi.setTitle("Organon Suite Doctor & Feedback (F4)");
+    if (typeof mi.setIcon === "function") mi.setIcon("stethoscope");
+    mi.onClick(() => openSuiteDoctorOrFallback(app, { targetDoc: doc }));
+  });
+  if (typeof menu.addSeparator === "function") menu.addSeparator();
+  menu.addItem((mi) => {
+    mi.setTitle("Show Individual Ribbon Icons");
+    if (typeof mi.setIcon === "function") mi.setIcon("panel-left-open");
+    mi.onClick(() => {
+      if (doc && typeof doc.__aaCloseRibbonFlyout === "function") doc.__aaCloseRibbonFlyout();
+      void setSuiteRibbonMode(app, "individual", doc);
+    });
+  });
+  return showTrackedWorkspaceMenu(app, menu, orbBtn, ev, { doc, useEventPosition: true });
+}
+
+function toggleSuiteRibbonFlyoutBar(app, orbBtn) {
+  if (!orbBtn || !orbBtn.ownerDocument || !orbBtn.ownerDocument.body) return;
+  const doc = orbBtn.ownerDocument;
+  const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
+  if (doc.__aaActiveRibbonFlyout) {
+    const wasSame = doc.__aaActiveRibbonFlyout.anchorEl === orbBtn;
+    if (typeof doc.__aaCloseRibbonFlyout === "function") doc.__aaCloseRibbonFlyout();
+    if (wasSame) return;
+  }
+
+  dismissActiveWorkspaceMenu(doc, app);
+
+  const bar = doc.createElement("div");
+  bar.className = "aa-ribbon-flyout-bar";
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Aporia Atelier Quick Launch (L0 → L5)");
+  orbBtn.classList.add("is-open");
+  orbBtn.setAttribute("aria-expanded", "true");
+
+  const listeners = [];
+  const bind = (target, type, fn, capture) => {
+    if (!target || typeof target.addEventListener !== "function") return;
+    target.addEventListener(type, fn, capture);
+    listeners.push({ target, type, fn, capture });
+  };
+
+  let closed = false;
+  const closeFlyout = () => {
+    if (closed) return;
+    closed = true;
+    for (let i = 0; i < listeners.length; i++) {
+      const l = listeners[i];
+      try { l.target.removeEventListener(l.type, l.fn, l.capture); } catch (_) {}
+    }
+    listeners.length = 0;
+    try { orbBtn.classList.remove("is-open"); } catch (_) {}
+    try { orbBtn.setAttribute("aria-expanded", "false"); } catch (_) {}
+    try { if (bar.parentNode) bar.parentNode.removeChild(bar); } catch (_) {}
+    if (doc.__aaActiveRibbonFlyout && doc.__aaActiveRibbonFlyout.bar === bar) {
+      doc.__aaActiveRibbonFlyout = null;
+      doc.__aaCloseRibbonFlyout = null;
+    }
+  };
+
+  doc.__aaActiveRibbonFlyout = { bar, anchorEl: orbBtn };
+  doc.__aaCloseRibbonFlyout = closeFlyout;
+
+  const kicker = bar.createEl ? bar.createEl("span", { cls: "aa-ribbon-flyout-kicker", text: "APORIA" }) : (function () {
+    const s = doc.createElement("span");
+    s.className = "aa-ribbon-flyout-kicker";
+    s.textContent = "APORIA";
+    bar.appendChild(s);
+    return s;
+  })();
+  kicker.setAttribute("aria-label", "Aporia Atelier — Right-click Orb for ribbon options");
+
+  renderSuiteCompanionDock(bar, app, {
+    selfTarget: "",
+    tooltipPos: "top",
+    extraClass: "aa-ribbon-flyout-dock",
+    onOpenCompanion: () => {
+      closeFlyout();
+      return false;
+    },
+  });
+
+  bar.createSpan({ cls: "aa-suite-dock-sep" });
+  const utilWrap = bar.createDiv({ cls: "aa-suite-dock aa-ribbon-flyout-utils" });
+  const setIconFn = obsidian && typeof obsidian.setIcon === "function" ? obsidian.setIcon : null;
+
+  const yamlBtn = utilWrap.createEl("button", {
+    type: "button",
+    cls: "aa-suite-btn is-dock-constellation aa-ribbon-util-yaml",
+  });
+  yamlBtn.setAttribute("aria-label", "YAML Frontmatter Property Map — Customize note property names");
+  yamlBtn.setAttribute("data-tooltip-position", "top");
+  if (setIconFn) setIconFn(yamlBtn, "sliders-horizontal");
+  if (!yamlBtn.firstChild) yamlBtn.textContent = "Y";
+  yamlBtn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    closeFlyout();
+    openFrontmatterSchemaModal(app, { sourceEl: orbBtn, targetDoc: doc });
+  });
+
+  const pipeBtn = utilWrap.createEl("button", {
+    type: "button",
+    cls: "aa-suite-btn is-dock-cc aa-ribbon-util-guide",
+  });
+  pipeBtn.setAttribute("aria-label", "Research Pipeline Guide (L0 → L5)");
+  pipeBtn.setAttribute("data-tooltip-position", "top");
+  appendSafeSvg(pipeBtn, renderHelpCircleSvg(14));
+  pipeBtn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    closeFlyout();
+    openPipelineGuideModal(app, "l0", orbBtn);
+  });
+
+  const docBtn = utilWrap.createEl("button", {
+    type: "button",
+    cls: "aa-suite-btn is-dock-organon aa-ribbon-util-doctor",
+  });
+  docBtn.setAttribute("aria-label", "Organon Suite Doctor & Feedback (F4)");
+  docBtn.setAttribute("data-tooltip-position", "top");
+  appendSafeSvg(docBtn, renderDoctorPulseSvg(14));
+  docBtn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    closeFlyout();
+    openSuiteDoctorOrFallback(app, { targetDoc: doc });
+  });
+
+  doc.body.appendChild(bar);
+
+  const rect = typeof orbBtn.getBoundingClientRect === "function"
+    ? orbBtn.getBoundingClientRect()
+    : { right: 44, top: 120, height: 32 };
+  const barRect = typeof bar.getBoundingClientRect === "function"
+    ? bar.getBoundingClientRect()
+    : { width: 340, height: 38 };
+  const vw = (win && win.innerWidth) || 1280;
+  const vh = (win && win.innerHeight) || 800;
+  const leftPx = Math.max(8, Math.min(vw - Math.min(barRect.width || 320, vw - 16) - 8, Math.round(rect.right + 8)));
+  const idealTop = Math.round(rect.top + (rect.height || 32) / 2 - (barRect.height || 38) / 2);
+  const topPx = Math.max(8, Math.min(vh - (barRect.height || 38) - 10, idealTop));
+  setCssVar(bar, "--aa-rf-left", leftPx + "px");
+  setCssVar(bar, "--aa-rf-top", topPx + "px");
+
+  const onKeyDown = (kev) => {
+    if (kev && kev.key === "Escape") {
+      kev.preventDefault();
+      kev.stopPropagation();
+      if (typeof kev.stopImmediatePropagation === "function") kev.stopImmediatePropagation();
+      closeFlyout();
+    }
+  };
+  const onPointerDown = (pev) => {
+    const t = pev && pev.target;
+    if (!t) return;
+    if (bar.contains(t) || orbBtn.contains(t)) return;
+    closeFlyout();
+  };
+  bind(win || doc, "keydown", onKeyDown, true);
+  bind(doc, "pointerdown", onPointerDown, true);
+  if (win) {
+    bind(win, "blur", closeFlyout, false);
+    bind(win, "resize", closeFlyout, false);
+  }
+}
+
+function ensureSuiteRibbonConsolidator(app, ownerId) {
+  if (!app || !app.workspace) return null;
+  const key = String(ownerId || "suite");
+  let ctrl = app.__aaSuiteRibbonConsolidator;
+  if (ctrl && !ctrl.disposed) {
+    ctrl.owners.add(key);
+    ctrl.scheduleSync();
+    return ctrl;
+  }
+
+  const owners = new Set([key]);
+  const observers = new Map();
+  const wsRefs = [];
+  let syncTimer = null;
+  let syncingDom = false;
+
+  const clearRibbonMutationsInDoc = (doc) => {
+    if (!doc || typeof doc.querySelectorAll !== "function") return;
+    if (typeof doc.__aaCloseRibbonFlyout === "function") {
+      try { doc.__aaCloseRibbonFlyout(); } catch (_) {}
+    }
+    const hiddenEls = doc.querySelectorAll(".aa-ribbon-consolidated-hidden");
+    for (let i = 0; i < hiddenEls.length; i++) {
+      hiddenEls[i].classList.remove("aa-ribbon-consolidated-hidden");
+    }
+    const orbs = doc.querySelectorAll(".aa-consolidated-ribbon-btn");
+    for (let i = 0; i < orbs.length; i++) {
+      const el = orbs[i];
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }
+  };
+
+  const syncRibbonInDoc = (doc) => {
+    if (!doc || typeof doc.querySelector !== "function") return;
+    const container =
+      doc.querySelector(".workspace-ribbon:is(.mod-left, .side-dock-ribbon, .mod-primary) .side-dock-actions") ||
+      doc.querySelector(".workspace-ribbon .side-dock-actions") ||
+      doc.querySelector(".workspace-ribbon.mod-left");
+    if (!container) return;
+
+    if (!observers.has(container) && typeof MutationObserver === "function") {
+      const mo = new MutationObserver(() => {
+        if (!syncingDom && !ctrl.disposed) scheduleSync();
+      });
+      try {
+        mo.observe(container, { childList: true });
+        observers.set(container, mo);
+      } catch (_) {}
+    }
+
+    const consolidate = isSuiteRibbonConsolidatedActive(app);
+    syncingDom = true;
+    try {
+      const actions = container.querySelectorAll(".side-dock-ribbon-action");
+      let matchedNativeCount = 0;
+      let firstMatchedEl = null;
+      for (let i = 0; i < actions.length; i++) {
+        const act = actions[i];
+        if (act.classList.contains("aa-consolidated-ribbon-btn")) continue;
+        const lbl = String(act.getAttribute("aria-label") || "").trim();
+        if (APORIA_NATIVE_RIBBON_LABELS.has(lbl)) {
+          matchedNativeCount++;
+          if (!firstMatchedEl) firstMatchedEl = act;
+          if (consolidate) act.classList.add("aa-ribbon-consolidated-hidden");
+          else act.classList.remove("aa-ribbon-consolidated-hidden");
+        }
+      }
+
+      let orbBtn = container.querySelector(".aa-consolidated-ribbon-btn");
+      if (!consolidate || matchedNativeCount === 0) {
+        if (typeof doc.__aaCloseRibbonFlyout === "function") doc.__aaCloseRibbonFlyout();
+        if (orbBtn && orbBtn.parentNode) orbBtn.parentNode.removeChild(orbBtn);
+        for (let i = 0; i < actions.length; i++) {
+          actions[i].classList.remove("aa-ribbon-consolidated-hidden");
+        }
+      } else if (!orbBtn) {
+        orbBtn = doc.createElement("div");
+        orbBtn.className = "clickable-icon side-dock-ribbon-action aa-consolidated-ribbon-btn";
+        orbBtn.setAttribute("role", "button");
+        orbBtn.setAttribute("tabindex", "0");
+        orbBtn.setAttribute("aria-haspopup", "toolbar");
+        orbBtn.setAttribute("aria-expanded", "false");
+        orbBtn.setAttribute(
+          "aria-label",
+          "Aporia Atelier — Quick Launch (L0 → L5) · Right-click for options"
+        );
+        orbBtn.setAttribute("data-tooltip-position", "right");
+        appendSafeSvg(orbBtn, renderRibbonOrbMonochromeSvg(18));
+        orbBtn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          toggleSuiteRibbonFlyoutBar(app, orbBtn);
+        });
+        orbBtn.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            ev.stopPropagation();
+            toggleSuiteRibbonFlyoutBar(app, orbBtn);
+          }
+        });
+        orbBtn.addEventListener("contextmenu", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          openRibbonOrbContextMenu(app, orbBtn, ev);
+        });
+        if (firstMatchedEl && firstMatchedEl.parentNode === container) {
+          container.insertBefore(orbBtn, firstMatchedEl);
+        } else {
+          container.appendChild(orbBtn);
+        }
+      }
+    } finally {
+      syncingDom = false;
+    }
+  };
+
+  const syncAll = () => {
+    if (ctrl.disposed) return;
+    for (const [el, mo] of Array.from(observers.entries())) {
+      if (!el || el.isConnected === false) {
+        try { mo.disconnect(); } catch (_) {}
+        observers.delete(el);
+      }
+    }
+    const docs = collectWorkspaceOpenDocs(app, null);
+    for (let i = 0; i < docs.length; i++) {
+      syncRibbonInDoc(docs[i]);
+    }
+  };
+
+  const scheduleSync = () => {
+    if (ctrl.disposed || syncTimer) return;
+    syncTimer = setTimeout(() => {
+      syncTimer = null;
+      syncAll();
+    }, 24);
+  };
+
+  const dispose = () => {
+    if (ctrl.disposed) return;
+    ctrl.disposed = true;
+    if (syncTimer) {
+      clearTimeout(syncTimer);
+      syncTimer = null;
+    }
+    for (const mo of observers.values()) {
+      try { mo.disconnect(); } catch (_) {}
+    }
+    observers.clear();
+    if (app.workspace && typeof app.workspace.offref === "function") {
+      while (wsRefs.length) {
+        try { app.workspace.offref(wsRefs.pop()); } catch (_) {}
+      }
+    }
+    const docs = collectWorkspaceOpenDocs(app, null);
+    for (let i = 0; i < docs.length; i++) {
+      clearRibbonMutationsInDoc(docs[i]);
+    }
+    if (app.__aaSuiteRibbonConsolidator === ctrl) {
+      delete app.__aaSuiteRibbonConsolidator;
+    }
+  };
+
+  ctrl = {
+    owners,
+    disposed: false,
+    syncAll,
+    scheduleSync,
+    dispose,
+  };
+  app.__aaSuiteRibbonConsolidator = ctrl;
+
+  if (typeof app.workspace.on === "function") {
+    try { wsRefs.push(app.workspace.on("layout-change", scheduleSync)); } catch (_) {}
+    try { wsRefs.push(app.workspace.on("window-open", scheduleSync)); } catch (_) {}
+  }
+  if (typeof app.workspace.onLayoutReady === "function") {
+    try { app.workspace.onLayoutReady(scheduleSync); } catch (_) {}
+  }
+  void ensureAporiaUiPrefsLoaded(app).then(() => scheduleSync());
+  scheduleSync();
+  return ctrl;
+}
+
+function teardownSuiteRibbonConsolidator(app, ownerId) {
+  if (!app || !app.__aaSuiteRibbonConsolidator) return false;
+  const ctrl = app.__aaSuiteRibbonConsolidator;
+  ctrl.owners.delete(String(ownerId || "suite"));
+  if (ctrl.owners.size === 0) {
+    ctrl.dispose();
+    return true;
+  }
+  ctrl.scheduleSync();
+  return false;
+}
+
+class AporiaFrontmatterSchemaModal extends Modal {
+  constructor(app, opts) {
+    super(app);
+    this.opts = opts && typeof opts === "object" ? opts : {};
+    const cur = pipeCore && typeof pipeCore.getActiveFrontmatterPropertyMap === "function"
+      ? pipeCore.getActiveFrontmatterPropertyMap()
+      : { preset: "clean", keys: {} };
+    this.draftKeys = Object.assign({}, cur.keys || {});
+    this.scopeFolder = "";
+    this.dryRunResult = null;
+  }
+
+  async onOpen() {
+    this.modalEl.addClass("aa-pipe-modal");
+    this.modalEl.addClass("aa-fm-modal");
+    const loaded = await ensureFrontmatterPropertyMapLoaded(this.app);
+    if (loaded && loaded.keys) {
+      this.draftKeys = Object.assign({}, loaded.keys);
+    }
+    this._cssChangeRef =
+      this.app && this.app.workspace && typeof this.app.workspace.on === "function"
+        ? this.app.workspace.on("css-change", () => {
+            if (this.contentEl && this.contentEl.isConnected) this.render();
+          })
+        : null;
+    this.render();
+  }
+
+  getNormalizedDraft() {
+    return pipeCore && typeof pipeCore.normalizeFrontmatterPropertyMap === "function"
+      ? pipeCore.normalizeFrontmatterPropertyMap({ keys: this.draftKeys })
+      : { schema: "aa-frontmatter-map-v1", preset: "clean", keys: Object.assign({}, this.draftKeys) };
+  }
+
+  applyPreset(presetId) {
+    if (!pipeCore || typeof pipeCore.buildFrontmatterPresetMap !== "function") return;
+    this.draftKeys = Object.assign({}, pipeCore.buildFrontmatterPresetMap(presetId));
+    this.dryRunResult = null;
+    this.render();
+  }
+
+  async runDryRunVaultPreview() {
+    if (!this.app || !this.app.vault || typeof this.app.vault.getMarkdownFiles !== "function") return;
+    if (!pipeCore || typeof pipeCore.migrateMarkdownFrontmatterKeys !== "function") return;
+    const norm = this.getNormalizedDraft();
+    const prefix = String(this.scopeFolder || "").trim().replace(/^\/+|\/+$/g, "");
+    const files = this.app.vault.getMarkdownFiles();
+    const matches = [];
+    let totalRenames = 0;
+
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      if (!f || !f.path) continue;
+      if (isBlockedIrbFile(f.path)) continue;
+      if (/\.excalidraw\.md$/i.test(f.path)) continue;
+      if (prefix && f.path !== prefix && !f.path.startsWith(prefix + "/")) continue;
+      try {
+        const txt = await this.app.vault.cachedRead(f);
+        const mig = pipeCore.migrateMarkdownFrontmatterKeys(txt, norm);
+        if (mig.changed && mig.renames.length > 0) {
+          totalRenames += mig.renames.length;
+          matches.push({ file: f, path: f.path, renames: mig.renames });
+        }
+      } catch (_) {}
+    }
+
+    this.dryRunResult = {
+      scannedCount: files.length,
+      changedFiles: matches,
+      totalRenames,
+      targetNorm: norm,
+    };
+    this.render();
+  }
+
+  async applyVaultKeyMigration() {
+    const dr = this.dryRunResult;
+    if (!dr || !Array.isArray(dr.changedFiles) || !dr.changedFiles.length) return;
+    if (!this.app || !this.app.vault || typeof this.app.vault.process !== "function") return;
+    const norm = this.getNormalizedDraft();
+    await saveFrontmatterPropertyMapToVault(this.app, norm);
+    let appliedNotes = 0;
+    for (let i = 0; i < dr.changedFiles.length; i++) {
+      const item = dr.changedFiles[i];
+      if (!item || !item.file) continue;
+      try {
+        await this.app.vault.process(item.file, (cur) => {
+          const res = pipeCore.migrateMarkdownFrontmatterKeys(cur, norm);
+          return res.changed ? res.markdown : cur;
+        });
+        appliedNotes++;
+      } catch (_) {}
+    }
+    this.dryRunResult = null;
+    showWindowAwareNotice(
+      getDoc(this.modalEl),
+      "Saved YAML Property Map and updated frontmatter keys across " + appliedNotes + " note(s).",
+      4200
+    );
+    this.render();
+  }
+
+  render() {
+    const box = this.contentEl;
+    box.empty();
+    const theme = getTheme(box);
+    const norm = this.getNormalizedDraft();
+    const fields = (pipeCore && Array.isArray(pipeCore.APORIA_FRONTMATTER_FIELDS))
+      ? pipeCore.APORIA_FRONTMATTER_FIELDS
+      : [];
+
+    const uhead = renderUnifiedHeader(box, this.app, {
+      variant: "modal",
+      extraClass: "aa-pipe-head aa-fm-head",
+      tone: "constellation",
+      stageId: "l2",
+      bentoSvg: pipeCore ? pipeCore.renderPipelineHeaderBentoSVG(theme) : "",
+      title: "YAML PROPERTY MAP",
+      subtitle: "Customize the YAML frontmatter keys Aporia Atelier writes — while permanently dual-reading clean & legacy aliases.",
+    });
+    const brandPair = uhead.rightEl;
+    appendBetaBadge(brandPair, this.app, {
+      sourcePluginId: this.opts.sourcePluginId || "taxonomy-pdf-triage",
+      sourcePluginName: this.opts.sourcePluginName || "YAML Property Map",
+    });
+    appendSuiteDoctorButton(brandPair, this.app, {
+      compact: true,
+      sourcePluginId: this.opts.sourcePluginId || "taxonomy-pdf-triage",
+      sourcePluginName: this.opts.sourcePluginName || "YAML Property Map",
+    });
+    const brandOrb = brandPair.createSpan({ cls: "aa-pipe-orb-seal", attr: { "aria-label": "Aporia Atelier Research Suite" } });
+    appendSafeSvg(brandOrb, renderAporiaEmblemSvg(theme, 20));
+
+    const presetBar = box.createDiv({ cls: "aa-edge-track aa-fm-preset-bar" });
+    const presetRow = presetBar.createDiv({ cls: "aa-fm-preset-row" });
+    presetRow.createSpan({ cls: "aa-fm-kicker", text: "SCHEMA PRESETS" });
+
+    const presets = [
+      { id: "clean", label: "Clean Readable (Default)", tip: "Plain English keys: reading_tier, thesis, cluster, audit_status" },
+      { id: "namespaced", label: "Namespaced (aporia_*)", tip: "Alphabetically grouped under aporia_* in Obsidian Properties" },
+      { id: "legacy", label: "Legacy (tpt_* / tct_*)", tip: "Pre-launch internal prefixes (tpt_reading_tier, tct_cluster, tct_audit)" },
+    ];
+    const pillWrap = presetRow.createDiv({ cls: "aa-fm-preset-pills" });
+    for (let i = 0; i < presets.length; i++) {
+      const p = presets[i];
+      const pBtn = pillWrap.createEl("button", {
+        type: "button",
+        cls: "aa-fm-preset-pill" + (norm.preset === p.id ? " is-active" : ""),
+        text: p.label,
+      });
+      pBtn.setAttribute("aria-label", p.tip);
+      pBtn.setAttribute("data-tooltip-position", "top");
+      pBtn.addEventListener("click", () => this.applyPreset(p.id));
+    }
+
+    const utilBtns = presetRow.createDiv({ cls: "aa-fm-preset-utils" });
+    const copyJsonBtn = utilBtns.createEl("button", {
+      type: "button",
+      cls: "aa-pipe-nav-btn aa-fm-util-btn",
+      text: "Copy JSON",
+    });
+    copyJsonBtn.setAttribute("aria-label", "Copy .obsidian/aporia-frontmatter-map.json to clipboard");
+    copyJsonBtn.addEventListener("click", () => {
+      void copyTextInHostWindow(copyJsonBtn, JSON.stringify(this.getNormalizedDraft(), null, 2)).then((ok) => {
+        showWindowAwareNotice(getDoc(copyJsonBtn), ok ? "Copied YAML Property Map JSON to clipboard." : "Clipboard unavailable.");
+      });
+    });
+
+    presetBar.createDiv({
+      cls: "aa-fm-assurance",
+      text: "Zero lock-in guarantee: every reader across L0 → L5 automatically checks your custom key first, then clean defaults, aporia_*, and legacy tpt_*/tct_* aliases.",
+    });
+
+    const gridScroll = box.createDiv({ cls: "aa-fm-grid-scroll" });
+    const stageGroups = [
+      { code: "L0", title: "L0 · Bibliographic Identity Keys", filter: (f) => f.stage === "L0" },
+      { code: "L2", title: "L2 · Taxonomy Triage & Research Radar", filter: (f) => f.stage === "L2" },
+      { code: "L3", title: "L3 · Constellation & Synthesis Matrix (.base)", filter: (f) => f.stage === "L3" },
+      { code: "L4", title: "L4 · Citation Provenance Stamps", filter: (f) => f.stage === "L4" },
+    ];
+
+    for (let gIdx = 0; gIdx < stageGroups.length; gIdx++) {
+      const grp = stageGroups[gIdx];
+      const grpFields = fields.filter(grp.filter);
+      if (!grpFields.length) continue;
+      const sec = gridScroll.createDiv({ cls: "aa-fm-group-card", attr: { "data-fm-stage": grp.code.toLowerCase() } });
+      sec.createDiv({ cls: "aa-fm-group-head", text: grp.title });
+      const rowsEl = sec.createDiv({ cls: "aa-fm-rows" });
+
+      for (let fIdx = 0; fIdx < grpFields.length; fIdx++) {
+        const f = grpFields[fIdx];
+        const row = rowsEl.createDiv({ cls: "aa-fm-row" });
+        const metaCol = row.createDiv({ cls: "aa-fm-row-meta" });
+        const titleLine = metaCol.createDiv({ cls: "aa-fm-row-title-line" });
+        titleLine.createSpan({ cls: "aa-fm-stage-chip is-" + f.stage.toLowerCase(), text: f.stage });
+        titleLine.createSpan({ cls: "aa-fm-field-label", text: f.label });
+        metaCol.createDiv({ cls: "aa-fm-field-desc", text: f.desc });
+
+        const ctrlCol = row.createDiv({ cls: "aa-fm-row-ctrl" });
+        const inp = ctrlCol.createEl("input", {
+          type: "text",
+          cls: "aa-fm-key-input",
+          attr: {
+            spellcheck: "false",
+            "aria-label": f.label + " YAML frontmatter key",
+            "data-fm-field": f.id,
+          },
+        });
+        inp.value = norm.keys[f.id] || f.defaultKey;
+
+        const aliasList = pipeCore && typeof pipeCore.listFrontmatterCandidateKeys === "function"
+          ? pipeCore.listFrontmatterCandidateKeys(f.id, norm).filter((k) => k !== inp.value)
+          : [];
+        const aliasEl = ctrlCol.createDiv({
+          cls: "aa-fm-aliases",
+          text: aliasList.length ? "Also reads: " + aliasList.slice(0, 3).join(", ") : "Direct key",
+        });
+
+        inp.addEventListener("change", () => {
+          const clean = pipeCore && typeof pipeCore.sanitizeFrontmatterPropertyKey === "function"
+            ? pipeCore.sanitizeFrontmatterPropertyKey(inp.value, f.defaultKey)
+            : inp.value.trim() || f.defaultKey;
+          this.draftKeys[f.id] = clean;
+          this.dryRunResult = null;
+          const updatedNorm = this.getNormalizedDraft();
+          inp.value = updatedNorm.keys[f.id] || clean;
+          const nextAliases = pipeCore && typeof pipeCore.listFrontmatterCandidateKeys === "function"
+            ? pipeCore.listFrontmatterCandidateKeys(f.id, updatedNorm).filter((k) => k !== inp.value)
+            : [];
+          aliasEl.textContent = nextAliases.length ? "Also reads: " + nextAliases.slice(0, 3).join(", ") : "Direct key";
+        });
+      }
+    }
+
+    const migDeck = box.createDiv({ cls: "aa-edge-track aa-fm-migrate-deck" });
+    const migTop = migDeck.createDiv({ cls: "aa-fm-migrate-top" });
+    const migInfo = migTop.createDiv({ cls: "aa-fm-migrate-info" });
+    migInfo.createDiv({ cls: "aa-fm-kicker", text: "OPTIONAL VAULT YAML KEY RENAMER (SURGICAL --- FRONTMATTER --- ONLY)" });
+    migInfo.createDiv({
+      cls: "aa-fm-migrate-sub",
+      text: "Preview exact YAML property renames across existing notes before applying. Body prose, sync zones, and Excalidraw canvases are never touched.",
+    });
+
+    const migControls = migTop.createDiv({ cls: "aa-fm-migrate-controls" });
+    const folderInp = migControls.createEl("input", {
+      type: "text",
+      cls: "aa-fm-folder-input",
+      placeholder: "All folders (or e.g. _Literature_Notes)",
+      attr: { "aria-label": "Optional folder filter for dry-run YAML rename", spellcheck: "false" },
+    });
+    folderInp.value = this.scopeFolder;
+    folderInp.addEventListener("input", () => {
+      this.scopeFolder = folderInp.value;
+      this.dryRunResult = null;
+    });
+
+    const previewBtn = migControls.createEl("button", {
+      type: "button",
+      cls: "aa-pipe-nav-btn is-accent aa-fm-preview-btn",
+      text: "Preview Key Rename",
+    });
+    previewBtn.addEventListener("click", () => {
+      void this.runDryRunVaultPreview();
+    });
+
+    if (this.dryRunResult) {
+      const dr = this.dryRunResult;
+      const resBox = migDeck.createDiv({ cls: "aa-fm-dryrun-box" });
+      if (dr.changedFiles.length === 0) {
+        resBox.createDiv({
+          cls: "aa-fm-dryrun-summary is-clean",
+          text: "Dry-run complete across " + dr.scannedCount + " Markdown note(s): 0 notes need YAML key renaming for this property map.",
+        });
+      } else {
+        const sumRow = resBox.createDiv({ cls: "aa-fm-dryrun-head" });
+        sumRow.createSpan({
+          cls: "aa-fm-dryrun-summary",
+          text: "Dry-run preview: " + dr.changedFiles.length + " note(s) (" + dr.totalRenames + " YAML key" + (dr.totalRenames === 1 ? "" : "s") + ") ready to rename.",
+        });
+        const applyBtn = sumRow.createEl("button", {
+          type: "button",
+          cls: "aa-pipe-nav-btn mod-cta aa-fm-apply-mig-btn",
+          text: "Apply to " + dr.changedFiles.length + " Note" + (dr.changedFiles.length === 1 ? "" : "s"),
+        });
+        applyBtn.addEventListener("click", () => {
+          void this.applyVaultKeyMigration();
+        });
+
+        const sampleList = resBox.createDiv({ cls: "aa-fm-diff-list" });
+        const sampleSlice = dr.changedFiles.slice(0, 8);
+        for (let i = 0; i < sampleSlice.length; i++) {
+          const item = sampleSlice[i];
+          const chip = sampleList.createDiv({ cls: "aa-fm-diff-row" });
+          chip.createSpan({ cls: "aa-fm-diff-path", text: item.path });
+          const pairs = item.renames.map((r) => r.fromKey + " → " + r.toKey).join(", ");
+          chip.createSpan({ cls: "aa-fm-diff-keys", text: pairs });
+        }
+      }
+    }
+
+    const footer = box.createDiv({ cls: "aa-pipe-footer aa-fm-footer" });
+    footer.createSpan({
+      cls: "aa-fm-footer-status",
+      text: "Preset: " + norm.preset.toUpperCase() + " · Stored per-vault in .obsidian/aporia-frontmatter-map.json",
+    });
+    footer.createDiv({ cls: "aa-pipe-footer-spacer" });
+
+    const cancelBtn = footer.createEl("button", {
+      type: "button",
+      cls: "aa-pipe-nav-btn",
+      text: "Cancel",
+    });
+    cancelBtn.addEventListener("click", () => this.close());
+
+    const saveBtn = footer.createEl("button", {
+      type: "button",
+      cls: "aa-pipe-nav-btn mod-cta aa-fm-save-btn",
+      text: "Save Property Map",
+    });
+    saveBtn.addEventListener("click", async () => {
+      const saved = await saveFrontmatterPropertyMapToVault(this.app, this.getNormalizedDraft());
+      showWindowAwareNotice(
+        getDoc(this.modalEl),
+        "Saved YAML Frontmatter Property Map (" + saved.preset + ").",
+        3200
+      );
+      this.close();
+    });
+  }
+
+  onClose() {
+    if (this._cssChangeRef && this.app && this.app.workspace && typeof this.app.workspace.offref === "function") {
+      try { this.app.workspace.offref(this._cssChangeRef); } catch (_) {}
+    }
+    this._cssChangeRef = null;
+    this.contentEl.empty();
+  }
+}
+
+function openFrontmatterSchemaModal(app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const modal = new AporiaFrontmatterSchemaModal(app, o);
+  const anchor =
+    o.sourceEl ||
+    (o.targetDoc && (o.targetDoc.body || o.targetDoc)) ||
+    (o.hostDoc && (o.hostDoc.body || o.hostDoc)) ||
+    null;
+  return openModalInHostDoc(modal, anchor);
+}
+
+if (typeof globalThis !== "undefined") {
+  globalThis.__aaOpenFrontmatterSchemaModal = openFrontmatterSchemaModal;
+}
+
 module.exports = {
+  AporiaFrontmatterSchemaModal,
+  openFrontmatterSchemaModal,
+  ensureFrontmatterPropertyMapLoaded,
+  saveFrontmatterPropertyMapToVault,
+  ensureSuiteRibbonConsolidator,
+  teardownSuiteRibbonConsolidator,
+  setSuiteRibbonMode,
+  isSuiteRibbonConsolidatedActive,
   AporiaPipelineGuideModal,
   AporiaStudioGuideModal,
   AporiaOfflineIssueModal,
