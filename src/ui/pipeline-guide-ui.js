@@ -1901,6 +1901,108 @@ function renderSuiteCompanionDock(host, app, opts) {
   return dock;
 }
 
+function installBarBelowTooltipGuard(barEl, hostDoc) {
+  if (!barEl || !hostDoc || !hostDoc.body || typeof MutationObserver !== "function") {
+    return () => {};
+  }
+  const win = hostDoc.defaultView || (typeof window !== "undefined" ? window : null);
+  let activeTipTarget = null;
+  const resolveBarTipOwner = (node) => {
+    if (!node || typeof barEl.contains !== "function" || !barEl.contains(node)) return null;
+    let cur = node;
+    while (cur) {
+      if (cur.nodeType === 1 && typeof cur.getAttribute === "function" && cur.getAttribute("aria-label")) {
+        return cur;
+      }
+      if (cur === barEl) break;
+      cur = cur.parentNode;
+    }
+    return null;
+  };
+  const alignTooltipBelowBar = (tipEl) => {
+    if (!tipEl || !barEl || barEl.isConnected === false || tipEl.isConnected === false) return;
+    const owner =
+      (activeTipTarget && barEl.contains(activeTipTarget) ? activeTipTarget : null) ||
+      resolveBarTipOwner(hostDoc.activeElement);
+    if (!owner) return;
+    if (typeof barEl.getBoundingClientRect !== "function" || typeof tipEl.getBoundingClientRect !== "function") return;
+    const barRect = barEl.getBoundingClientRect();
+    const tipRect = tipEl.getBoundingClientRect();
+    if (!barRect || barRect.height <= 0 || !tipRect || tipRect.height <= 0) return;
+    const vh = (hostDoc.body && hostDoc.body.clientHeight) || (win && win.innerHeight) || 800;
+    const gap = 8;
+    const belowTop = Math.round(barRect.bottom + gap);
+    let placeAbove = false;
+    let finalTop = belowTop;
+    if (belowTop + tipRect.height > vh - 4) {
+      const aboveTop = Math.round(barRect.top - tipRect.height - gap);
+      if (aboveTop >= 4) {
+        finalTop = aboveTop;
+        placeAbove = true;
+      }
+    }
+    if (tipEl.classList) {
+      tipEl.classList.remove("mod-left", "mod-right");
+      if (placeAbove) tipEl.classList.add("mod-top");
+      else tipEl.classList.remove("mod-top");
+    }
+    if (tipEl.style) {
+      tipEl.style.top = finalTop + "px";
+    }
+  };
+  const sweepExisting = () => {
+    if (!hostDoc.body || typeof hostDoc.body.querySelectorAll !== "function") return;
+    const tips = hostDoc.body.querySelectorAll(":scope > .tooltip");
+    for (let i = 0; i < tips.length; i++) {
+      alignTooltipBelowBar(tips[i]);
+    }
+  };
+  const onOver = (ev) => {
+    const t = resolveBarTipOwner(ev && ev.target);
+    if (t) {
+      activeTipTarget = t;
+      setTimeout(sweepExisting, 0);
+    }
+  };
+  const onOut = (ev) => {
+    const rel = ev && ev.relatedTarget;
+    if (!rel || !barEl.contains(rel)) {
+      activeTipTarget = null;
+    } else {
+      const next = resolveBarTipOwner(rel);
+      if (next) activeTipTarget = next;
+    }
+  };
+  const mo = new MutationObserver((muts) => {
+    if (!activeTipTarget && !resolveBarTipOwner(hostDoc.activeElement)) return;
+    for (let i = 0; i < muts.length; i++) {
+      const added = muts[i].addedNodes;
+      if (!added) continue;
+      for (let j = 0; j < added.length; j++) {
+        const n = added[j];
+        if (n && n.nodeType === 1 && n.classList && n.classList.contains("tooltip")) {
+          alignTooltipBelowBar(n);
+        }
+      }
+    }
+  });
+  try {
+    barEl.addEventListener("mouseover", onOver, true);
+    barEl.addEventListener("focusin", onOver, true);
+    barEl.addEventListener("mouseleave", onOut, false);
+    barEl.addEventListener("focusout", onOut, true);
+    mo.observe(hostDoc.body, { childList: true });
+  } catch (_) {}
+  return () => {
+    activeTipTarget = null;
+    try { mo.disconnect(); } catch (_) {}
+    try { barEl.removeEventListener("mouseover", onOver, true); } catch (_) {}
+    try { barEl.removeEventListener("focusin", onOver, true); } catch (_) {}
+    try { barEl.removeEventListener("mouseleave", onOut, false); } catch (_) {}
+    try { barEl.removeEventListener("focusout", onOut, true); } catch (_) {}
+  };
+}
+
 function getPinnedSuiteBarKeys(app) {
   const hostObj = app || (typeof globalThis !== "undefined" ? globalThis : null);
   if (!hostObj) return new Set();
@@ -2564,7 +2666,6 @@ function renderUnifiedHeader(host, app, opts) {
             attr: {
               "data-aa-tone": tone,
               role: "toolbar",
-              "aria-label": "Aporia Atelier companion apps",
             },
           })
         : hostDoc.createElement("div");
@@ -2572,11 +2673,11 @@ function renderUnifiedHeader(host, app, opts) {
         pop.className = popCls;
         pop.setAttribute("data-aa-tone", tone);
         pop.setAttribute("role", "toolbar");
-        pop.setAttribute("aria-label", "Aporia Atelier companion apps");
         hostDoc.body.appendChild(pop);
       }
       pop.__aaOwnerRoot = rootEl;
       pop.__aaIsPinned = isPinned;
+      const cleanupPopBarTips = installBarBelowTooltipGuard(pop, hostDoc);
 
       let dockHost = pop;
       if (isWorkspace) {
@@ -2707,6 +2808,7 @@ function renderUnifiedHeader(host, app, opts) {
         try { wsRefs.push(app.workspace.on("active-leaf-change", onWsChange)); } catch (_) {}
       }
       activePopCleanup = () => {
+        try { cleanupPopBarTips(); } catch (_) {}
         if (typeof hostDoc.removeEventListener === "function") {
           try { hostDoc.removeEventListener("pointerdown", onDocPointerDown, true); } catch (_) {}
           try { hostDoc.removeEventListener("mousedown", onDocPointerDown, true); } catch (_) {}
@@ -3073,23 +3175,23 @@ function renderUnifiedHeader(host, app, opts) {
       clearSidebarRollupFn = clearTabsCollapseVar;
 
       const syncStackBtnMetrics = () => {
-        if (!stackBtnEl || !stackBtnEl.isConnected) return;
+        if (!stackBtnEl || stackBtnEl.isConnected === false) return;
         const liveInCenter = isLeafInCenterRoot(host, app, resolvedLeafView);
         const targetLeaf = resolvedLeafView && resolvedLeafView.leaf;
         if (liveInCenter || isMobileSidebarRuntime() || !targetLeaf) {
-          stackBtnEl.style.display = "none";
+          if (stackBtnEl.style) stackBtnEl.style.display = "none";
           return;
         }
         const stInfo = describeSidebarLeafStackState(app, targetLeaf);
         if (!stInfo.inSideSplit || (stInfo.isSoloStacked && stInfo.siblingGroupCount === 0)) {
-          stackBtnEl.style.display = "none";
+          if (stackBtnEl.style) stackBtnEl.style.display = "none";
           return;
         }
-        stackBtnEl.style.display = "";
-        const prevMode = stackBtnEl.getAttribute("data-stack-state");
+        if (stackBtnEl.style) stackBtnEl.style.display = "";
+        const prevMode = typeof stackBtnEl.getAttribute === "function" ? stackBtnEl.getAttribute("data-stack-state") : "";
         const nextMode = stInfo.isSoloStacked ? "stacked" : "tabbed";
         if (prevMode !== nextMode) {
-          stackBtnEl.setAttribute("data-stack-state", nextMode);
+          if (typeof stackBtnEl.setAttribute === "function") stackBtnEl.setAttribute("data-stack-state", nextMode);
           if (typeof stackBtnEl.empty === "function") stackBtnEl.empty();
           else stackBtnEl.textContent = "";
           appendSafeSvg(
@@ -3098,13 +3200,15 @@ function renderUnifiedHeader(host, app, opts) {
           );
         }
         toggleClassSafe(stackBtnEl, "is-stacked", stInfo.isSoloStacked);
-        stackBtnEl.setAttribute("aria-pressed", stInfo.isSoloStacked ? "true" : "false");
-        stackBtnEl.setAttribute(
-          "aria-label",
-          stInfo.isSoloStacked
-            ? "Merge card back into sidebar tabs (Right-click header for options)"
-            : "Stack card vertically below (view multiple sidebars at once)"
-        );
+        if (typeof stackBtnEl.setAttribute === "function") {
+          stackBtnEl.setAttribute("aria-pressed", stInfo.isSoloStacked ? "true" : "false");
+          stackBtnEl.setAttribute(
+            "aria-label",
+            stInfo.isSoloStacked
+              ? "Merge card back into sidebar tabs (Right-click header for options)"
+              : "Stack card vertically below (view multiple sidebars at once)"
+          );
+        }
       };
 
       const syncSidebarRollupMetrics = () => {
@@ -3140,19 +3244,21 @@ function renderUnifiedHeader(host, app, opts) {
         if (liveInCenter) {
           toggleClassSafe(rootEl, "is-sidebar-collapsed", false);
           syncTitleCollapsedAffordance(false);
-          if (twirlBtnEl) twirlBtnEl.style.display = "none";
+          if (twirlBtnEl && twirlBtnEl.style) twirlBtnEl.style.display = "none";
           if (isActiveTabLeaf) clearTabsCollapseVar();
           return;
         }
 
         if (twirlBtnEl) {
-          twirlBtnEl.style.display = "";
+          if (twirlBtnEl.style) twirlBtnEl.style.display = "";
           toggleClassSafe(twirlBtnEl, "is-collapsed", sidebarCollapsed);
-          twirlBtnEl.setAttribute("aria-expanded", sidebarCollapsed ? "false" : "true");
-          twirlBtnEl.setAttribute(
-            "aria-label",
-            sidebarCollapsed ? "Expand sidebar card" : "Collapse sidebar card to header bar"
-          );
+          if (typeof twirlBtnEl.setAttribute === "function") {
+            twirlBtnEl.setAttribute("aria-expanded", sidebarCollapsed ? "false" : "true");
+            twirlBtnEl.setAttribute(
+              "aria-label",
+              sidebarCollapsed ? "Expand sidebar card" : "Collapse sidebar card to header bar"
+            );
+          }
         }
         syncTitleCollapsedAffordance(sidebarCollapsed);
 
@@ -9826,7 +9932,7 @@ async function setSuiteRibbonMode(app, mode, hostDoc) {
   }
   const msg =
     mode === "individual"
-      ? "Showing individual Aporia left-ribbon icons. Re-consolidate anytime from any Aporia workspace ⋮ menu."
+      ? "Showing individual Aporia left-ribbon icons. Right-click the Aporia button in the left ribbon anytime to hide them again."
       : "Consolidated Aporia left-ribbon icons into the single Aporia Orb quick-launch button.";
   showWindowAwareNotice(hostDoc || getDoc(null), msg, 3800);
 }
@@ -9928,12 +10034,19 @@ function openRibbonOrbContextMenu(app, orbBtn, ev) {
     });
     if (typeof menu.addSeparator === "function") menu.addSeparator();
   }
+  const consolidatedNow = isSuiteRibbonConsolidatedActive(app);
   menu.addItem((mi) => {
-    mi.setTitle("Show Individual Ribbon Icons");
-    if (typeof mi.setIcon === "function") mi.setIcon("panel-left-open");
+    mi.setTitle(
+      consolidatedNow
+        ? "Show Individual App Ribbon Icons"
+        : "Hide Individual App Ribbon Icons"
+    );
+    if (typeof mi.setIcon === "function") {
+      mi.setIcon(consolidatedNow ? "panel-left-open" : "panel-left-close");
+    }
     mi.onClick(() => {
       if (doc && typeof doc.__aaCloseRibbonFlyout === "function") doc.__aaCloseRibbonFlyout();
-      void setSuiteRibbonMode(app, "individual", doc);
+      void setSuiteRibbonMode(app, consolidatedNow ? "individual" : "consolidated", doc);
     });
   });
   return showTrackedWorkspaceMenu(app, menu, orbBtn, ev, { doc, useEventPosition: true });
@@ -9955,9 +10068,9 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   const bar = doc.createElement("div");
   bar.className = "aa-ribbon-flyout-bar";
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Aporia Atelier Quick Launch (L0 → L5)");
   orbBtn.classList.add("is-open");
   orbBtn.setAttribute("aria-expanded", "true");
+  const cleanupBarTips = installBarBelowTooltipGuard(bar, doc);
 
   const listeners = [];
   const bind = (target, type, fn, capture) => {
@@ -9970,6 +10083,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   const closeFlyout = () => {
     if (closed) return;
     closed = true;
+    try { cleanupBarTips(); } catch (_) {}
     for (let i = 0; i < listeners.length; i++) {
       const l = listeners[i];
       try { l.target.removeEventListener(l.type, l.fn, l.capture); } catch (_) {}
@@ -9994,11 +10108,12 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
     bar.appendChild(s);
     return s;
   })();
-  kicker.setAttribute("aria-label", "Aporia Atelier — Right-click Orb for ribbon options");
+  kicker.setAttribute("aria-label", "Aporia Atelier — Right-click Orb in left ribbon for icon & layout options");
+  kicker.setAttribute("data-tooltip-position", "bottom");
 
   renderSuiteCompanionDock(bar, app, {
     selfTarget: "",
-    tooltipPos: "top",
+    tooltipPos: "bottom",
     extraClass: "aa-ribbon-flyout-dock",
     onOpenCompanion: (_target, _btn, _item, ev) => {
       if (!ev || !ev.shiftKey) closeFlyout();
@@ -10015,7 +10130,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
     cls: "aa-suite-btn is-dock-constellation aa-ribbon-util-yaml",
   });
   yamlBtn.setAttribute("aria-label", "YAML Frontmatter Property Map — Customize note property names");
-  yamlBtn.setAttribute("data-tooltip-position", "top");
+  yamlBtn.setAttribute("data-tooltip-position", "bottom");
   if (setIconFn) setIconFn(yamlBtn, "sliders-horizontal");
   if (!yamlBtn.firstChild) yamlBtn.textContent = "Y";
   yamlBtn.addEventListener("click", (ev) => {
@@ -10030,7 +10145,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
     cls: "aa-suite-btn is-dock-cc aa-ribbon-util-guide",
   });
   pipeBtn.setAttribute("aria-label", "Research Pipeline Guide (L0 → L5)");
-  pipeBtn.setAttribute("data-tooltip-position", "top");
+  pipeBtn.setAttribute("data-tooltip-position", "bottom");
   appendSafeSvg(pipeBtn, renderHelpCircleSvg(14));
   pipeBtn.addEventListener("click", (ev) => {
     ev.preventDefault();
@@ -10044,7 +10159,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
     cls: "aa-suite-btn is-dock-organon aa-ribbon-util-doctor",
   });
   docBtn.setAttribute("aria-label", "Organon Suite Doctor & Feedback (F4)");
-  docBtn.setAttribute("data-tooltip-position", "top");
+  docBtn.setAttribute("data-tooltip-position", "bottom");
   appendSafeSvg(docBtn, renderDoctorPulseSvg(14));
   docBtn.addEventListener("click", (ev) => {
     ev.preventDefault();
@@ -10116,17 +10231,29 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
+const RIBBON_CONSOLIDATOR_VERSION = 2;
+
 function ensureSuiteRibbonConsolidator(app, ownerId) {
   if (!app || !app.workspace) return null;
   const key = String(ownerId || "suite");
   let ctrl = app.__aaSuiteRibbonConsolidator;
+  let inheritedOwners = null;
   if (ctrl && !ctrl.disposed) {
-    ctrl.owners.add(key);
-    ctrl.scheduleSync();
-    return ctrl;
+    if (Number(ctrl.version || 0) >= RIBBON_CONSOLIDATOR_VERSION) {
+      ctrl.owners.add(key);
+      ctrl.scheduleSync();
+      return ctrl;
+    }
+    inheritedOwners = Array.from(ctrl.owners || []);
+    try {
+      ctrl.dispose();
+    } catch (_) {
+      delete app.__aaSuiteRibbonConsolidator;
+    }
   }
 
-  const owners = new Set([key]);
+  const owners = new Set(inheritedOwners || []);
+  owners.add(key);
   const observers = new Map();
   const wsRefs = [];
   let syncTimer = null;
@@ -10184,48 +10311,57 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
         }
       }
 
+      const prefsNow = (app && app.__aporiaUiPrefs) || normalizeUiPrefs(null);
+      const showOrb =
+        matchedNativeCount > 0 &&
+        (consolidate || countActiveAporiaPlugins(app) >= 2 || prefsNow.ribbonMode === "individual");
       let orbBtn = container.querySelector(".aa-consolidated-ribbon-btn");
-      if (!consolidate || matchedNativeCount === 0) {
+      if (!showOrb) {
         if (typeof doc.__aaCloseRibbonFlyout === "function") doc.__aaCloseRibbonFlyout();
         if (orbBtn && orbBtn.parentNode) orbBtn.parentNode.removeChild(orbBtn);
         for (let i = 0; i < actions.length; i++) {
           actions[i].classList.remove("aa-ribbon-consolidated-hidden");
         }
-      } else if (!orbBtn) {
-        orbBtn = doc.createElement("div");
-        orbBtn.className = "clickable-icon side-dock-ribbon-action aa-consolidated-ribbon-btn";
-        orbBtn.setAttribute("role", "button");
-        orbBtn.setAttribute("tabindex", "0");
-        orbBtn.setAttribute("aria-haspopup", "toolbar");
-        orbBtn.setAttribute("aria-expanded", "false");
-        orbBtn.setAttribute(
-          "aria-label",
-          "Aporia Atelier — Quick Launch (L0 → L5) · Right-click for options"
-        );
-        orbBtn.setAttribute("data-tooltip-position", "right");
-        appendSafeSvg(orbBtn, renderRibbonOrbMonochromeSvg(18));
-        orbBtn.addEventListener("click", (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          toggleSuiteRibbonFlyoutBar(app, orbBtn);
-        });
-        orbBtn.addEventListener("keydown", (ev) => {
-          if (ev.key === "Enter" || ev.key === " " || ev.key === "ArrowRight") {
+      } else {
+        if (!orbBtn) {
+          orbBtn = doc.createElement("div");
+          orbBtn.className = "clickable-icon side-dock-ribbon-action aa-consolidated-ribbon-btn";
+          orbBtn.setAttribute("role", "button");
+          orbBtn.setAttribute("tabindex", "0");
+          orbBtn.setAttribute("aria-haspopup", "toolbar");
+          orbBtn.setAttribute("aria-expanded", "false");
+          orbBtn.setAttribute("data-tooltip-position", "right");
+          appendSafeSvg(orbBtn, renderRibbonOrbMonochromeSvg(18));
+          orbBtn.addEventListener("click", (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
-            toggleSuiteRibbonFlyoutBar(app, orbBtn, { focusFirst: true });
+            toggleSuiteRibbonFlyoutBar(app, orbBtn);
+          });
+          orbBtn.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter" || ev.key === " " || ev.key === "ArrowRight") {
+              ev.preventDefault();
+              ev.stopPropagation();
+              toggleSuiteRibbonFlyoutBar(app, orbBtn, { focusFirst: true });
+            }
+          });
+          orbBtn.addEventListener("contextmenu", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            openRibbonOrbContextMenu(app, orbBtn, ev);
+          });
+          if (firstMatchedEl && firstMatchedEl.parentNode === container) {
+            container.insertBefore(orbBtn, firstMatchedEl);
+          } else {
+            container.appendChild(orbBtn);
           }
-        });
-        orbBtn.addEventListener("contextmenu", (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          openRibbonOrbContextMenu(app, orbBtn, ev);
-        });
-        if (firstMatchedEl && firstMatchedEl.parentNode === container) {
-          container.insertBefore(orbBtn, firstMatchedEl);
-        } else {
-          container.appendChild(orbBtn);
         }
+        orbBtn.classList.toggle("is-individual-shown", !consolidate);
+        orbBtn.setAttribute(
+          "aria-label",
+          consolidate
+            ? "Aporia Atelier — Quick Launch (L0 → L5) · Right-click for options"
+            : "Aporia Atelier — Quick Launch (L0 → L5) · Right-click to hide individual app icons"
+        );
       }
     } finally {
       syncingDom = false;
@@ -10280,6 +10416,7 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
   };
 
   ctrl = {
+    version: RIBBON_CONSOLIDATOR_VERSION,
     owners,
     disposed: false,
     syncAll,
@@ -10475,7 +10612,7 @@ class AporiaFrontmatterSchemaModal extends Modal {
         text: p.label,
       });
       pBtn.setAttribute("aria-label", p.tip);
-      pBtn.setAttribute("data-tooltip-position", "top");
+      pBtn.setAttribute("data-tooltip-position", "bottom");
       pBtn.addEventListener("click", () => this.applyPreset(p.id));
     }
 

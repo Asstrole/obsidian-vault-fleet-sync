@@ -7458,14 +7458,14 @@ body :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-head
     gap: 1.5px;
     flex-wrap: nowrap;
   }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) {
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) {
     width: 19px;
     height: 19px;
     min-width: 19px;
     min-height: 19px;
     padding: 0;
   }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) :is(svg, img) {
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) :is(svg, img) {
     width: 12px;
     height: 12px;
   }
@@ -7515,14 +7515,14 @@ body :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-head
     gap: 1.5px;
     flex-wrap: nowrap;
   }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) {
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) {
     width: 18px;
     height: 18px;
     min-width: 18px;
     min-height: 18px;
     padding: 0;
   }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) :is(svg, img) {
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) :is(svg, img) {
     width: 11.5px;
     height: 11.5px;
   }
@@ -7567,7 +7567,7 @@ body :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-head
     letter-spacing: 0.015em;
     line-height: 1.06;
   }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn):not(.clickable-icon) {
+  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) {
     width: 17px;
     height: 17px;
     min-width: 17px;
@@ -8055,7 +8055,7 @@ body.theme-light .aa-fm-diff-row { background: #f1f5f9; border-color: #e2e8f0; }
 body.theme-light .aa-fm-diff-keys { color: #5b21b6; }
 .aa-fm-footer-status { font-family: var(--font-monospace); font-size: 10.3px; color: var(--text-muted); }
 body.ao-privacy-veil-active .aa-fm-diff-path { filter: blur(8px); user-select: none; }
-:is(.aa-uhead-twirl-btn, .aa-uhead-stack-btn, .aa-uhead-right button, .aa-ws-nav-btn, .aa-suite-btn, .aa-doctor-icon-btn, .aa-guide-icon-btn, .aa-capture-cart-btn, .ao-header-seal-btn, .aa-ribbon-flyout-btn, .ao-cmd-bezel button, .cpa-cmd-bezel button, .tzs-aa-mark) svg { pointer-events: none; }
+:is(.aa-uhead-twirl-btn, .aa-uhead-stack-btn, .aa-uhead-right button, .aa-ws-nav-btn, .aa-suite-btn, .aa-doctor-icon-btn, .aa-guide-icon-btn, .aa-capture-cart-btn, .ao-header-seal-btn, .aa-ribbon-flyout-btn, .ao-cmd-bezel button, .cpa-cmd-bezel button, .tzs-aa-mark, .tpt-radar-head-btn, .tpt-radar-icon-btn, .tpt-radar-browse-btn) svg { pointer-events: none; }
 /* === APORIA_UNIFIED_HEADER_CSS_END === */
 
 /* === APORIA_CAPTURE_CART_V2_CSS_START === */
