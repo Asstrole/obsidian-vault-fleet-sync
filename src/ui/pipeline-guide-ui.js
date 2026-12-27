@@ -987,6 +987,7 @@ function appendSafeSvg(host, svgMarkup) {
     const parsed = new DOMParser().parseFromString(svgMarkup, "image/svg+xml");
     const svgRoot = parsed && parsed.documentElement;
     if (svgRoot && svgRoot.nodeName && svgRoot.nodeName.toLowerCase() === "svg") {
+      if (typeof svgRoot.removeAttribute === "function") svgRoot.removeAttribute("aria-label");
       const doc = getDoc(host);
       if (doc && typeof doc.importNode === "function") {
         const docUrlBase = String(doc.URL || "").split("#")[0];
@@ -3059,6 +3060,7 @@ function renderUnifiedHeader(host, app, opts) {
           removeAttrSafe(logoHostEl, "tabindex");
           removeAttrSafe(logoHostEl, "aria-expanded");
           removeAttrSafe(logoHostEl, "aria-label");
+          removeAttrSafe(logoHostEl, "data-tooltip-delay");
           clearTabsCollapseVar();
           return;
         }
@@ -3068,6 +3070,7 @@ function renderUnifiedHeader(host, app, opts) {
           logoHostEl.setAttribute("role", "button");
           logoHostEl.setAttribute("tabindex", "0");
           logoHostEl.setAttribute("data-tooltip-position", "bottom");
+          logoHostEl.setAttribute("data-tooltip-delay", "300");
         }
 
         if (!sidebarCollapsed) {

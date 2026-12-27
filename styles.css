@@ -7956,6 +7956,7 @@ body.theme-light .aa-fm-diff-row { background: #f1f5f9; border-color: #e2e8f0; }
 body.theme-light .aa-fm-diff-keys { color: #5b21b6; }
 .aa-fm-footer-status { font-family: var(--font-monospace); font-size: 10.3px; color: var(--text-muted); }
 body.ao-privacy-veil-active .aa-fm-diff-path { filter: blur(8px); user-select: none; }
+:is(.aa-uhead-bento.is-rollup-trigger, .aa-uhead-right button, .aa-ws-nav-btn, .aa-suite-btn, .aa-doctor-icon-btn, .aa-guide-icon-btn, .aa-capture-cart-btn, .ao-header-seal-btn, .aa-ribbon-flyout-btn, .ao-cmd-bezel button, .cpa-cmd-bezel button, .tzs-aa-mark) svg { pointer-events: none; }
 /* === APORIA_UNIFIED_HEADER_CSS_END === */
 
 /* === APORIA_CAPTURE_CART_V2_CSS_START === */
