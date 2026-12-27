@@ -1106,14 +1106,61 @@ body.theme-light .vfs-plugin-id {
   width: 1%;
   min-width: 0;
   vertical-align: middle;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.vfs-actions-cell .vfs-actions-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 118px;
+}
+
+.vfs-actions-cell .vfs-actions-stack.is-compact-stack {
+  min-width: 86px;
+}
+
+.vfs-actions-cell .vfs-actions-subrow {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+}
+
+.vfs-actions-cell .vfs-actions-subrow:empty {
+  display: none;
+}
+
+.vfs-matrix-root .vfs-actions-cell button.vfs-mini-btn {
+  height: 20px;
+  min-height: 20px;
+  padding: 0 6px;
+  font-size: 10.8px;
+  border-radius: 5px;
+}
+
+.vfs-matrix-root .vfs-actions-cell button.vfs-mini-btn.is-row-primary {
+  width: 100%;
+}
+
+.vfs-matrix-root .vfs-actions-cell .vfs-actions-subrow > button.vfs-mini-btn:not(.is-row-more) {
+  flex: 1 1 auto;
+}
+
+.vfs-matrix-root .vfs-actions-cell .vfs-actions-subrow > button.vfs-mini-btn.is-row-more {
+  flex: 0 0 22px;
+  width: 22px;
+  min-width: 22px;
+  padding: 0;
 }
 
 .vfs-actions-cell .vfs-btn-row {
   display: inline-flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 5px;
-  max-width: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
 }
 
 .vfs-status-cell {

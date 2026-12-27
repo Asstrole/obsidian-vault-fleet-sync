@@ -1338,7 +1338,8 @@ export class FleetMatrixView extends ItemView {
     }
 
     const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
-    const actWrap = actTd.createDiv({ cls: "vfs-btn-row" });
+    const actStack = actTd.createDiv({ cls: "vfs-actions-stack" });
+    const actWrap = actStack.createDiv({ cls: "vfs-actions-subrow" });
 
     const preferredSrc =
       row.byVault[this.selectedSourceVaultPath]?.codeHash === row.bestCodeHash
@@ -1352,10 +1353,11 @@ export class FleetMatrixView extends ItemView {
       const inst = row.byVault[v.config.path];
       return !inst || inst.codeHash !== row.bestCodeHash;
     });
-    const broadcastBtn = actWrap.createEl("button", {
-      cls: "vfs-mini-btn",
+    const broadcastBtn = actStack.createEl("button", {
+      cls: "vfs-mini-btn is-row-primary",
       text: "Push newest →",
     });
+    actStack.prepend(broadcastBtn);
     broadcastBtn.disabled = needing.length === 0;
     setTip(
       broadcastBtn,
@@ -1531,7 +1533,7 @@ export class FleetMatrixView extends ItemView {
     }
 
     const moreBtn = actWrap.createEl("button", {
-      cls: "vfs-mini-btn",
+      cls: "vfs-mini-btn is-row-more",
       text: "⋯",
     });
     setTip(moreBtn, `More fleet actions for ${row.name} (match source on/off, exclusions, uninstall)`);
@@ -1921,11 +1923,12 @@ export class FleetMatrixView extends ItemView {
         });
 
         const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
-        const actWrap = actTd.createDiv({ cls: "vfs-btn-row" });
-        const bBtn = actWrap.createEl("button", {
-          cls: "vfs-mini-btn",
+        const sActStack = actTd.createDiv({ cls: "vfs-actions-stack" });
+        const bBtn = sActStack.createEl("button", {
+          cls: "vfs-mini-btn is-row-primary",
           text: "Push newest →",
         });
+        const actWrap = sActStack.createDiv({ cls: "vfs-actions-subrow" });
         bBtn.disabled = needing.length === 0;
         setTip(
           bBtn,
@@ -2034,7 +2037,7 @@ export class FleetMatrixView extends ItemView {
           offBtn.addEventListener("click", () => runFleetSnippetToggle(false));
         }
 
-        const sMoreBtn = actWrap.createEl("button", { cls: "vfs-mini-btn", text: "⋯" });
+        const sMoreBtn = actWrap.createEl("button", { cls: "vfs-mini-btn is-row-more", text: "⋯" });
         setTip(sMoreBtn, `More fleet actions for ${s.name}.css`);
         sMoreBtn.addEventListener("click", (evt: MouseEvent) => {
           const menu = new Menu();
@@ -2364,11 +2367,12 @@ export class FleetMatrixView extends ItemView {
         });
 
         const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
-        const tActWrap = actTd.createDiv({ cls: "vfs-btn-row" });
-        const bBtn = tActWrap.createEl("button", {
-          cls: "vfs-mini-btn",
+        const tActStack = actTd.createDiv({ cls: "vfs-actions-stack" });
+        const bBtn = tActStack.createEl("button", {
+          cls: "vfs-mini-btn is-row-primary",
           text: "Push newest →",
         });
+        const tActWrap = tActStack.createDiv({ cls: "vfs-actions-subrow" });
         bBtn.disabled = needing.length === 0;
         setTip(
           bBtn,
@@ -2485,7 +2489,7 @@ export class FleetMatrixView extends ItemView {
           defAllBtn.addEventListener("click", () => runFleetThemeToggle(false));
         }
 
-        const tMoreBtn = tActWrap.createEl("button", { cls: "vfs-mini-btn", text: "⋯" });
+        const tMoreBtn = tActWrap.createEl("button", { cls: "vfs-mini-btn is-row-more", text: "⋯" });
         setTip(tMoreBtn, `More fleet actions for theme ${t.name}`);
         tMoreBtn.addEventListener("click", (evt: MouseEvent) => {
           const menu = new Menu();
@@ -2807,7 +2811,7 @@ export class FleetMatrixView extends ItemView {
     const table = wrap.createEl("table", { cls: "vfs-table vfs-core-table" });
     const hr = table.createEl("thead").createEl("tr");
     hr.createEl("th", { text: "Core plugin" });
-    hr.createEl("th", { text: "Broadcast source state" });
+    hr.createEl("th", { text: "Row actions" });
     for (const v of vaultColumns) {
       const th = hr.createEl("th");
       th.createDiv({
@@ -2824,11 +2828,12 @@ export class FleetMatrixView extends ItemView {
       if (c.hasDrift) meta.createSpan({ cls: "vfs-dot-drift" });
 
       const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
-      const cActWrap = actTd.createDiv({ cls: "vfs-btn-row" });
-      const bBtn = cActWrap.createEl("button", {
-        cls: "vfs-mini-btn",
+      const cActStack = actTd.createDiv({ cls: "vfs-actions-stack" });
+      const bBtn = cActStack.createEl("button", {
+        cls: "vfs-mini-btn is-row-primary",
         text: "Match source →",
       });
+      const cActWrap = cActStack.createDiv({ cls: "vfs-actions-subrow" });
       setTip(bBtn, `Set "${c.id}" in every active vault to match the source vault`);
       bBtn.addEventListener("click", () => {
         void (async () => {
@@ -3261,7 +3266,8 @@ export class FleetMatrixView extends ItemView {
 
     // Row actions
     const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
-    const actWrap = actTd.createDiv({ cls: "vfs-btn-row" });
+    const hkActStack = actTd.createDiv({ cls: "vfs-actions-stack is-compact-stack" });
+    const actWrap = hkActStack.createDiv({ cls: "vfs-actions-subrow" });
     const missingTargets =
       srcBindings === null
         ? []
@@ -3274,10 +3280,11 @@ export class FleetMatrixView extends ItemView {
             return tgt !== null && !bindingsEqual(srcBindings, tgt);
           });
 
-    const pushBtn = actWrap.createEl("button", {
-      cls: "vfs-mini-btn",
+    const pushBtn = hkActStack.createEl("button", {
+      cls: "vfs-mini-btn is-row-primary",
       text: "Push →",
     });
+    hkActStack.prepend(pushBtn);
     pushBtn.disabled = srcBindings === null || missingTargets.length === 0;
     setTip(
       pushBtn,
@@ -3349,7 +3356,7 @@ export class FleetMatrixView extends ItemView {
     );
     if (vaultsWithBinding.length > 0) {
       const removeBtn = actWrap.createEl("button", {
-        cls: "vfs-mini-btn vfs-btn-danger",
+        cls: "vfs-mini-btn vfs-btn-danger is-row-more",
         text: "✕",
       });
       setTip(
@@ -5204,7 +5211,7 @@ export class FleetMatrixView extends ItemView {
         }
 
         const tdAct = tr.createEl("td", { cls: "vfs-actions-cell" });
-        const actBtns = tdAct.createDiv({ cls: "vfs-btn-row" });
+        const actBtns = tdAct.createDiv({ cls: "vfs-actions-stack is-compact-stack" });
 
         if (row.localMeta) {
           const pushBtn = actBtns.createEl("button", {
