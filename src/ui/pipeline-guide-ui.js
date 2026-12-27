@@ -6210,7 +6210,7 @@ class SuiteComponentPickerModal extends Modal {
     const tabDefs = [
       ["all", `All (${catalog.length})`],
       ["obsidian", `Obsidian (${catalog.filter((c) => c.platform === "obsidian").length})`],
-      ["zotero", `Zotero 7–10 (${catalog.filter((c) => c.platform === "zotero").length})`],
+      ["zotero", `Zotero 7–11 (${catalog.filter((c) => c.platform === "zotero").length})`],
       ["mcp", `CLI & MCP (${catalog.filter((c) => c.platform === "mcp").length})`],
     ];
     for (const [tId, tLbl] of tabDefs) {
