@@ -1639,8 +1639,9 @@ function appendPipelineStagePill(parent, app, stageId, opts) {
   applyStagePillColors(btn, stage, isLight);
   if (isMicro) {
     const parts = String(stage.shortLabel || "").split(/\s*·\s*/);
-    const microName = o.microLabel || (stage.id === "l5-ai" ? "ORGANON" : parts[1] || "");
-    btn.createSpan({ cls: "aa-micro-code", text: parts[0] || stage.layerCode });
+    const microCode = o.microCode !== undefined ? String(o.microCode) : (parts[0] || stage.layerCode);
+    const microName = o.microLabel !== undefined ? String(o.microLabel) : (stage.id === "l5-ai" ? "ORGANON" : parts[1] || "");
+    if (microCode) btn.createSpan({ cls: "aa-micro-code", text: microCode });
     if (microName) btn.createSpan({ cls: "aa-micro-name", text: microName });
   } else if (isTight) {
     btn.createSpan({ text: String(stage.shortLabel || "").replace(/\s*·\s*/g, " ") });
@@ -2196,6 +2197,7 @@ function renderUnifiedHeader(host, app, opts) {
       stagePillEl = appendPipelineStagePill(logoColEl, app, stageId, {
         micro: true,
         initialPage: o.stageInitialPage,
+        microCode: o.microCode,
         microLabel: o.microLabel,
       });
     }
@@ -2236,7 +2238,26 @@ function renderUnifiedHeader(host, app, opts) {
   let dockEl = null;
   let appsCueEl = null;
   let pathChipEl = null;
+  let syncSidebarRollupFn = null;
+  let clearSidebarRollupFn = null;
   const resolvedLeafView = resolveHostLeafView(host, app, o.navView);
+  const toggleClassSafe = (el, cls, on) => {
+    if (!el) return;
+    if (typeof el.toggleClass === "function") {
+      el.toggleClass(cls, Boolean(on));
+    } else if (el.classList && typeof el.classList.toggle === "function") {
+      el.classList.toggle(cls, Boolean(on));
+    } else if (on && typeof el.addClass === "function") {
+      el.addClass(cls);
+    } else if (!on && typeof el.removeClass === "function") {
+      el.removeClass(cls);
+    }
+  };
+  const removeAttrSafe = (el, attrName) => {
+    if (el && typeof el.removeAttribute === "function") {
+      el.removeAttribute(attrName);
+    }
+  };
 
   const attachFloatingSuitePopover = (floatOpts) => {
     const fo = floatOpts && typeof floatOpts === "object" ? floatOpts : {};
@@ -2278,18 +2299,6 @@ function renderUnifiedHeader(host, app, opts) {
     let lastPointerType = "mouse";
     let activePopCleanup = null;
     let controllerWinCleanup = null;
-    const toggleClassSafe = (el, cls, on) => {
-      if (!el) return;
-      if (typeof el.toggleClass === "function") {
-        el.toggleClass(cls, Boolean(on));
-      } else if (el.classList && typeof el.classList.toggle === "function") {
-        el.classList.toggle(cls, Boolean(on));
-      } else if (on && typeof el.addClass === "function") {
-        el.addClass(cls);
-      } else if (!on && typeof el.removeClass === "function") {
-        el.removeClass(cls);
-      }
-    };
     const syncCueState = () => {
       const p = isPinned();
       const open = Boolean(popEl && popEl.isConnected);
@@ -2383,7 +2392,7 @@ function renderUnifiedHeader(host, app, opts) {
       ? [cueEl]
       : isWorkspace
       ? (cueEl ? [cueEl] : [logoColEl, logoHostEl, stagePillEl, titleRowEl, titleEl])
-      : [subrowEl, logoHostEl, stagePillEl, titleEl, cueEl];
+      : [subrowEl, stagePillEl, titleEl, cueEl];
     const isInsideDockHotzone = (node) => {
       if (!node) return false;
       if (popEl && typeof popEl.contains === "function" && popEl.contains(node)) return true;
@@ -2725,7 +2734,7 @@ function renderUnifiedHeader(host, app, opts) {
       ? [cueEl]
       : isWorkspace
       ? (cueEl ? [cueEl] : [logoColEl, titleRowEl])
-      : [logoHostEl, stagePillEl, titleEl];
+      : [stagePillEl, titleEl];
     for (const z of hoverTargets) {
       if (!z || typeof z.addEventListener !== "function") continue;
       z.addEventListener("pointerdown", (ev) => {
@@ -2798,6 +2807,9 @@ function renderUnifiedHeader(host, app, opts) {
           controllerEntry.teardownController();
           return;
         }
+        if (typeof syncSidebarRollupFn === "function") {
+          try { syncSidebarRollupFn(); } catch (_) {}
+        }
         syncCueState();
         if (!isPinned()) {
           if (popEl && popEl.isConnected) destroyPop();
@@ -2815,6 +2827,9 @@ function renderUnifiedHeader(host, app, opts) {
       },
       teardownController: () => {
         destroyPop({ keepPinned: true });
+        if (typeof clearSidebarRollupFn === "function") {
+          try { clearSidebarRollupFn(); } catch (_) {}
+        }
         if (typeof controllerWinCleanup === "function") {
           const fn = controllerWinCleanup;
           controllerWinCleanup = null;
@@ -2840,6 +2855,9 @@ function renderUnifiedHeader(host, app, opts) {
     if (controllerWin && typeof controllerWin.addEventListener === "function") {
       const onWinClose = () => controllerEntry.teardownController();
       const onWinResize = () => {
+        if (typeof syncSidebarRollupFn === "function") {
+          try { syncSidebarRollupFn(); } catch (_) {}
+        }
         if (popEl && popEl.isConnected) positionPop(popEl);
       };
       controllerWin.addEventListener("pagehide", onWinClose, false);
@@ -2862,6 +2880,12 @@ function renderUnifiedHeader(host, app, opts) {
     }
 
     rootEl.__aaDestroyFloatingDock = () => controllerEntry.teardownController();
+    rootEl.__aaCloseUnpinnedFloatingDock = () => {
+      if (!isPinned() && popEl && popEl.isConnected) {
+        suppressHoverUntil = Date.now() + 260;
+        destroyPop();
+      }
+    };
   };
 
   if (variant === "slim") {
@@ -2986,6 +3010,149 @@ function renderUnifiedHeader(host, app, opts) {
     }
   } else if (variant === "sidebar") {
     const inCenterRoot = isLeafInCenterRoot(host, app, resolvedLeafView);
+    const rollupKey =
+      o.collapsible === false
+        ? ""
+        : String(
+            (resolvedLeafView && typeof resolvedLeafView.getViewType === "function" && resolvedLeafView.getViewType()) ||
+              o.selfTarget ||
+              o.guideId ||
+              o.title ||
+              stageId ||
+              ""
+          )
+            .trim()
+            .toLowerCase();
+
+    if (rollupKey && logoHostEl) {
+      let userToggledRollup = false;
+      let sidebarCollapsed = isSidebarRollupCollapsed(app, rollupKey);
+      let lastTabsEl = null;
+
+      const clearTabsCollapseVar = () => {
+        const tabsTarget =
+          lastTabsEl ||
+          (rootEl && typeof rootEl.closest === "function" ? rootEl.closest(".workspace-tabs") : null);
+        if (tabsTarget && tabsTarget.style && typeof tabsTarget.style.removeProperty === "function") {
+          try { tabsTarget.style.removeProperty("--aa-collapsed-sidebar-h"); } catch (_) {}
+        }
+        lastTabsEl = null;
+      };
+      clearSidebarRollupFn = clearTabsCollapseVar;
+
+      const syncSidebarRollupMetrics = () => {
+        if (!rootEl || rootEl.isConnected === false) {
+          clearTabsCollapseVar();
+          return;
+        }
+        const liveInCenter = isLeafInCenterRoot(host, app, resolvedLeafView);
+        const tabsEl = typeof rootEl.closest === "function" ? rootEl.closest(".workspace-tabs") : null;
+        if (lastTabsEl && lastTabsEl !== tabsEl) {
+          try { lastTabsEl.style.removeProperty("--aa-collapsed-sidebar-h"); } catch (_) {}
+        }
+        lastTabsEl = tabsEl;
+
+        if (liveInCenter) {
+          toggleClassSafe(rootEl, "is-sidebar-collapsed", false);
+          toggleClassSafe(logoHostEl, "is-rollup-trigger", false);
+          removeAttrSafe(logoHostEl, "role");
+          removeAttrSafe(logoHostEl, "tabindex");
+          removeAttrSafe(logoHostEl, "aria-expanded");
+          removeAttrSafe(logoHostEl, "aria-label");
+          clearTabsCollapseVar();
+          return;
+        }
+
+        toggleClassSafe(logoHostEl, "is-rollup-trigger", true);
+        if (typeof logoHostEl.setAttribute === "function") {
+          logoHostEl.setAttribute("role", "button");
+          logoHostEl.setAttribute("tabindex", "0");
+          logoHostEl.setAttribute("data-tooltip-position", "bottom");
+        }
+
+        if (!sidebarCollapsed) {
+          toggleClassSafe(rootEl, "is-sidebar-collapsed", false);
+          if (typeof logoHostEl.setAttribute === "function") {
+            logoHostEl.setAttribute("aria-expanded", "true");
+            logoHostEl.setAttribute("aria-label", "Click Bento logo to roll up sidebar to header bar");
+          }
+          if (tabsEl && tabsEl.style && typeof tabsEl.style.removeProperty === "function") {
+            try { tabsEl.style.removeProperty("--aa-collapsed-sidebar-h"); } catch (_) {}
+          }
+          return;
+        }
+
+        const vcEl = typeof rootEl.closest === "function" ? rootEl.closest(".view-content") : null;
+        if (vcEl && vcEl.scrollTop) {
+          try { vcEl.scrollTop = 0; } catch (_) {}
+        }
+        toggleClassSafe(rootEl, "is-sidebar-collapsed", true);
+        if (typeof logoHostEl.setAttribute === "function") {
+          logoHostEl.setAttribute("aria-expanded", "false");
+          logoHostEl.setAttribute("aria-label", "Sidebar rolled up · Click Bento logo to expand");
+        }
+
+        if (tabsEl && tabsEl.style && typeof tabsEl.style.setProperty === "function") {
+          const cardEl = host && host !== rootEl && typeof host.getBoundingClientRect === "function" ? host : rootEl;
+          const tabsRect = typeof tabsEl.getBoundingClientRect === "function" ? tabsEl.getBoundingClientRect() : null;
+          const cardRect = typeof cardEl.getBoundingClientRect === "function" ? cardEl.getBoundingClientRect() : null;
+          const leafEl = typeof rootEl.closest === "function" ? rootEl.closest(".workspace-leaf") : null;
+          const leafRect = leafEl && typeof leafEl.getBoundingClientRect === "function" ? leafEl.getBoundingClientRect() : null;
+          let measuredPx = 74;
+          if (tabsRect && cardRect && cardRect.height > 0 && tabsRect.width > 0) {
+            const bottomPad = leafRect
+              ? Math.max(4, Math.min(8, Math.round(cardRect.top - leafRect.top)))
+              : 5;
+            const rawSpan = Math.ceil(cardRect.bottom - tabsRect.top + bottomPad);
+            if (rawSpan >= 44 && rawSpan <= 220) {
+              measuredPx = rawSpan;
+            }
+          }
+          tabsEl.style.setProperty("--aa-collapsed-sidebar-h", measuredPx + "px");
+        }
+      };
+      syncSidebarRollupFn = syncSidebarRollupMetrics;
+
+      const toggleSidebarRollup = (ev) => {
+        if (isLeafInCenterRoot(host, app, resolvedLeafView)) return;
+        if (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+        userToggledRollup = true;
+        sidebarCollapsed = !sidebarCollapsed;
+        if (typeof rootEl.__aaCloseUnpinnedFloatingDock === "function") {
+          try { rootEl.__aaCloseUnpinnedFloatingDock(); } catch (_) {}
+        }
+        syncSidebarRollupMetrics();
+        rafInWin(host, () => syncSidebarRollupMetrics());
+        void setSidebarRollupCollapsed(app, rollupKey, sidebarCollapsed);
+      };
+
+      logoHostEl.addEventListener("click", toggleSidebarRollup);
+      logoHostEl.addEventListener("keydown", (ev) => {
+        if (ev && (ev.key === "Enter" || ev.key === " ")) {
+          toggleSidebarRollup(ev);
+        }
+      });
+
+      syncSidebarRollupMetrics();
+      if (sidebarCollapsed) {
+        rafInWin(host, () => syncSidebarRollupMetrics());
+      }
+      if (!app || !app.__aporiaUiPrefs) {
+        void ensureAporiaUiPrefsLoaded(app).then(() => {
+          if (userToggledRollup || !rootEl || rootEl.isConnected === false) return;
+          const diskCollapsed = isSidebarRollupCollapsed(app, rollupKey);
+          if (diskCollapsed !== sidebarCollapsed) {
+            sidebarCollapsed = diskCollapsed;
+            syncSidebarRollupMetrics();
+            if (sidebarCollapsed) rafInWin(host, () => syncSidebarRollupMetrics());
+          }
+        });
+      }
+    }
+
     if (o.floatingDock === false) {
       if (o.showDock !== false) {
         dockEl = renderSuiteCompanionDock(subrowEl, app, {
@@ -3046,6 +3213,31 @@ function renderUnifiedHeader(host, app, opts) {
           cueEl: appsCueEl,
           navWrap: null,
         });
+      } else if (typeof syncSidebarRollupFn === "function") {
+        const watcher = ensurePinnedSuiteDockWatcher(app);
+        if (watcher) {
+          const rollupOnlyEntry = {
+            rootEl,
+            ownerHost: host,
+            isPinned: () => false,
+            destroyPop: () => {
+              if (typeof clearSidebarRollupFn === "function") clearSidebarRollupFn();
+            },
+            syncVisibility: () => {
+              if (!rootEl || rootEl.isConnected === false) {
+                if (typeof clearSidebarRollupFn === "function") clearSidebarRollupFn();
+                watcher.unregister(rollupOnlyEntry);
+                return;
+              }
+              syncSidebarRollupFn();
+            },
+          };
+          watcher.register(rollupOnlyEntry);
+          rootEl.__aaDestroyFloatingDock = () => {
+            if (typeof clearSidebarRollupFn === "function") clearSidebarRollupFn();
+            watcher.unregister(rollupOnlyEntry);
+          };
+        }
       }
       if (inCenterRoot && rightEl && resolvedLeafView) {
         scheduleInWin(host, () => {
@@ -8590,10 +8782,36 @@ async function saveFrontmatterPropertyMapToVault(app, rawMap) {
 function normalizeUiPrefs(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
   const mode = r.ribbonMode === "consolidated" || r.ribbonMode === "individual" ? r.ribbonMode : "auto";
+  const rawCol = r.collapsedSidebars && typeof r.collapsedSidebars === "object" ? r.collapsedSidebars : {};
+  const collapsedSidebars = {};
+  const keys = Object.keys(rawCol);
+  for (let i = 0; i < Math.min(keys.length, 32); i++) {
+    const k = String(keys[i] || "").trim().toLowerCase().slice(0, 80);
+    if (k && rawCol[keys[i]] === true) {
+      collapsedSidebars[k] = true;
+    }
+  }
   return {
     schema: "aa-ui-prefs-v1",
     ribbonMode: mode,
+    collapsedSidebars,
   };
+}
+
+function isSidebarRollupCollapsed(app, rollupKey) {
+  const k = String(rollupKey || "").trim().toLowerCase();
+  if (!k || !app || !app.__aporiaUiPrefs || !app.__aporiaUiPrefs.collapsedSidebars) return false;
+  return Boolean(app.__aporiaUiPrefs.collapsedSidebars[k]);
+}
+
+async function setSidebarRollupCollapsed(app, rollupKey, collapsed) {
+  const k = String(rollupKey || "").trim().toLowerCase();
+  if (!k) return normalizeUiPrefs(app && app.__aporiaUiPrefs);
+  const cur = (app && app.__aporiaUiPrefs) ? app.__aporiaUiPrefs : normalizeUiPrefs(null);
+  const nextMap = Object.assign({}, cur.collapsedSidebars || {});
+  if (collapsed) nextMap[k] = true;
+  else delete nextMap[k];
+  return saveAporiaUiPrefsToVault(app, { collapsedSidebars: nextMap });
 }
 
 async function ensureAporiaUiPrefsLoaded(app) {
@@ -8674,11 +8892,58 @@ function renderRibbonOrbMonochromeSvg(size) {
   const sz = size || 18;
   return [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + sz + '" height="' + sz + '" class="svg-icon aa-ribbon-orb-svg" aria-hidden="true">',
-    '<path d="M 17.2 3.5 A 9.8 9.8 0 1 0 20.5 6.8" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>',
-    '<circle cx="19.3" cy="4.7" r="1.35" fill="var(--aa-orb-spark, #a78bfa)"/>',
-    '<path d="M 7.4 17.6 L 12 6.1 L 16.6 17.6" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>',
-    '<line x1="9.2" y1="13.7" x2="14.8" y2="13.7" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>',
-    '<circle cx="12" cy="13.7" r="1.45" fill="var(--aa-orb-spark, #a78bfa)"/>',
+    '<path d="M 17.4 3.6 A 9.6 9.6 0 1 0 20.6 7.0" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>',
+    '<circle cx="19.35" cy="4.75" r="1.4" fill="var(--aa-orb-spark, #a78bfa)"/>',
+    '<path d="M 7.5 17.4 L 12 6.2 L 16.5 17.4" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<line x1="9.25" y1="13.6" x2="14.75" y2="13.6" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>',
+    '<circle cx="12" cy="13.6" r="1.45" fill="var(--aa-orb-spark, #a78bfa)"/>',
+    "</svg>",
+  ].join("");
+}
+
+function renderYamlSchemaBentoSVG(theme) {
+  const isLight = theme === "light";
+  const shellFill = isLight ? "#f8fafc" : "#0b1120";
+  const shellStroke = isLight ? "#cbd5e1" : "#1e293b";
+  const tileStart = isLight ? "#7c3aed" : "#6d28d9";
+  const tileEnd = isLight ? "#4f46e5" : "#4338ca";
+  const slotFill = isLight ? "#ffffff" : "#111827";
+  const slotStroke = isLight ? "#cbd5e1" : "#263248";
+  const barMuted = isLight ? "#94a3b8" : "#475569";
+  const cL0 = isLight ? "#dc2626" : "#f87171";
+  const cL2 = isLight ? "#0284c7" : "#38bdf8";
+  const cL4 = isLight ? "#d97706" : "#fbbf24";
+  return [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 46" width="76" height="46" role="img" aria-label="YAML Property Map Bento">',
+    "<defs>",
+    '<linearGradient id="aaFmTileGrad" x1="0" y1="0" x2="1" y2="1">',
+    '<stop offset="0%" stop-color="' + tileStart + '"/>',
+    '<stop offset="100%" stop-color="' + tileEnd + '"/>',
+    "</linearGradient>",
+    "</defs>",
+    '<rect x="0.75" y="0.75" width="74.5" height="44.5" rx="8" fill="' + shellFill + '" stroke="' + shellStroke + '" stroke-width="1.2"/>',
+    '<rect x="4.5" y="5" width="26" height="36" rx="6" fill="url(#aaFmTileGrad)"/>',
+    '<line x1="9.5" y1="10.8" x2="25.5" y2="10.8" stroke="#e9d5ff" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="2.4 2.2"/>',
+    '<path d="M 12.2 17.5 C 10.6 17.5 10.6 19.2 10.6 20.6 C 10.6 21.8 9.9 22.8 9.0 22.8 C 9.9 22.8 10.6 23.8 10.6 25.0 C 10.6 26.4 10.6 28.1 12.2 28.1" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M 22.8 17.5 C 24.4 17.5 24.4 19.2 24.4 20.6 C 24.4 21.8 25.1 22.8 26.0 22.8 C 25.1 22.8 24.4 23.8 24.4 25.0 C 24.4 26.4 24.4 28.1 22.8 28.1" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<circle cx="15.4" cy="22.8" r="1.45" fill="#fde047"/>',
+    '<line x1="18.3" y1="22.8" x2="21.0" y2="22.8" stroke="#bae6fd" stroke-width="1.6" stroke-linecap="round"/>',
+    '<line x1="9.5" y1="34.8" x2="25.5" y2="34.8" stroke="#e9d5ff" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="2.4 2.2"/>',
+    '<path d="M 30.5 14 C 34.5 14 35.5 10.2 39.5 10.2" fill="none" stroke="' + cL0 + '" stroke-width="1.35" stroke-linecap="round"/>',
+    '<line x1="30.5" y1="23" x2="39.5" y2="23" stroke="' + cL2 + '" stroke-width="1.35" stroke-linecap="round"/>',
+    '<path d="M 30.5 32 C 34.5 32 35.5 35.8 39.5 35.8" fill="none" stroke="' + cL4 + '" stroke-width="1.35" stroke-linecap="round"/>',
+    '<rect x="39.5" y="5.4" width="32" height="9.6" rx="4" fill="' + slotFill + '" stroke="' + slotStroke + '" stroke-width="1"/>',
+    '<line x1="43" y1="10.2" x2="52" y2="10.2" stroke="' + cL0 + '" stroke-width="2" stroke-linecap="round"/>',
+    '<line x1="55" y1="10.2" x2="63.5" y2="10.2" stroke="' + barMuted + '" stroke-width="1.6" stroke-linecap="round"/>',
+    '<circle cx="67.6" cy="10.2" r="1.5" fill="' + cL0 + '"/>',
+    '<rect x="39.5" y="18.2" width="32" height="9.6" rx="4" fill="' + slotFill + '" stroke="' + slotStroke + '" stroke-width="1"/>',
+    '<line x1="43" y1="23" x2="54" y2="23" stroke="' + cL2 + '" stroke-width="2" stroke-linecap="round"/>',
+    '<line x1="57" y1="23" x2="63.5" y2="23" stroke="' + barMuted + '" stroke-width="1.6" stroke-linecap="round"/>',
+    '<circle cx="67.6" cy="23" r="1.5" fill="' + cL2 + '"/>',
+    '<rect x="39.5" y="31" width="32" height="9.6" rx="4" fill="' + slotFill + '" stroke="' + slotStroke + '" stroke-width="1"/>',
+    '<line x1="43" y1="35.8" x2="51" y2="35.8" stroke="' + cL4 + '" stroke-width="2" stroke-linecap="round"/>',
+    '<line x1="54" y1="35.8" x2="63.5" y2="35.8" stroke="' + barMuted + '" stroke-width="1.6" stroke-linecap="round"/>',
+    '<circle cx="67.6" cy="35.8" r="1.5" fill="' + cL4 + '"/>',
     "</svg>",
   ].join("");
 }
@@ -8715,8 +8980,9 @@ function openRibbonOrbContextMenu(app, orbBtn, ev) {
   return showTrackedWorkspaceMenu(app, menu, orbBtn, ev, { doc, useEventPosition: true });
 }
 
-function toggleSuiteRibbonFlyoutBar(app, orbBtn) {
+function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   if (!orbBtn || !orbBtn.ownerDocument || !orbBtn.ownerDocument.body) return;
+  const oo = openOpts && typeof openOpts === "object" ? openOpts : {};
   const doc = orbBtn.ownerDocument;
   const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
   if (doc.__aaActiveRibbonFlyout) {
@@ -8844,12 +9110,37 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn) {
   setCssVar(bar, "--aa-rf-left", leftPx + "px");
   setCssVar(bar, "--aa-rf-top", topPx + "px");
 
+  bar.addEventListener("keydown", (kev) => {
+    if (!kev) return;
+    if (kev.key === "ArrowRight" || kev.key === "ArrowLeft" || kev.key === "Home" || kev.key === "End") {
+      const btns = Array.from(bar.querySelectorAll("button.aa-suite-btn:not(:disabled)"));
+      if (!btns.length) return;
+      const curI = btns.indexOf(doc.activeElement);
+      let nextI = 0;
+      if (kev.key === "ArrowRight") nextI = curI >= 0 ? (curI + 1) % btns.length : 0;
+      else if (kev.key === "ArrowLeft") nextI = curI > 0 ? curI - 1 : btns.length - 1;
+      else if (kev.key === "End") nextI = btns.length - 1;
+      kev.preventDefault();
+      try { btns[nextI].focus({ preventScroll: true }); } catch (_) { btns[nextI].focus(); }
+    }
+  });
+
+  if (oo.focusFirst) {
+    const firstBtn = bar.querySelector("button.aa-suite-btn:not(:disabled)");
+    if (firstBtn && typeof firstBtn.focus === "function") {
+      try { firstBtn.focus({ preventScroll: true }); } catch (_) { firstBtn.focus(); }
+    }
+  }
+
   const onKeyDown = (kev) => {
     if (kev && kev.key === "Escape") {
       kev.preventDefault();
       kev.stopPropagation();
       if (typeof kev.stopImmediatePropagation === "function") kev.stopImmediatePropagation();
       closeFlyout();
+      if (orbBtn && typeof orbBtn.focus === "function") {
+        try { orbBtn.focus({ preventScroll: true }); } catch (_) { orbBtn.focus(); }
+      }
     }
   };
   const onPointerDown = (pev) => {
@@ -8960,10 +9251,10 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
           toggleSuiteRibbonFlyoutBar(app, orbBtn);
         });
         orbBtn.addEventListener("keydown", (ev) => {
-          if (ev.key === "Enter" || ev.key === " ") {
+          if (ev.key === "Enter" || ev.key === " " || ev.key === "ArrowRight") {
             ev.preventDefault();
             ev.stopPropagation();
-            toggleSuiteRibbonFlyoutBar(app, orbBtn);
+            toggleSuiteRibbonFlyoutBar(app, orbBtn, { focusFirst: true });
           }
         });
         orbBtn.addEventListener("contextmenu", (ev) => {
@@ -9177,8 +9468,10 @@ class AporiaFrontmatterSchemaModal extends Modal {
       variant: "modal",
       extraClass: "aa-pipe-head aa-fm-head",
       tone: "constellation",
-      stageId: "l2",
-      bentoSvg: pipeCore ? pipeCore.renderPipelineHeaderBentoSVG(theme) : "",
+      stageId: "l3",
+      microCode: "YAML",
+      microLabel: "SCHEMA",
+      bentoSvg: renderYamlSchemaBentoSVG(theme),
       title: "YAML PROPERTY MAP",
       subtitle: "Customize the YAML frontmatter keys Aporia Atelier writes — while permanently dual-reading clean & legacy aliases.",
     });
@@ -9192,6 +9485,16 @@ class AporiaFrontmatterSchemaModal extends Modal {
       sourcePluginId: this.opts.sourcePluginId || "taxonomy-pdf-triage",
       sourcePluginName: this.opts.sourcePluginName || "YAML Property Map",
     });
+    const helpBtn = brandPair.createEl("button", {
+      type: "button",
+      cls: "aa-guide-icon-btn is-compact is-in-modal",
+      attr: {
+        "aria-label": "Open Research Pipeline Guide (L0 → L5)",
+        "data-tooltip-position": "bottom",
+      },
+    });
+    mountGuideQuestionIcon(helpBtn, 13);
+    helpBtn.addEventListener("click", () => openPipelineGuideModal(this.app, "l2", helpBtn));
     const brandOrb = brandPair.createSpan({ cls: "aa-pipe-orb-seal", attr: { "aria-label": "Aporia Atelier Research Suite" } });
     appendSafeSvg(brandOrb, renderAporiaEmblemSvg(theme, 20));
 
@@ -9296,7 +9599,7 @@ class AporiaFrontmatterSchemaModal extends Modal {
       }
     }
 
-    const migDeck = box.createDiv({ cls: "aa-edge-track aa-fm-migrate-deck" });
+    const migDeck = box.createDiv({ cls: "aa-edge-track is-emerald aa-fm-migrate-deck" });
     const migTop = migDeck.createDiv({ cls: "aa-fm-migrate-top" });
     const migInfo = migTop.createDiv({ cls: "aa-fm-migrate-info" });
     migInfo.createDiv({ cls: "aa-fm-kicker", text: "OPTIONAL VAULT YAML KEY RENAMER (SURGICAL --- FRONTMATTER --- ONLY)" });
@@ -9425,6 +9728,9 @@ module.exports = {
   teardownSuiteRibbonConsolidator,
   setSuiteRibbonMode,
   isSuiteRibbonConsolidatedActive,
+  isSidebarRollupCollapsed,
+  setSidebarRollupCollapsed,
+  renderYamlSchemaBentoSVG,
   AporiaPipelineGuideModal,
   AporiaStudioGuideModal,
   AporiaOfflineIssueModal,

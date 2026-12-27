@@ -4,6 +4,10 @@ export interface PipelineStagePillOptions {
   compact?: boolean;
   micro?: boolean;
   tight?: boolean;
+  microCode?: string;
+  microLabel?: string;
+  initialPage?: string;
+  tooltipPos?: string;
   onOpenStage?: (stageId: string) => void;
 }
 
@@ -213,8 +217,10 @@ export interface UnifiedHeaderOptions {
   tone?: string;
   stageId?: string;
   stageInitialPage?: string;
+  microCode?: string;
   microLabel?: string;
   hideStagePill?: boolean;
+  collapsible?: boolean;
   guideId?: string;
   selfTarget?: string;
   theme?: "dark" | "light";
@@ -273,3 +279,13 @@ export function renderUnifiedHeader(
   app: App,
   opts: UnifiedHeaderOptions
 ): UnifiedHeaderResult;
+
+export function ensureSuiteRibbonConsolidator(app: App, ownerId?: string): unknown;
+export function teardownSuiteRibbonConsolidator(app: App, ownerId?: string): boolean;
+export function setSuiteRibbonMode(app: App, mode: "auto" | "consolidated" | "individual", hostDoc?: Document | null): Promise<void>;
+export function isSuiteRibbonConsolidatedActive(app: App): boolean;
+export function isSidebarRollupCollapsed(app: App, rollupKey: string): boolean;
+export function setSidebarRollupCollapsed(app: App, rollupKey: string, collapsed: boolean): Promise<unknown>;
+export function openFrontmatterSchemaModal(app: App, opts?: Record<string, unknown>): unknown;
+export function ensureFrontmatterPropertyMapLoaded(app: App): Promise<Record<string, unknown> | null>;
+export function saveFrontmatterPropertyMapToVault(app: App, rawMap: Record<string, unknown>): Promise<Record<string, unknown>>;
