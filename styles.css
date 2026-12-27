@@ -6389,16 +6389,95 @@ body .aa-uhead-host.is-sidebar .aa-uhead-logo-col > button.aa-stage-pill.is-micr
   gap: 1.8px;
 }
 
-/* Bento-Logo-Click Hidden Sidebar Rollup (Click Bento to Collapse Sidebar to Header Bezel) */
-body .aa-uhead.is-sidebar .aa-uhead-bento.is-rollup-trigger {
+/* Zotero-Style Sidebar Twirl Closer (▾ / ▸) & 1-Click Stack / Merge-to-Tab Toggle */
+body .aa-uhead.is-sidebar button.aa-uhead-twirl-btn:not(.clickable-icon),
+body .aa-uhead.is-sidebar button.aa-uhead-stack-btn:not(.clickable-icon) {
+  width: 17px;
+  height: 17px;
+  min-width: 17px;
+  min-height: 17px;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--aa-uh-title-c, #a78bfa) 28%, rgba(148, 163, 184, 0.22));
+  background: color-mix(in srgb, var(--aa-uh-title-c, #a78bfa) 10%, rgba(15, 23, 42, 0.42));
+  color: var(--aa-uh-title-c, #c4b5fd);
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  border-radius: 7px;
-  transition: transform 130ms ease, filter 130ms ease;
+  transition: background-color 125ms ease, border-color 125ms ease, color 125ms ease, transform 125ms ease;
 }
 
-body .aa-uhead.is-sidebar .aa-uhead-bento.is-rollup-trigger:hover {
-  transform: translateY(-0.5px);
-  filter: brightness(1.09);
+body .aa-uhead.is-sidebar button.aa-uhead-stack-btn:not(.clickable-icon) {
+  border-color: rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.38);
+  color: var(--text-muted, #94a3b8);
+}
+
+body .aa-uhead.is-sidebar button.aa-uhead-stack-btn.is-stacked:not(.clickable-icon) {
+  border-color: color-mix(in srgb, var(--aa-uh-title-c, #a78bfa) 48%, rgba(148, 163, 184, 0.28));
+  background: color-mix(in srgb, var(--aa-uh-title-c, #a78bfa) 16%, rgba(15, 23, 42, 0.48));
+  color: var(--aa-uh-title-c, #ddd6fe);
+}
+
+body .aa-uhead.is-sidebar button.aa-uhead-twirl-btn:not(.clickable-icon):hover,
+body .aa-uhead.is-sidebar button.aa-uhead-stack-btn:not(.clickable-icon):hover {
+  border-color: color-mix(in srgb, var(--aa-uh-title-c, #a78bfa) 65%, transparent);
+  background: color-mix(in srgb, var(--aa-uh-title-c, #a78bfa) 22%, rgba(15, 23, 42, 0.56));
+  color: var(--aa-uh-title-c, #f8fafc);
+}
+
+body .aa-uhead.is-sidebar button.aa-uhead-twirl-btn.is-collapsed:not(.clickable-icon) {
+  border-color: color-mix(in srgb, var(--aa-uh-title-c, #a78bfa) 56%, rgba(148, 163, 184, 0.3));
+  background: color-mix(in srgb, var(--aa-uh-title-c, #a78bfa) 20%, rgba(15, 23, 42, 0.58));
+}
+
+body .aa-uhead.is-sidebar button.aa-uhead-twirl-btn:not(.clickable-icon) svg {
+  width: 11px;
+  height: 11px;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body .aa-uhead.is-sidebar button.aa-uhead-twirl-btn.is-collapsed:not(.clickable-icon) svg {
+  transform: rotate(-90deg);
+}
+
+body .aa-uhead.is-sidebar button.aa-uhead-stack-btn:not(.clickable-icon) svg {
+  width: 11px;
+  height: 11px;
+}
+
+body.theme-light .aa-uhead.is-sidebar button.aa-uhead-twirl-btn:not(.clickable-icon) {
+  background: color-mix(in srgb, var(--aa-uh-title-c, #5b21b6) 9%, #ffffff);
+  border-color: color-mix(in srgb, var(--aa-uh-title-c, #5b21b6) 32%, #cbd5e1);
+  color: var(--aa-uh-title-c, #5b21b6);
+}
+
+body.theme-light .aa-uhead.is-sidebar button.aa-uhead-stack-btn:not(.clickable-icon) {
+  background: rgba(241, 245, 249, 0.92);
+  border-color: rgba(100, 116, 139, 0.26);
+  color: #475569;
+}
+
+body.theme-light .aa-uhead.is-sidebar button.aa-uhead-stack-btn.is-stacked:not(.clickable-icon) {
+  background: color-mix(in srgb, var(--aa-uh-title-c, #5b21b6) 11%, #ffffff);
+  border-color: color-mix(in srgb, var(--aa-uh-title-c, #5b21b6) 44%, #cbd5e1);
+  color: var(--aa-uh-title-c, #4c1d95);
+}
+
+body.theme-light .aa-uhead.is-sidebar button.aa-uhead-twirl-btn:not(.clickable-icon):hover,
+body.theme-light .aa-uhead.is-sidebar button.aa-uhead-stack-btn:not(.clickable-icon):hover {
+  background: color-mix(in srgb, var(--aa-uh-title-c, #5b21b6) 16%, #ffffff);
+  border-color: color-mix(in srgb, var(--aa-uh-title-c, #5b21b6) 58%, #94a3b8);
+  color: var(--aa-uh-title-c, #1e1b4b);
+}
+
+/* Reclaim 40px empty Obsidian tab-header bar whenever ANY Aporia sidebar card is solo-stacked in its own split slot */
+body :is(.mod-right-split, .mod-left-split) .workspace-tabs:has(.workspace-tab-header-container-inner > .workspace-tab-header:is([data-type="taxonomy-zotero-sync-sentinel"], [data-type="taxonomy-zotero-sync-sentinel-sidebar"], [data-type="taxonomy-zotero-sync-inspector"], [data-type="taxonomy-zotero-sync-collections"], [data-type="taxonomy-zotero-sync-pdf-annotations"], [data-type="taxonomy-research-radar"], [data-type="tpt-research-radar"], [data-type="citation-provenance-audit"], [data-type="atelier-organon-view"]):only-child) > .workspace-tab-header-container {
+  display: none;
 }
 
 body :is(.mod-right-split, .mod-left-split) :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-header-card, .tpt-radar-head, .ao-header):has(> .aa-uhead.is-sidebar.is-sidebar-collapsed) {
@@ -6412,17 +6491,39 @@ body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content:has(.aa-uhea
 }
 
 body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content:has(.aa-uhead.is-sidebar.is-sidebar-collapsed) .view-content > :not(.aa-uhead):not(:has(.aa-uhead)),
-body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content:has(.aa-uhead.is-sidebar.is-sidebar-collapsed) .view-content > :has(.aa-uhead) > :not(.aa-uhead):not(:has(.aa-uhead)) {
+body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content:has(.aa-uhead.is-sidebar.is-sidebar-collapsed) .view-content > :has(.aa-uhead) > :not(.aa-uhead):not(:has(.aa-uhead)),
+body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content:has(.aa-uhead.is-sidebar.is-sidebar-collapsed) .view-content > :has(.aa-uhead) > :has(.aa-uhead) > :not(.aa-uhead):not(:has(.aa-uhead)) {
   display: none;
 }
 
 body :is(.mod-right-split, .mod-left-split) .workspace-tabs:has(> .workspace-tab-container > .workspace-leaf.mod-active > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed),
 body :is(.mod-right-split, .mod-left-split) .workspace-tabs:not(:has(> .workspace-tab-container > .workspace-leaf.mod-active)):has(> .workspace-tab-container > .workspace-leaf > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed) {
-  flex: 0 0 var(--aa-collapsed-sidebar-h, 74px);
-  height: var(--aa-collapsed-sidebar-h, 74px);
-  max-height: var(--aa-collapsed-sidebar-h, 74px);
-  min-height: 0;
+  flex: 0 0 var(--aa-collapsed-sidebar-h, 68px);
+  height: var(--aa-collapsed-sidebar-h, 68px);
+  max-height: var(--aa-collapsed-sidebar-h, 68px);
+  min-height: 64px;
   overflow: hidden;
+}
+
+/* Bottom-most collapsed right-sidebar card clears Obsidian's floating .status-bar (~31px) so Row 2 (▸ twirl) is always visible */
+body:has(> .status-bar) .mod-right-split > .workspace-tabs:last-child:has(> .workspace-tab-container > .workspace-leaf.mod-active > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed),
+body:has(> .status-bar) .mod-right-split > .workspace-tabs:last-child:not(:has(> .workspace-tab-container > .workspace-leaf.mod-active)):has(> .workspace-tab-container > .workspace-leaf > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed),
+body:has(.app-container .status-bar) .mod-right-split > .workspace-tabs:last-child:has(> .workspace-tab-container > .workspace-leaf.mod-active > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed) {
+  min-height: 100px;
+  padding-bottom: var(--aa-collapsed-status-pad, 34px);
+  box-sizing: border-box;
+}
+
+body .aa-uhead.is-sidebar .aa-uhead-title.is-collapsed-expand-cue {
+  cursor: pointer;
+}
+
+/* Multi-tab sidebar groups keep Obsidian's 40px tab strip visible, so enforce a 106px floor that never clips Row 2 (▸ twirl) */
+body :is(.mod-right-split, .mod-left-split) .workspace-tabs:not(:has(.workspace-tab-header-container-inner > .workspace-tab-header:only-child)):has(> .workspace-tab-container > .workspace-leaf.mod-active > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed) {
+  flex: 0 0 var(--aa-collapsed-sidebar-h, 108px);
+  height: var(--aa-collapsed-sidebar-h, 108px);
+  max-height: var(--aa-collapsed-sidebar-h, 108px);
+  min-height: 106px;
 }
 
 body .aa-uhead .aa-uhead-logo-col .aa-stage-pill.is-micro .aa-stage-dot,
@@ -7026,7 +7127,7 @@ body .aa-uhead-subrow.is-sidebar-deadspace {
   gap: 6px;
   min-height: 19px;
   padding-top: 1px;
-  cursor: pointer;
+  cursor: default;
 }
 
 body .aa-uhead-subrow.is-sidebar-deadspace .aa-uhead-byline {
@@ -7081,9 +7182,7 @@ body.theme-light .aa-uhead-apps-cue {
 body .aa-uhead.is-floating-dock-open button.aa-uhead-apps-cue:not(.clickable-icon),
 body .aa-uhead.is-floating-dock-open .aa-uhead-apps-cue,
 body button.aa-uhead-apps-cue:not(.clickable-icon):hover,
-body .aa-uhead-apps-cue:hover,
-body .aa-uhead-subrow.is-sidebar-deadspace:hover button.aa-uhead-apps-cue:not(.clickable-icon),
-body .aa-uhead-subrow.is-sidebar-deadspace:hover .aa-uhead-apps-cue {
+body .aa-uhead-apps-cue:hover {
   border-color: color-mix(in srgb, var(--aa-uh-title-c, #a78bfa) 58%, transparent);
   background: color-mix(in srgb, var(--aa-uh-title-c, #a78bfa) 15%, transparent);
   color: var(--aa-uh-title-c, #c4b5fd);
@@ -7182,10 +7281,10 @@ body .aa-floating-suite-popover.is-workspace-pop {
 body .aa-floating-suite-popover::before {
   content: "";
   position: absolute;
-  left: -14px;
-  right: -20px;
-  top: -7px;
-  height: 7px;
+  left: -6px;
+  right: -6px;
+  top: -10px;
+  height: 11px;
 }
 
 body .aa-floating-suite-popover.is-workspace-pop::before {
@@ -7956,7 +8055,7 @@ body.theme-light .aa-fm-diff-row { background: #f1f5f9; border-color: #e2e8f0; }
 body.theme-light .aa-fm-diff-keys { color: #5b21b6; }
 .aa-fm-footer-status { font-family: var(--font-monospace); font-size: 10.3px; color: var(--text-muted); }
 body.ao-privacy-veil-active .aa-fm-diff-path { filter: blur(8px); user-select: none; }
-:is(.aa-uhead-bento.is-rollup-trigger, .aa-uhead-right button, .aa-ws-nav-btn, .aa-suite-btn, .aa-doctor-icon-btn, .aa-guide-icon-btn, .aa-capture-cart-btn, .ao-header-seal-btn, .aa-ribbon-flyout-btn, .ao-cmd-bezel button, .cpa-cmd-bezel button, .tzs-aa-mark) svg { pointer-events: none; }
+:is(.aa-uhead-twirl-btn, .aa-uhead-stack-btn, .aa-uhead-right button, .aa-ws-nav-btn, .aa-suite-btn, .aa-doctor-icon-btn, .aa-guide-icon-btn, .aa-capture-cart-btn, .ao-header-seal-btn, .aa-ribbon-flyout-btn, .ao-cmd-bezel button, .cpa-cmd-bezel button, .tzs-aa-mark) svg { pointer-events: none; }
 /* === APORIA_UNIFIED_HEADER_CSS_END === */
 
 /* === APORIA_CAPTURE_CART_V2_CSS_START === */

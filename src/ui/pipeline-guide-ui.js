@@ -1720,8 +1720,8 @@ const CANONICAL_SUITE_DOCK_DEFS = [
     viewTypes: ["taxonomy-command-center", "tpt-command-center"],
     icon: "layout-dashboard",
     tone: "cc",
-    label: "Aporia Atelier Command",
-    tip: "L2 · Taxonomy Triage — Open Aporia Atelier Command",
+    label: "Aporia Atelier Command Center",
+    tip: "Aporia Atelier Command Center",
     openMethod: "activateCommandCenterView",
     openArg: "objectives",
     commandId: "taxonomy-pdf-triage:open-command-center",
@@ -1855,26 +1855,48 @@ function renderSuiteCompanionDock(host, app, opts) {
     } else {
       btn.textContent = item.label[0];
     }
+    const isRightSideTarget = isRightSidebarSuiteTarget(item.target);
+    if (isRightSideTarget && !isMobileSidebarRuntime()) {
+      btn.setAttribute("aria-label", `${item.tip} · Stacks alongside open Aporia sidebars (Alt+Click for tab · Right-click for layout)`);
+    }
     btn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      if (typeof o.onOpenCompanion === "function") {
-        const handled = o.onOpenCompanion(item.target, btn, item);
-        if (handled !== false) return;
-      }
-      const inst = plugins[item.pluginId];
+      const preState = isRightSideTarget ? captureSidebarStackPreState(app) : null;
       let res;
-      if (inst && item.openMethod && typeof inst[item.openMethod] === "function") {
-        res = item.openArg !== undefined ? inst[item.openMethod](item.openArg, undefined, btn) : inst[item.openMethod](btn);
-      } else if (inst && item.altMethod && typeof inst[item.altMethod] === "function") {
-        res = inst[item.altMethod](btn);
-      } else if (item.commandId && cmds[item.commandId] && app && app.commands && typeof app.commands.executeCommandById === "function") {
-        app.commands.executeCommandById(item.commandId);
+      let handledByHook = false;
+      if (typeof o.onOpenCompanion === "function") {
+        const handled = o.onOpenCompanion(item.target, btn, item, ev);
+        if (handled !== false) {
+          handledByHook = true;
+          res = handled;
+        }
+      }
+      if (!handledByHook) {
+        const inst = plugins[item.pluginId];
+        if (inst && item.openMethod && typeof inst[item.openMethod] === "function") {
+          res = item.openArg !== undefined ? inst[item.openMethod](item.openArg, undefined, btn) : inst[item.openMethod](btn);
+        } else if (inst && item.altMethod && typeof inst[item.altMethod] === "function") {
+          res = inst[item.altMethod](btn);
+        } else if (item.commandId && cmds[item.commandId] && app && app.commands && typeof app.commands.executeCommandById === "function") {
+          app.commands.executeCommandById(item.commandId);
+        }
       }
       Promise.resolve(res)
-        .then(() => focusTargetWindow(item, btn))
+        .then(() => {
+          if (isRightSideTarget) {
+            finalizeSidebarCompanionPlacement(app, item, ev, preState);
+            scheduleInWin(btn, () => finalizeSidebarCompanionPlacement(app, item, ev, preState), 36);
+          }
+          focusTargetWindow(item, btn);
+        })
         .catch(() => {});
     });
+    if (isRightSideTarget) {
+      btn.addEventListener("contextmenu", (ev) => {
+        openCompanionSidebarLaunchMenu(app, item, btn, ev, o, plugins, cmds);
+      });
+    }
   }
   return dock;
 }
@@ -1908,8 +1930,23 @@ function ensurePinnedSuiteDockWatcher(app) {
     }
   };
   const sweep = () => {
+    if (app && app.__aaReparentingSidebarLeafDepth > 0) return;
     for (const ctrl of Array.from(controllers)) {
       if (!ctrl || !ctrl.rootEl || ctrl.rootEl.isConnected === false) {
+        if (ctrl && ctrl.rootEl) {
+          setTimeout(() => {
+            if (!ctrl.rootEl || ctrl.rootEl.isConnected === false) {
+              if (typeof ctrl.teardownController === "function") {
+                try { ctrl.teardownController(); } catch (_) {}
+              }
+              controllers.delete(ctrl);
+              if (controllers.size === 0) offAll();
+            } else if (typeof ctrl.syncVisibility === "function") {
+              try { ctrl.syncVisibility(); } catch (_) {}
+            }
+          }, 0);
+          continue;
+        }
         if (ctrl && typeof ctrl.teardownController === "function") {
           try { ctrl.teardownController(); } catch (_) {}
         }
@@ -2389,11 +2426,11 @@ function renderUnifiedHeader(host, app, opts) {
         if (!isPinned()) destroyPop();
       }, delayMs);
     };
-    const hotzones = isSlim
+    const hotzones = cueEl
       ? [cueEl]
       : isWorkspace
-      ? (cueEl ? [cueEl] : [logoColEl, logoHostEl, stagePillEl, titleRowEl, titleEl])
-      : [subrowEl, stagePillEl, titleEl, cueEl];
+      ? [logoColEl, logoHostEl, stagePillEl, titleRowEl, titleEl]
+      : [subrowEl];
     const isInsideDockHotzone = (node) => {
       if (!node) return false;
       if (popEl && typeof popEl.contains === "function" && popEl.contains(node)) return true;
@@ -2564,17 +2601,20 @@ function renderUnifiedHeader(host, app, opts) {
         extraClass: `aa-floating-suite-dock${isWorkspace ? " is-workspace-dock" : ""}${o.dockClass ? " " + o.dockClass : ""}`,
         btnClass: o.dockBtnClass || "",
         onOpenCompanion: typeof o.onOpenCompanion === "function"
-          ? (target, btn) => {
-              if (!isPinned()) destroyPop();
-              return o.onOpenCompanion(target, btn);
+          ? (target, btn, item, ev) => {
+              if (!isPinned() && !(ev && ev.shiftKey)) destroyPop();
+              return o.onOpenCompanion(target, btn, item, ev);
             }
-          : undefined,
+          : (_target, _btn, _item, ev) => {
+              if (!isPinned() && !(ev && ev.shiftKey)) destroyPop();
+              return false;
+            },
       });
       pop.addEventListener("click", (ev) => {
         const clickedBtn = ev && ev.target && typeof ev.target.closest === "function" ? ev.target.closest("button") : null;
         if (clickedBtn) {
           if (clickedBtn.disabled) return;
-          if (!isPinned()) scheduleClose(20);
+          if (!isPinned() && !(ev && ev.shiftKey)) scheduleClose(20);
           return;
         }
         if (
@@ -2695,7 +2735,11 @@ function renderUnifiedHeader(host, app, opts) {
 
     const isSubrowUtilityTarget = (ev) => {
       const t = ev && ev.target;
-      return Boolean(t && typeof t.closest === "function" && t.closest(".tpt-radar-bento-tools, .aa-uhead-subrow-tools"));
+      return Boolean(
+        t &&
+          typeof t.closest === "function" &&
+          t.closest(".tpt-radar-bento-tools, .aa-uhead-subrow-tools, .aa-uhead-twirl-btn, .aa-uhead-stack-btn")
+      );
     };
     const togglePinFromAction = (ev, optsToggle) => {
       if (ev) {
@@ -2731,53 +2775,22 @@ function renderUnifiedHeader(host, app, opts) {
         }
       });
     }
-    const hoverTargets = isSlim
+    const hoverTargets = cueEl
       ? [cueEl]
       : isWorkspace
-      ? (cueEl ? [cueEl] : [logoColEl, titleRowEl])
-      : [stagePillEl, titleEl];
+      ? [logoColEl, titleRowEl]
+      : [];
     for (const z of hoverTargets) {
       if (!z || typeof z.addEventListener !== "function") continue;
       z.addEventListener("pointerdown", (ev) => {
         lastPointerType = (ev && ev.pointerType) || "mouse";
       });
-      z.addEventListener("mouseenter", () => {
+      z.addEventListener("mouseenter", (ev) => {
         if (lastPointerType === "touch" || lastPointerType === "pen") return;
+        if (ev && typeof ev.buttons === "number" && ev.buttons !== 0) return;
         openPop();
       });
       z.addEventListener("mouseleave", () => scheduleClose(220));
-    }
-    if (!isWorkspace && subrowEl && typeof subrowEl.addEventListener === "function") {
-      subrowEl.addEventListener("pointerdown", (ev) => {
-        lastPointerType = (ev && ev.pointerType) || "mouse";
-      });
-      subrowEl.addEventListener("click", (ev) => {
-        if (isSubrowUtilityTarget(ev)) return;
-        if (ev && cueEl && (ev.target === cueEl || (typeof cueEl.contains === "function" && cueEl.contains(ev.target)))) return;
-        togglePinFromAction(ev);
-      });
-      subrowEl.addEventListener("mouseenter", (ev) => {
-        if (lastPointerType === "touch" || lastPointerType === "pen") return;
-        if (isSubrowUtilityTarget(ev)) return;
-        openPop();
-      });
-      subrowEl.addEventListener("mouseover", (ev) => {
-        if (lastPointerType === "touch" || lastPointerType === "pen") return;
-        if (isSubrowUtilityTarget(ev)) {
-          scheduleClose(90);
-          return;
-        }
-        openPop();
-      });
-      subrowEl.addEventListener("mouseleave", () => scheduleClose(220));
-    }
-    if (leftEl && typeof leftEl.addEventListener === "function") {
-      leftEl.addEventListener("mouseover", (ev) => {
-        const t = ev && ev.target;
-        if (rightEl && t && typeof rightEl.contains === "function" && rightEl.contains(t)) return;
-        if (t && typeof t.closest === "function" && t.closest(".tpt-radar-bento-tools")) return;
-        if (popEl && popEl.isConnected) cancelClose();
-      });
     }
     if (rightEl && typeof rightEl.addEventListener === "function") {
       if (isWorkspace) {
@@ -3025,7 +3038,24 @@ function renderUnifiedHeader(host, app, opts) {
             .trim()
             .toLowerCase();
 
-    if (rollupKey && logoHostEl) {
+    let twirlBtnEl = null;
+    let stackBtnEl = null;
+
+    if (o.floatingDock !== false && subrowEl && rollupKey) {
+      twirlBtnEl = subrowEl.createEl("button", {
+        type: "button",
+        cls: "aa-uhead-twirl-btn",
+        attr: {
+          "aria-expanded": "true",
+          "aria-label": "Collapse sidebar card to header bar",
+          "data-tooltip-position": "bottom",
+          "data-tooltip-delay": "240",
+        },
+      });
+      appendSafeSvg(twirlBtnEl, renderSidebarTwirlChevronSvg(11));
+    }
+
+    if (rollupKey) {
       let userToggledRollup = false;
       let sidebarCollapsed = isSidebarRollupCollapsed(app, rollupKey);
       let lastTabsEl = null;
@@ -3036,16 +3066,53 @@ function renderUnifiedHeader(host, app, opts) {
           (rootEl && typeof rootEl.closest === "function" ? rootEl.closest(".workspace-tabs") : null);
         if (tabsTarget && tabsTarget.style && typeof tabsTarget.style.removeProperty === "function") {
           try { tabsTarget.style.removeProperty("--aa-collapsed-sidebar-h"); } catch (_) {}
+          try { tabsTarget.style.removeProperty("--aa-collapsed-status-pad"); } catch (_) {}
         }
         lastTabsEl = null;
       };
       clearSidebarRollupFn = clearTabsCollapseVar;
+
+      const syncStackBtnMetrics = () => {
+        if (!stackBtnEl || !stackBtnEl.isConnected) return;
+        const liveInCenter = isLeafInCenterRoot(host, app, resolvedLeafView);
+        const targetLeaf = resolvedLeafView && resolvedLeafView.leaf;
+        if (liveInCenter || isMobileSidebarRuntime() || !targetLeaf) {
+          stackBtnEl.style.display = "none";
+          return;
+        }
+        const stInfo = describeSidebarLeafStackState(app, targetLeaf);
+        if (!stInfo.inSideSplit || (stInfo.isSoloStacked && stInfo.siblingGroupCount === 0)) {
+          stackBtnEl.style.display = "none";
+          return;
+        }
+        stackBtnEl.style.display = "";
+        const prevMode = stackBtnEl.getAttribute("data-stack-state");
+        const nextMode = stInfo.isSoloStacked ? "stacked" : "tabbed";
+        if (prevMode !== nextMode) {
+          stackBtnEl.setAttribute("data-stack-state", nextMode);
+          if (typeof stackBtnEl.empty === "function") stackBtnEl.empty();
+          else stackBtnEl.textContent = "";
+          appendSafeSvg(
+            stackBtnEl,
+            stInfo.isSoloStacked ? renderSidebarMergeTabSvg(11.5) : renderSidebarStackBelowSvg(11.5)
+          );
+        }
+        toggleClassSafe(stackBtnEl, "is-stacked", stInfo.isSoloStacked);
+        stackBtnEl.setAttribute("aria-pressed", stInfo.isSoloStacked ? "true" : "false");
+        stackBtnEl.setAttribute(
+          "aria-label",
+          stInfo.isSoloStacked
+            ? "Merge card back into sidebar tabs (Right-click header for options)"
+            : "Stack card vertically below (view multiple sidebars at once)"
+        );
+      };
 
       const syncSidebarRollupMetrics = () => {
         if (!rootEl || rootEl.isConnected === false) {
           clearTabsCollapseVar();
           return;
         }
+        syncStackBtnMetrics();
         const liveInCenter = isLeafInCenterRoot(host, app, resolvedLeafView);
         const tabsEl = typeof rootEl.closest === "function" ? rootEl.closest(".workspace-tabs") : null;
         if (lastTabsEl && lastTabsEl !== tabsEl) {
@@ -3053,34 +3120,47 @@ function renderUnifiedHeader(host, app, opts) {
         }
         lastTabsEl = tabsEl;
 
+        const leafEl = typeof rootEl.closest === "function" ? rootEl.closest(".workspace-leaf") : null;
+        const hasActiveLeafInGroup = Boolean(
+          tabsEl &&
+            typeof tabsEl.querySelector === "function" &&
+            tabsEl.querySelector(":scope > .workspace-tab-container > .workspace-leaf.mod-active")
+        );
+        const isActiveTabLeaf = Boolean(
+          !leafEl ||
+            !hasActiveLeafInGroup ||
+            (leafEl.classList && typeof leafEl.classList.contains === "function" && leafEl.classList.contains("mod-active"))
+        );
+
+        const syncTitleCollapsedAffordance = (isCol) => {
+          if (!titleEl) return;
+          toggleClassSafe(titleEl, "is-collapsed-expand-cue", Boolean(isCol));
+        };
+
         if (liveInCenter) {
           toggleClassSafe(rootEl, "is-sidebar-collapsed", false);
-          toggleClassSafe(logoHostEl, "is-rollup-trigger", false);
-          removeAttrSafe(logoHostEl, "role");
-          removeAttrSafe(logoHostEl, "tabindex");
-          removeAttrSafe(logoHostEl, "aria-expanded");
-          removeAttrSafe(logoHostEl, "aria-label");
-          removeAttrSafe(logoHostEl, "data-tooltip-delay");
-          clearTabsCollapseVar();
+          syncTitleCollapsedAffordance(false);
+          if (twirlBtnEl) twirlBtnEl.style.display = "none";
+          if (isActiveTabLeaf) clearTabsCollapseVar();
           return;
         }
 
-        toggleClassSafe(logoHostEl, "is-rollup-trigger", true);
-        if (typeof logoHostEl.setAttribute === "function") {
-          logoHostEl.setAttribute("role", "button");
-          logoHostEl.setAttribute("tabindex", "0");
-          logoHostEl.setAttribute("data-tooltip-position", "bottom");
-          logoHostEl.setAttribute("data-tooltip-delay", "300");
+        if (twirlBtnEl) {
+          twirlBtnEl.style.display = "";
+          toggleClassSafe(twirlBtnEl, "is-collapsed", sidebarCollapsed);
+          twirlBtnEl.setAttribute("aria-expanded", sidebarCollapsed ? "false" : "true");
+          twirlBtnEl.setAttribute(
+            "aria-label",
+            sidebarCollapsed ? "Expand sidebar card" : "Collapse sidebar card to header bar"
+          );
         }
+        syncTitleCollapsedAffordance(sidebarCollapsed);
 
         if (!sidebarCollapsed) {
           toggleClassSafe(rootEl, "is-sidebar-collapsed", false);
-          if (typeof logoHostEl.setAttribute === "function") {
-            logoHostEl.setAttribute("aria-expanded", "true");
-            logoHostEl.setAttribute("aria-label", "Click Bento logo to roll up sidebar to header bar");
-          }
-          if (tabsEl && tabsEl.style && typeof tabsEl.style.removeProperty === "function") {
+          if (isActiveTabLeaf && tabsEl && tabsEl.style && typeof tabsEl.style.removeProperty === "function") {
             try { tabsEl.style.removeProperty("--aa-collapsed-sidebar-h"); } catch (_) {}
+            try { tabsEl.style.removeProperty("--aa-collapsed-status-pad"); } catch (_) {}
           }
           return;
         }
@@ -3090,31 +3170,118 @@ function renderUnifiedHeader(host, app, opts) {
           try { vcEl.scrollTop = 0; } catch (_) {}
         }
         toggleClassSafe(rootEl, "is-sidebar-collapsed", true);
-        if (typeof logoHostEl.setAttribute === "function") {
-          logoHostEl.setAttribute("aria-expanded", "false");
-          logoHostEl.setAttribute("aria-label", "Sidebar rolled up · Click Bento logo to expand");
+
+        // Never overwrite shared .workspace-tabs height from a hidden background tab
+        if (!isActiveTabLeaf) {
+          return;
         }
 
         if (tabsEl && tabsEl.style && typeof tabsEl.style.setProperty === "function") {
           const cardEl = host && host !== rootEl && typeof host.getBoundingClientRect === "function" ? host : rootEl;
           const tabsRect = typeof tabsEl.getBoundingClientRect === "function" ? tabsEl.getBoundingClientRect() : null;
           const cardRect = typeof cardEl.getBoundingClientRect === "function" ? cardEl.getBoundingClientRect() : null;
-          const leafEl = typeof rootEl.closest === "function" ? rootEl.closest(".workspace-leaf") : null;
           const leafRect = leafEl && typeof leafEl.getBoundingClientRect === "function" ? leafEl.getBoundingClientRect() : null;
-          let measuredPx = 74;
+          const ownerDoc = tabsEl.ownerDocument || (typeof document !== "undefined" ? document : null);
+          const winRef = (ownerDoc && ownerDoc.defaultView) || (typeof window !== "undefined" ? window : null);
+          const tabHdrEl =
+            typeof tabsEl.querySelector === "function"
+              ? tabsEl.querySelector(":scope > .workspace-tab-header-container")
+              : null;
+          let tabHdrH = 0;
+          if (tabHdrEl && typeof tabHdrEl.getBoundingClientRect === "function") {
+            const hdrDisp = winRef && typeof winRef.getComputedStyle === "function" ? winRef.getComputedStyle(tabHdrEl).display : "";
+            if (hdrDisp !== "none") {
+              tabHdrH = Math.max(0, Math.round(tabHdrEl.getBoundingClientRect().height || 40));
+            }
+          }
+
+          // Account for Obsidian's floating bottom-right .status-bar overlapping the bottom-most right-sidebar card
+          let statusBarPad = 0;
+          const inRightSplit = Boolean(typeof tabsEl.closest === "function" && tabsEl.closest(".mod-right-split"));
+          const isBottomTabsInSplit = Boolean(inRightSplit && !tabsEl.nextElementSibling);
+          if (isBottomTabsInSplit && ownerDoc && typeof ownerDoc.querySelector === "function") {
+            const sbEl = ownerDoc.querySelector("body > .status-bar, .app-container .status-bar, .status-bar");
+            if (sbEl && typeof sbEl.getBoundingClientRect === "function") {
+              const sbDisp = winRef && typeof winRef.getComputedStyle === "function" ? winRef.getComputedStyle(sbEl).display : "";
+              const sbRect = sbDisp !== "none" ? sbEl.getBoundingClientRect() : null;
+              if (
+                sbRect &&
+                sbRect.height > 8 &&
+                sbRect.width > 20 &&
+                (!tabsRect || tabsRect.width === 0 || sbRect.right > tabsRect.left + 8)
+              ) {
+                statusBarPad = Math.max(30, Math.min(52, Math.ceil(sbRect.height + 4)));
+              }
+            }
+          }
+
+          let measuredPx = 68 + tabHdrH;
           if (tabsRect && cardRect && cardRect.height > 0 && tabsRect.width > 0) {
             const bottomPad = leafRect
               ? Math.max(4, Math.min(8, Math.round(cardRect.top - leafRect.top)))
               : 5;
             const rawSpan = Math.ceil(cardRect.bottom - tabsRect.top + bottomPad);
-            if (rawSpan >= 44 && rawSpan <= 220) {
+            const minExpected = 56 + tabHdrH;
+            if (rawSpan >= minExpected && rawSpan <= 260) {
               measuredPx = rawSpan;
             }
+          } else {
+            scheduleInWin(host, () => {
+              if (rootEl && rootEl.isConnected !== false && sidebarCollapsed) {
+                syncSidebarRollupMetrics();
+              }
+            }, 35);
           }
-          tabsEl.style.setProperty("--aa-collapsed-sidebar-h", measuredPx + "px");
+          const finalCollapsedH = measuredPx + statusBarPad;
+          tabsEl.style.setProperty("--aa-collapsed-sidebar-h", finalCollapsedH + "px");
+          if (statusBarPad > 0) {
+            tabsEl.style.setProperty("--aa-collapsed-status-pad", statusBarPad + "px");
+          } else if (typeof tabsEl.style.removeProperty === "function") {
+            try { tabsEl.style.removeProperty("--aa-collapsed-status-pad"); } catch (_) {}
+          }
         }
       };
       syncSidebarRollupFn = syncSidebarRollupMetrics;
+
+      const setCollapsedState = (nextBool, persistDisk) => {
+        if (isLeafInCenterRoot(host, app, resolvedLeafView)) return;
+        const nextCollapsed = Boolean(nextBool);
+        const parentTabs = resolvedLeafView && resolvedLeafView.leaf && resolvedLeafView.leaf.parent;
+        if (nextCollapsed && !sidebarCollapsed) {
+          if (parentTabs && typeof parentTabs.dimension === "number" && parentTabs.dimension >= 18) {
+            parentTabs.__aaPreCollapseDim = parentTabs.dimension;
+          }
+        }
+        sidebarCollapsed = nextCollapsed;
+        if (typeof rootEl.__aaCloseUnpinnedFloatingDock === "function") {
+          try { rootEl.__aaCloseUnpinnedFloatingDock(); } catch (_) {}
+        }
+        syncSidebarRollupMetrics();
+        if (!sidebarCollapsed && parentTabs && typeof parentTabs.setDimension === "function") {
+          const curDim = typeof parentTabs.dimension === "number" ? parentTabs.dimension : 33;
+          if (curDim < 18) {
+            const restored = Math.max(28, Math.min(52, Number(parentTabs.__aaPreCollapseDim) || 34));
+            try { parentTabs.setDimension(restored); } catch (_) {}
+            const sp = resolveSidebarSplitForLeaf(app, resolvedLeafView.leaf);
+            if (sp && typeof sp.recomputeChildrenDimensions === "function") {
+              try { sp.recomputeChildrenDimensions(); } catch (_) {}
+            }
+            if (app && app.workspace && typeof app.workspace.requestResize === "function") {
+              try { app.workspace.requestResize(); } catch (_) {}
+            }
+          }
+        }
+        rafInWin(host, () => syncSidebarRollupMetrics());
+        if (persistDisk !== false) {
+          void setSidebarRollupCollapsed(app, rollupKey, sidebarCollapsed);
+        }
+      };
+
+      rootEl.__aaIsSidebarCollapsed = () => Boolean(sidebarCollapsed);
+      rootEl.__aaSetSidebarCollapsed = (nextBool, persistDisk) => {
+        userToggledRollup = true;
+        setCollapsedState(nextBool, persistDisk);
+      };
 
       const toggleSidebarRollup = (ev) => {
         if (isLeafInCenterRoot(host, app, resolvedLeafView)) return;
@@ -3123,21 +3290,40 @@ function renderUnifiedHeader(host, app, opts) {
           ev.stopPropagation();
         }
         userToggledRollup = true;
-        sidebarCollapsed = !sidebarCollapsed;
-        if (typeof rootEl.__aaCloseUnpinnedFloatingDock === "function") {
-          try { rootEl.__aaCloseUnpinnedFloatingDock(); } catch (_) {}
-        }
-        syncSidebarRollupMetrics();
-        rafInWin(host, () => syncSidebarRollupMetrics());
-        void setSidebarRollupCollapsed(app, rollupKey, sidebarCollapsed);
+        setCollapsedState(!sidebarCollapsed, true);
       };
 
-      logoHostEl.addEventListener("click", toggleSidebarRollup);
-      logoHostEl.addEventListener("keydown", (ev) => {
-        if (ev && (ev.key === "Enter" || ev.key === " ")) {
-          toggleSidebarRollup(ev);
-        }
-      });
+      if (twirlBtnEl) {
+        twirlBtnEl.addEventListener("click", toggleSidebarRollup);
+      }
+      if (titleEl && typeof titleEl.addEventListener === "function") {
+        titleEl.addEventListener("click", (ev) => {
+          if (sidebarCollapsed) {
+            toggleSidebarRollup(ev);
+          }
+        });
+      }
+      ensureSidebarDividerPullToExpand(app, getDoc(host));
+
+      if (typeof rootEl.addEventListener === "function") {
+        rootEl.addEventListener("contextmenu", (ev) => {
+          if (isLeafInCenterRoot(host, app, resolvedLeafView)) return;
+          const t = ev && ev.target;
+          if (
+            t &&
+            typeof t.closest === "function" &&
+            t.closest(".aa-uhead-path-chip, .aa-capture-cart-btn, .aa-doctor-icon-btn, .aa-guide-icon-btn")
+          ) {
+            return;
+          }
+          openSidebarHeaderContextMenu(app, resolvedLeafView, rootEl, ev, {
+            title: String(o.title || "Sidebar Card"),
+            isCollapsed: () => Boolean(sidebarCollapsed),
+            setCollapsed: (next) => rootEl.__aaSetSidebarCollapsed(next, true),
+            syncUi: syncSidebarRollupMetrics,
+          });
+        });
+      }
 
       syncSidebarRollupMetrics();
       if (sidebarCollapsed) {
@@ -3199,6 +3385,37 @@ function renderUnifiedHeader(host, app, opts) {
         cls: `aa-uhead-byline${o.subtitleClass ? " " + o.subtitleClass : ""}`,
         text: o.subtitle ? String(o.subtitle) : "",
       });
+      if (!inCenterRoot && !isMobileSidebarRuntime() && resolvedLeafView && resolvedLeafView.leaf) {
+        stackBtnEl = subrowEl.createEl("button", {
+          type: "button",
+          cls: "aa-uhead-stack-btn",
+          attr: {
+            "aria-pressed": "false",
+            "aria-label": "Stack card vertically below (view multiple sidebars at once)",
+            "data-tooltip-position": "bottom",
+            "data-tooltip-delay": "240",
+          },
+        });
+        stackBtnEl.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const leafRef = resolvedLeafView && resolvedLeafView.leaf;
+          if (!leafRef) return;
+          const stInfo = describeSidebarLeafStackState(app, leafRef);
+          if (stInfo.isSoloStacked) {
+            mergeSidebarLeafIntoTabGroup(app, leafRef);
+          } else {
+            popSidebarLeafToVerticalStack(app, leafRef);
+          }
+          if (typeof syncSidebarRollupFn === "function") {
+            syncSidebarRollupFn();
+            rafInWin(host, () => syncSidebarRollupFn());
+          }
+        });
+        if (typeof syncSidebarRollupFn === "function") {
+          syncSidebarRollupFn();
+        }
+      }
       if (o.showDock !== false) {
         appsCueEl = subrowEl.createEl("button", {
           type: "button",
@@ -8785,6 +9002,7 @@ async function saveFrontmatterPropertyMapToVault(app, rawMap) {
 function normalizeUiPrefs(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
   const mode = r.ribbonMode === "consolidated" || r.ribbonMode === "individual" ? r.ribbonMode : "auto";
+  const sidebarLaunchMode = r.sidebarLaunchMode === "tabs" || r.sidebarLaunchMode === "stack" ? r.sidebarLaunchMode : "stack";
   const rawCol = r.collapsedSidebars && typeof r.collapsedSidebars === "object" ? r.collapsedSidebars : {};
   const collapsedSidebars = {};
   const keys = Object.keys(rawCol);
@@ -8797,8 +9015,730 @@ function normalizeUiPrefs(raw) {
   return {
     schema: "aa-ui-prefs-v1",
     ribbonMode: mode,
+    sidebarLaunchMode,
     collapsedSidebars,
   };
+}
+
+const APORIA_RIGHT_SIDEBAR_TARGETS = new Set([
+  "library-sentinel",
+  "zotero-inspector",
+  "research-radar",
+  "citation-provenance",
+  "atelier-organon",
+]);
+
+const APORIA_RIGHT_SIDEBAR_VIEW_TYPES = new Set([
+  "taxonomy-zotero-sync-sentinel",
+  "taxonomy-zotero-sync-sentinel-sidebar",
+  "taxonomy-zotero-sync-inspector",
+  "taxonomy-research-radar",
+  "tpt-research-radar",
+  "citation-provenance-audit",
+  "atelier-organon-view",
+]);
+
+const APORIA_ALL_SIDEBAR_VIEW_TYPES = new Set([
+  "taxonomy-zotero-sync-sentinel",
+  "taxonomy-zotero-sync-sentinel-sidebar",
+  "taxonomy-zotero-sync-inspector",
+  "taxonomy-zotero-sync-collections",
+  "taxonomy-zotero-sync-pdf-annotations",
+  "taxonomy-research-radar",
+  "tpt-research-radar",
+  "citation-provenance-audit",
+  "atelier-organon-view",
+]);
+
+function isRightSidebarSuiteTarget(target) {
+  return APORIA_RIGHT_SIDEBAR_TARGETS.has(String(target || "").trim().toLowerCase());
+}
+
+function isMobileSidebarRuntime() {
+  const plat = obsidian && obsidian.Platform;
+  return Boolean(plat && plat.isMobileApp);
+}
+
+function getLeafViewTypeSafe(leaf) {
+  if (!leaf) return "";
+  if (leaf.view && typeof leaf.view.getViewType === "function") {
+    return String(leaf.view.getViewType() || "");
+  }
+  if (leaf.state && leaf.state.type) return String(leaf.state.type);
+  return "";
+}
+
+function isAporiaRightSidebarLeaf(leaf) {
+  return APORIA_RIGHT_SIDEBAR_VIEW_TYPES.has(getLeafViewTypeSafe(leaf));
+}
+
+function getSidebarLaunchMode(app) {
+  if (isMobileSidebarRuntime()) return "tabs";
+  const prefs = (app && app.__aporiaUiPrefs) || normalizeUiPrefs(null);
+  return prefs.sidebarLaunchMode === "tabs" ? "tabs" : "stack";
+}
+
+async function setSidebarLaunchMode(app, mode, hostDoc) {
+  const nextMode = mode === "tabs" ? "tabs" : "stack";
+  await saveAporiaUiPrefsToVault(app, { sidebarLaunchMode: nextMode });
+  if (hostDoc) {
+    showWindowAwareNotice(
+      hostDoc,
+      nextMode === "tabs"
+        ? "Sidebar Launch Mode: Switch Tabs (single active pane)."
+        : "Sidebar Launch Mode: Stack Cards (Zotero-style collapsible vertical stack).",
+      3400
+    );
+  }
+  return nextMode;
+}
+
+function renderSidebarTwirlChevronSvg(size) {
+  const sz = size || 11;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`,
+    `<path d="M3.75 6 8 10.25 12.25 6"/>`,
+    `</svg>`,
+  ].join("");
+}
+
+function renderSidebarStackBelowSvg(size) {
+  const sz = size || 11.5;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`,
+    `<rect x="2" y="2" width="12" height="5" rx="1.4"/>`,
+    `<rect x="2" y="9" width="12" height="5" rx="1.4"/>`,
+    `</svg>`,
+  ].join("");
+}
+
+function renderSidebarMergeTabSvg(size) {
+  const sz = size || 11.5;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`,
+    `<path d="M2 5.2V12.6A1.4 1.4 0 0 0 3.4 14h9.2A1.4 1.4 0 0 0 14 12.6V5.2H2Z"/>`,
+    `<path d="M2 5.2V3.4A1.4 1.4 0 0 1 3.4 2h3.4l1.3 1.6H12.6A1.4 1.4 0 0 1 14 5v.2"/>`,
+    `</svg>`,
+  ].join("");
+}
+
+function collectSplitTabGroups(splitNode, acc) {
+  const out = acc || [];
+  if (!splitNode || typeof splitNode !== "object") return out;
+  if (splitNode.type === "tabs" && Array.isArray(splitNode.children)) {
+    out.push(splitNode);
+    return out;
+  }
+  if (Array.isArray(splitNode.children)) {
+    for (let i = 0; i < splitNode.children.length; i++) {
+      collectSplitTabGroups(splitNode.children[i], out);
+    }
+  }
+  return out;
+}
+
+function resolveSidebarSplitForLeaf(app, leaf) {
+  const ws = app && app.workspace;
+  if (!ws || !leaf) return null;
+  const root = typeof leaf.getRoot === "function" ? leaf.getRoot() : null;
+  if (root && (root === ws.rightSplit || root === ws.leftSplit)) return root;
+  if (ws.rightSplit) {
+    const rGroups = collectSplitTabGroups(ws.rightSplit);
+    for (let i = 0; i < rGroups.length; i++) {
+      if (rGroups[i].children.indexOf(leaf) >= 0) return ws.rightSplit;
+    }
+  }
+  if (ws.leftSplit) {
+    const lGroups = collectSplitTabGroups(ws.leftSplit);
+    for (let i = 0; i < lGroups.length; i++) {
+      if (lGroups[i].children.indexOf(leaf) >= 0) return ws.leftSplit;
+    }
+  }
+  return null;
+}
+
+function describeSidebarLeafStackState(app, leaf) {
+  const splitRoot = resolveSidebarSplitForLeaf(app, leaf);
+  if (!splitRoot) {
+    return { inSideSplit: false, isSoloStacked: false, siblingGroupCount: 0, splitRoot: null };
+  }
+  const groups = collectSplitTabGroups(splitRoot);
+  const parentTabs = leaf && leaf.parent;
+  const inTabs = Boolean(parentTabs && Array.isArray(parentTabs.children));
+  const isSoloStacked = Boolean(inTabs && parentTabs.children.length === 1);
+  const siblingGroupCount = Math.max(0, groups.filter((g) => g !== parentTabs).length);
+  return {
+    inSideSplit: true,
+    isSoloStacked,
+    siblingGroupCount,
+    splitRoot,
+  };
+}
+
+function findLeafSidebarUheadEl(leaf) {
+  const cEl = leaf && leaf.view && leaf.view.containerEl;
+  if (!cEl || typeof cEl.querySelector !== "function") return null;
+  return cEl.querySelector(".aa-uhead.is-sidebar");
+}
+
+function ensureLeafSidebarExpanded(app, leaf) {
+  const uhead = findLeafSidebarUheadEl(leaf);
+  if (uhead && typeof uhead.__aaIsSidebarCollapsed === "function" && uhead.__aaIsSidebarCollapsed()) {
+    if (typeof uhead.__aaSetSidebarCollapsed === "function") {
+      uhead.__aaSetSidebarCollapsed(false, true);
+    }
+    return;
+  }
+  const vt = getLeafViewTypeSafe(leaf).toLowerCase();
+  if (vt && isSidebarRollupCollapsed(app, vt)) {
+    void setSidebarRollupCollapsed(app, vt, false);
+  }
+}
+
+function captureSidebarStackPreState(app, explicitSplitRoot) {
+  const ws = app && app.workspace;
+  const splitRoot = explicitSplitRoot || (ws && ws.rightSplit) || null;
+  const activeLeafByGroup = new Map();
+  const visibleAporiaLeaves = [];
+  if (!splitRoot || splitRoot.collapsed) {
+    return { splitRoot, activeLeafByGroup, visibleAporiaLeaves };
+  }
+  const groups = collectSplitTabGroups(splitRoot);
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    const idx = typeof g.currentTab === "number" ? g.currentTab : 0;
+    const activeLeaf = g.children[idx] || g.children[0] || null;
+    if (activeLeaf) {
+      activeLeafByGroup.set(g, activeLeaf);
+      if (isAporiaRightSidebarLeaf(activeLeaf)) {
+        visibleAporiaLeaves.push(activeLeaf);
+      }
+    }
+  }
+  return { splitRoot, activeLeafByGroup, visibleAporiaLeaves };
+}
+
+function popSidebarLeafToVerticalStack(app, leaf, explicitSplitRoot, opts) {
+  const ws = app && app.workspace;
+  if (!ws || !leaf) return leaf;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const splitRoot = explicitSplitRoot || resolveSidebarSplitForLeaf(app, leaf) || ws.rightSplit;
+  if (!splitRoot || (splitRoot !== ws.rightSplit && splitRoot !== ws.leftSplit)) return leaf;
+
+  const oldTabs = leaf.parent;
+  if (!oldTabs || !Array.isArray(oldTabs.children)) return leaf;
+  if (oldTabs.children.length <= 1) {
+    if (splitRoot.collapsed && typeof splitRoot.expand === "function") splitRoot.expand();
+    ensureLeafSidebarExpanded(app, leaf);
+    if (typeof ws.revealLeaf === "function") ws.revealLeaf(leaf);
+    return leaf;
+  }
+
+  const restorePrev =
+    (o.restorePrevLeaf && o.restorePrevLeaf !== leaf && oldTabs.children.indexOf(o.restorePrevLeaf) >= 0 && o.restorePrevLeaf) ||
+    oldTabs.children.find((c) => c !== leaf && APORIA_ALL_SIDEBAR_VIEW_TYPES.has(getLeafViewTypeSafe(c))) ||
+    oldTabs.children.find((c) => c !== leaf) ||
+    null;
+
+  const isLeft = Boolean(ws.leftSplit && splitRoot === ws.leftSplit);
+  const placeholder = isLeft
+    ? (typeof ws.getLeftLeaf === "function" ? ws.getLeftLeaf(true) : null)
+    : (typeof ws.getRightLeaf === "function" ? ws.getRightLeaf(true) : null);
+
+  if (
+    placeholder &&
+    placeholder.parent &&
+    placeholder.parent !== oldTabs &&
+    typeof oldTabs.removeChild === "function" &&
+    typeof placeholder.parent.insertChild === "function"
+  ) {
+    const newTabs = placeholder.parent;
+    if (app) app.__aaReparentingSidebarLeafDepth = (app.__aaReparentingSidebarLeafDepth || 0) + 1;
+    try {
+      oldTabs.removeChild(leaf);
+      if (restorePrev && oldTabs.children.indexOf(restorePrev) >= 0 && typeof oldTabs.selectTab === "function") {
+        try { oldTabs.selectTab(restorePrev); } catch (_) {}
+      }
+      newTabs.insertChild(0, leaf);
+      if (typeof placeholder.detach === "function") {
+        try { placeholder.detach(); } catch (_) {}
+      }
+      if (typeof newTabs.selectTab === "function") {
+        try { newTabs.selectTab(leaf); } catch (_) {}
+      }
+    } finally {
+      if (app) app.__aaReparentingSidebarLeafDepth = Math.max(0, (app.__aaReparentingSidebarLeafDepth || 1) - 1);
+    }
+  } else if (restorePrev && typeof ws.createLeafBySplit === "function" && typeof leaf.getViewState === "function") {
+    const vs = leaf.getViewState();
+    const fresh = ws.createLeafBySplit(restorePrev, "horizontal", false);
+    if (fresh && vs && vs.type && typeof fresh.setViewState === "function") {
+      if (typeof leaf.detach === "function") leaf.detach();
+      void fresh.setViewState(vs);
+      leaf = fresh;
+    }
+  }
+
+  if (splitRoot.collapsed && typeof splitRoot.expand === "function") {
+    try { splitRoot.expand(); } catch (_) {}
+  }
+  ensureLeafSidebarExpanded(app, leaf);
+  if (typeof ws.revealLeaf === "function") {
+    try { ws.revealLeaf(leaf); } catch (_) {}
+  }
+  if (typeof splitRoot.recomputeChildrenDimensions === "function") {
+    try { splitRoot.recomputeChildrenDimensions(); } catch (_) {}
+  }
+  if (app && app.__aaPinnedSuiteDockWatcher && typeof app.__aaPinnedSuiteDockWatcher.sweep === "function") {
+    app.__aaPinnedSuiteDockWatcher.sweep();
+  }
+  return leaf;
+}
+
+function mergeSidebarLeafIntoTabGroup(app, leaf, explicitSplitRoot) {
+  const ws = app && app.workspace;
+  if (!ws || !leaf) return leaf;
+  const splitRoot = explicitSplitRoot || resolveSidebarSplitForLeaf(app, leaf) || ws.rightSplit;
+  if (!splitRoot || (splitRoot !== ws.rightSplit && splitRoot !== ws.leftSplit)) return leaf;
+
+  const oldTabs = leaf.parent;
+  if (!oldTabs || !Array.isArray(oldTabs.children) || oldTabs.children.length > 1) return leaf;
+
+  const groups = collectSplitTabGroups(splitRoot).filter((g) => g !== oldTabs);
+  if (!groups.length) return leaf;
+  const targetTabs = groups.find((g) => g.children.length > 1) || groups[0];
+
+  if (typeof oldTabs.removeChild === "function" && typeof targetTabs.insertChild === "function") {
+    if (app) app.__aaReparentingSidebarLeafDepth = (app.__aaReparentingSidebarLeafDepth || 0) + 1;
+    try {
+      oldTabs.removeChild(leaf);
+      targetTabs.insertChild(targetTabs.children.length, leaf);
+      if (typeof targetTabs.selectTab === "function") {
+        try { targetTabs.selectTab(leaf); } catch (_) {}
+      }
+    } finally {
+      if (app) app.__aaReparentingSidebarLeafDepth = Math.max(0, (app.__aaReparentingSidebarLeafDepth || 1) - 1);
+    }
+  }
+  ensureLeafSidebarExpanded(app, leaf);
+  if (typeof ws.revealLeaf === "function") {
+    try { ws.revealLeaf(leaf); } catch (_) {}
+  }
+  if (typeof splitRoot.recomputeChildrenDimensions === "function") {
+    try { splitRoot.recomputeChildrenDimensions(); } catch (_) {}
+  }
+  if (app && app.__aaPinnedSuiteDockWatcher && typeof app.__aaPinnedSuiteDockWatcher.sweep === "function") {
+    app.__aaPinnedSuiteDockWatcher.sweep();
+  }
+  return leaf;
+}
+
+function mergeAllSidebarLeavesToTabs(app, explicitSplitRoot, activeKeepLeaf) {
+  const ws = app && app.workspace;
+  const splitRoot = explicitSplitRoot || (ws && ws.rightSplit) || null;
+  if (!ws || !splitRoot) return 0;
+  const groups = collectSplitTabGroups(splitRoot);
+  if (groups.length <= 1) return 0;
+  const targetTabs = groups.find((g) => g.children.length > 1) || groups[0];
+  let moved = 0;
+  if (app) app.__aaReparentingSidebarLeafDepth = (app.__aaReparentingSidebarLeafDepth || 0) + 1;
+  try {
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
+      if (g === targetTabs) continue;
+      const snap = g.children.slice();
+      for (let j = 0; j < snap.length; j++) {
+        const l = snap[j];
+        if (!l || typeof g.removeChild !== "function" || typeof targetTabs.insertChild !== "function") continue;
+        g.removeChild(l);
+        targetTabs.insertChild(targetTabs.children.length, l);
+        ensureLeafSidebarExpanded(app, l);
+        moved++;
+      }
+    }
+  } finally {
+    if (app) app.__aaReparentingSidebarLeafDepth = Math.max(0, (app.__aaReparentingSidebarLeafDepth || 1) - 1);
+  }
+  if (activeKeepLeaf && targetTabs.children.indexOf(activeKeepLeaf) >= 0 && typeof targetTabs.selectTab === "function") {
+    try { targetTabs.selectTab(activeKeepLeaf); } catch (_) {}
+    if (typeof ws.revealLeaf === "function") {
+      try { ws.revealLeaf(activeKeepLeaf); } catch (_) {}
+    }
+  }
+  if (typeof splitRoot.recomputeChildrenDimensions === "function") {
+    try { splitRoot.recomputeChildrenDimensions(); } catch (_) {}
+  }
+  if (app && app.__aaPinnedSuiteDockWatcher && typeof app.__aaPinnedSuiteDockWatcher.sweep === "function") {
+    app.__aaPinnedSuiteDockWatcher.sweep();
+  }
+  return moved;
+}
+
+function applyCalmAutoTwirlIfCramped(app, splitRoot, protectedLeaves) {
+  if (!splitRoot) return 0;
+  const keepSet = new Set((protectedLeaves || []).filter(Boolean));
+  const groups = collectSplitTabGroups(splitRoot);
+  if (groups.length < 3) return 0;
+
+  let splitH = 900;
+  try {
+    if (splitRoot.containerEl && typeof splitRoot.containerEl.getBoundingClientRect === "function") {
+      const r = splitRoot.containerEl.getBoundingClientRect();
+      if (r && r.height > 120) splitH = r.height;
+    } else if (typeof window !== "undefined" && window.innerHeight > 120) {
+      splitH = window.innerHeight;
+    }
+  } catch (_) {}
+
+  const aporiaCards = [];
+  let collapsedCount = 0;
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    const idx = typeof g.currentTab === "number" ? g.currentTab : 0;
+    const activeLeaf = g.children[idx] || g.children[0];
+    if (!activeLeaf) continue;
+    const uhead = findLeafSidebarUheadEl(activeLeaf);
+    if (!uhead || typeof uhead.__aaIsSidebarCollapsed !== "function" || typeof uhead.__aaSetSidebarCollapsed !== "function") {
+      continue;
+    }
+    const isCol = Boolean(uhead.__aaIsSidebarCollapsed());
+    if (isCol) collapsedCount++;
+    aporiaCards.push({ leaf: activeLeaf, uhead, isCol });
+  }
+
+  let expandedCount = groups.length - collapsedCount;
+  if (expandedCount < 3) return 0;
+  const availPerExpanded = () => (splitH - collapsedCount * 68) / Math.max(1, expandedCount);
+  if (availPerExpanded() >= 230) return 0;
+
+  let autoTwirled = 0;
+  for (let i = 0; i < aporiaCards.length; i++) {
+    const c = aporiaCards[i];
+    if (c.isCol || keepSet.has(c.leaf)) continue;
+    if (expandedCount <= 2 || availPerExpanded() >= 230) break;
+    c.uhead.__aaSetSidebarCollapsed(true, true);
+    c.isCol = true;
+    collapsedCount++;
+    expandedCount--;
+    autoTwirled++;
+  }
+  return autoTwirled;
+}
+
+function finalizeOpenedSidebarLeaf(app, leaf, preState, opts) {
+  const ws = app && app.workspace;
+  if (!ws || !leaf) return leaf;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const splitRoot = resolveSidebarSplitForLeaf(app, leaf);
+  if (!splitRoot || splitRoot !== ws.rightSplit) return leaf;
+
+  ensureLeafSidebarExpanded(app, leaf);
+
+  const winH = (typeof window !== "undefined" && window.innerHeight) ? window.innerHeight : 900;
+  const forceTab = Boolean(o.forceTab);
+  const forceStack = Boolean(o.forceStack) && !isMobileSidebarRuntime();
+  if (forceTab) {
+    return mergeSidebarLeafIntoTabGroup(app, leaf, splitRoot);
+  }
+  if (isMobileSidebarRuntime() || (winH < 640 && !forceStack)) {
+    return leaf;
+  }
+  if (getSidebarLaunchMode(app) === "tabs" && !forceStack) {
+    return leaf;
+  }
+
+  const parentTabs = leaf.parent;
+  if (!parentTabs || !Array.isArray(parentTabs.children) || parentTabs.children.length <= 1) {
+    applyCalmAutoTwirlIfCramped(app, splitRoot, [leaf]);
+    return leaf;
+  }
+
+  const prevInSameGroup =
+    preState && preState.activeLeafByGroup && typeof preState.activeLeafByGroup.get === "function"
+      ? preState.activeLeafByGroup.get(parentTabs)
+      : null;
+  const displacedAporiaSibling = Boolean(
+    prevInSameGroup && prevInSameGroup !== leaf && isAporiaRightSidebarLeaf(prevInSameGroup)
+  );
+
+  if (forceStack || displacedAporiaSibling) {
+    const stackedLeaf = popSidebarLeafToVerticalStack(app, leaf, splitRoot, {
+      restorePrevLeaf: prevInSameGroup && prevInSameGroup !== leaf ? prevInSameGroup : null,
+    });
+    const keepOpen = [stackedLeaf];
+    if (displacedAporiaSibling && prevInSameGroup) keepOpen.push(prevInSameGroup);
+    applyCalmAutoTwirlIfCramped(app, splitRoot, keepOpen);
+    return stackedLeaf;
+  }
+  return leaf;
+}
+
+function finalizeSidebarCompanionPlacement(app, item, ev, preState, explicitMode) {
+  const ws = app && app.workspace;
+  if (!ws || !item || !Array.isArray(item.viewTypes) || typeof ws.getLeavesOfType !== "function") return null;
+  let targetLeaf = null;
+  for (let i = 0; i < item.viewTypes.length; i++) {
+    const leaves = ws.getLeavesOfType(item.viewTypes[i]) || [];
+    const rightMatch = leaves.find((l) => resolveSidebarSplitForLeaf(app, l) === ws.rightSplit);
+    if (rightMatch) {
+      targetLeaf = rightMatch;
+      break;
+    }
+  }
+  if (!targetLeaf) return null;
+  const forceTab = explicitMode === "tab" || Boolean(ev && ev.altKey && !ev.shiftKey);
+  const forceStack = explicitMode === "stack" || Boolean(ev && ev.shiftKey);
+  return finalizeOpenedSidebarLeaf(app, targetLeaf, preState, { forceTab, forceStack });
+}
+
+function openCompanionSidebarLaunchMenu(app, item, btn, ev, dockOpts, plugins, cmds) {
+  const MenuCtor = obsidian && obsidian.Menu;
+  if (typeof MenuCtor !== "function") return false;
+  if (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+  const doc = getDoc(btn);
+  const menu = new MenuCtor();
+  const launchWithMode = (mode) => {
+    const preState = captureSidebarStackPreState(app);
+    let res;
+    let handled = false;
+    if (dockOpts && typeof dockOpts.onOpenCompanion === "function") {
+      const h = dockOpts.onOpenCompanion(item.target, btn, item, null);
+      if (h !== false) {
+        handled = true;
+        res = h;
+      }
+    }
+    if (!handled) {
+      const inst = plugins[item.pluginId];
+      if (inst && item.openMethod && typeof inst[item.openMethod] === "function") {
+        res = item.openArg !== undefined ? inst[item.openMethod](item.openArg, undefined, btn) : inst[item.openMethod](btn);
+      } else if (inst && item.altMethod && typeof inst[item.altMethod] === "function") {
+        res = inst[item.altMethod](btn);
+      } else if (item.commandId && cmds[item.commandId] && app && app.commands && typeof app.commands.executeCommandById === "function") {
+        app.commands.executeCommandById(item.commandId);
+      }
+    }
+    Promise.resolve(res)
+      .then(() => {
+        finalizeSidebarCompanionPlacement(app, item, null, preState, mode);
+        scheduleInWin(btn, () => finalizeSidebarCompanionPlacement(app, item, null, preState, mode), 36);
+      })
+      .catch(() => {});
+  };
+  menu.addItem((mi) => {
+    mi.setTitle(`Stack ${item.label} Below in Right Sidebar`);
+    if (typeof mi.setIcon === "function") mi.setIcon("rows-2");
+    mi.onClick(() => launchWithMode("stack"));
+  });
+  menu.addItem((mi) => {
+    mi.setTitle(`Open ${item.label} as Sidebar Tab`);
+    if (typeof mi.setIcon === "function") mi.setIcon("panel-right");
+    mi.onClick(() => launchWithMode("tab"));
+  });
+  return showTrackedWorkspaceMenu(app, menu, btn, ev, { doc, useEventPosition: true });
+}
+
+function moveSidebarGroupInSplit(app, leaf, delta) {
+  const ws = app && app.workspace;
+  if (!ws || !leaf || !leaf.parent) return false;
+  const splitRoot = resolveSidebarSplitForLeaf(app, leaf);
+  if (!splitRoot || !Array.isArray(splitRoot.children) || splitRoot.children.length < 2) return false;
+  const group = leaf.parent;
+  const idx = splitRoot.children.indexOf(group);
+  if (idx < 0) return false;
+  const nextIdx = idx + (delta < 0 ? -1 : 1);
+  if (nextIdx < 0 || nextIdx >= splitRoot.children.length) return false;
+  if (typeof splitRoot.removeChild !== "function" || typeof splitRoot.insertChild !== "function") return false;
+  if (app) app.__aaReparentingSidebarLeafDepth = (app.__aaReparentingSidebarLeafDepth || 0) + 1;
+  try {
+    splitRoot.removeChild(group);
+    splitRoot.insertChild(nextIdx, group);
+  } finally {
+    if (app) app.__aaReparentingSidebarLeafDepth = Math.max(0, (app.__aaReparentingSidebarLeafDepth || 1) - 1);
+  }
+  if (typeof splitRoot.recomputeChildrenDimensions === "function") {
+    try { splitRoot.recomputeChildrenDimensions(); } catch (_) {}
+  }
+  if (app && app.__aaPinnedSuiteDockWatcher && typeof app.__aaPinnedSuiteDockWatcher.sweep === "function") {
+    app.__aaPinnedSuiteDockWatcher.sweep();
+  }
+  if (typeof ws.requestSaveLayout === "function") {
+    try { ws.requestSaveLayout(); } catch (_) {}
+  }
+  return true;
+}
+
+function ensureSidebarDividerPullToExpand(app, doc) {
+  if (!app || !doc || typeof doc.addEventListener !== "function") return;
+  if (doc.__aaSidebarDividerPullBound) return;
+  doc.__aaSidebarDividerPullBound = true;
+
+  const onPointerDown = (ev) => {
+    if (!ev || ev.button !== 0) return;
+    const t = ev.target;
+    if (!t || typeof t.closest !== "function") return;
+    const handle = t.closest(
+      ".mod-right-split .workspace-leaf-resize-handle, .mod-left-split .workspace-leaf-resize-handle"
+    );
+    if (!handle) return;
+    const ownerTabsEl = handle.closest(".workspace-tabs");
+    if (!ownerTabsEl || !ownerTabsEl.parentElement) return;
+    const ws = app && app.workspace;
+    const splitRoot = handle.closest(".mod-left-split") ? (ws && ws.leftSplit) : (ws && ws.rightSplit);
+    if (!splitRoot || !Array.isArray(splitRoot.children)) return;
+    const ownerIdx = splitRoot.children.findIndex((c) => c && c.containerEl === ownerTabsEl);
+    if (ownerIdx < 0) return;
+    const aboveGroup = splitRoot.children[ownerIdx];
+    const belowGroup = splitRoot.children[ownerIdx + 1] || null;
+
+    const getGroupCollapsedUhead = (g) => {
+      if (!g || !Array.isArray(g.children)) return null;
+      const l = g.children[typeof g.currentTab === "number" ? g.currentTab : 0] || g.children[0];
+      const u = findLeafSidebarUheadEl(l);
+      return u && typeof u.__aaIsSidebarCollapsed === "function" && u.__aaIsSidebarCollapsed() ? u : null;
+    };
+
+    let aboveUhead = getGroupCollapsedUhead(aboveGroup);
+    let belowUhead = getGroupCollapsedUhead(belowGroup);
+    if (!aboveUhead && !belowUhead) return;
+
+    const startY = ev.clientY;
+    const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
+    if (!win) return;
+
+    const onMove = (mev) => {
+      const dy = mev.clientY - startY;
+      // Pulling handle UPWARD by > 24px expands a collapsed card BELOW the handle
+      if (belowUhead && dy < -24) {
+        const u = belowUhead;
+        belowUhead = null;
+        if (typeof u.__aaSetSidebarCollapsed === "function") {
+          u.__aaSetSidebarCollapsed(false, true);
+        }
+      }
+      // Pulling handle DOWNWARD by > 24px expands a collapsed card ABOVE the handle
+      if (aboveUhead && dy > 24) {
+        const u = aboveUhead;
+        aboveUhead = null;
+        if (typeof u.__aaSetSidebarCollapsed === "function") {
+          u.__aaSetSidebarCollapsed(false, true);
+        }
+      }
+      if (!aboveUhead && !belowUhead) cleanup();
+    };
+    const cleanup = () => {
+      try { win.removeEventListener("pointermove", onMove, true); } catch (_) {}
+      try { win.removeEventListener("pointerup", cleanup, true); } catch (_) {}
+      try { win.removeEventListener("pointercancel", cleanup, true); } catch (_) {}
+    };
+    win.addEventListener("pointermove", onMove, true);
+    win.addEventListener("pointerup", cleanup, true);
+    win.addEventListener("pointercancel", cleanup, true);
+  };
+
+  doc.addEventListener("pointerdown", onPointerDown, true);
+}
+
+function openSidebarHeaderContextMenu(app, leafView, headerEl, ev, ctrl) {
+  const MenuCtor = obsidian && obsidian.Menu;
+  if (typeof MenuCtor !== "function") return false;
+  const leaf = leafView && leafView.leaf;
+  if (!leaf) return false;
+  if (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+  const doc = getDoc(headerEl);
+  const st = describeSidebarLeafStackState(app, leaf);
+  if (!st.inSideSplit) return false;
+  const menu = new MenuCtor();
+  const collapsed = ctrl && typeof ctrl.isCollapsed === "function" ? ctrl.isCollapsed() : false;
+  menu.addItem((mi) => {
+    mi.setTitle(collapsed ? `Expand ${ctrl.title}` : `Collapse ${ctrl.title} to Header Bar`);
+    if (typeof mi.setIcon === "function") mi.setIcon(collapsed ? "chevron-down" : "chevron-right");
+    mi.onClick(() => {
+      if (ctrl && typeof ctrl.setCollapsed === "function") ctrl.setCollapsed(!collapsed);
+    });
+  });
+  if (!isMobileSidebarRuntime()) {
+    if (!st.isSoloStacked && leaf.parent && Array.isArray(leaf.parent.children) && leaf.parent.children.length > 1) {
+      menu.addItem((mi) => {
+        mi.setTitle("Stack Card Vertically Below in Sidebar");
+        if (typeof mi.setIcon === "function") mi.setIcon("rows-2");
+        mi.onClick(() => {
+          popSidebarLeafToVerticalStack(app, leaf, st.splitRoot);
+          if (ctrl && typeof ctrl.syncUi === "function") ctrl.syncUi();
+        });
+      });
+    } else if (st.isSoloStacked && st.siblingGroupCount > 0) {
+      menu.addItem((mi) => {
+        mi.setTitle("Merge Card Back into Sidebar Tabs");
+        if (typeof mi.setIcon === "function") mi.setIcon("panel-right");
+        mi.onClick(() => {
+          mergeSidebarLeafIntoTabGroup(app, leaf, st.splitRoot);
+          if (ctrl && typeof ctrl.syncUi === "function") ctrl.syncUi();
+        });
+      });
+    }
+    if (st.siblingGroupCount >= 1) {
+      const groups = collectSplitTabGroups(st.splitRoot);
+      const curGroupIdx = groups.indexOf(leaf.parent);
+      if (curGroupIdx > 0) {
+        menu.addItem((mi) => {
+          mi.setTitle("Move Card Up in Sidebar");
+          if (typeof mi.setIcon === "function") mi.setIcon("arrow-up");
+          mi.onClick(() => {
+            moveSidebarGroupInSplit(app, leaf, -1);
+            if (ctrl && typeof ctrl.syncUi === "function") ctrl.syncUi();
+          });
+        });
+      }
+      if (curGroupIdx >= 0 && curGroupIdx < groups.length - 1) {
+        menu.addItem((mi) => {
+          mi.setTitle("Move Card Down in Sidebar");
+          if (typeof mi.setIcon === "function") mi.setIcon("arrow-down");
+          mi.onClick(() => {
+            moveSidebarGroupInSplit(app, leaf, 1);
+            if (ctrl && typeof ctrl.syncUi === "function") ctrl.syncUi();
+          });
+        });
+      }
+      menu.addItem((mi) => {
+        mi.setTitle("Merge All Sidebar Cards into Tabs");
+        if (typeof mi.setIcon === "function") mi.setIcon("layers");
+        mi.onClick(() => {
+          mergeAllSidebarLeavesToTabs(app, st.splitRoot, leaf);
+          if (ctrl && typeof ctrl.syncUi === "function") ctrl.syncUi();
+        });
+      });
+    }
+    if (typeof menu.addSeparator === "function") menu.addSeparator();
+    const curMode = getSidebarLaunchMode(app);
+    menu.addItem((mi) => {
+      mi.setTitle("Default Launch: Stack Cards (Zotero-Style)");
+      if (typeof mi.setChecked === "function") mi.setChecked(curMode === "stack");
+      if (typeof mi.setIcon === "function") mi.setIcon("rows-2");
+      mi.onClick(() => { void setSidebarLaunchMode(app, "stack", doc); });
+    });
+    menu.addItem((mi) => {
+      mi.setTitle("Default Launch: Switch Tabs");
+      if (typeof mi.setChecked === "function") mi.setChecked(curMode === "tabs");
+      if (typeof mi.setIcon === "function") mi.setIcon("panel-right");
+      mi.onClick(() => { void setSidebarLaunchMode(app, "tabs", doc); });
+    });
+  }
+  if (typeof menu.addSeparator === "function") menu.addSeparator();
+  menu.addItem((mi) => {
+    mi.setTitle(`Close ${ctrl.title}`);
+    if (typeof mi.setIcon === "function") mi.setIcon("x");
+    mi.onClick(() => {
+      if (typeof leaf.detach === "function") leaf.detach();
+    });
+  });
+  return showTrackedWorkspaceMenu(app, menu, headerEl, ev, { doc, useEventPosition: true });
 }
 
 function isSidebarRollupCollapsed(app, rollupKey) {
@@ -8972,6 +9912,22 @@ function openRibbonOrbContextMenu(app, orbBtn, ev) {
     mi.onClick(() => openSuiteDoctorOrFallback(app, { targetDoc: doc }));
   });
   if (typeof menu.addSeparator === "function") menu.addSeparator();
+  if (!isMobileSidebarRuntime()) {
+    const curLaunchMode = getSidebarLaunchMode(app);
+    menu.addItem((mi) => {
+      mi.setTitle("Sidebar Launch: Stack Cards (Zotero-Style)");
+      if (typeof mi.setChecked === "function") mi.setChecked(curLaunchMode === "stack");
+      if (typeof mi.setIcon === "function") mi.setIcon("rows-2");
+      mi.onClick(() => { void setSidebarLaunchMode(app, "stack", doc); });
+    });
+    menu.addItem((mi) => {
+      mi.setTitle("Sidebar Launch: Switch Tabs");
+      if (typeof mi.setChecked === "function") mi.setChecked(curLaunchMode === "tabs");
+      if (typeof mi.setIcon === "function") mi.setIcon("panel-right");
+      mi.onClick(() => { void setSidebarLaunchMode(app, "tabs", doc); });
+    });
+    if (typeof menu.addSeparator === "function") menu.addSeparator();
+  }
   menu.addItem((mi) => {
     mi.setTitle("Show Individual Ribbon Icons");
     if (typeof mi.setIcon === "function") mi.setIcon("panel-left-open");
@@ -9044,8 +10000,8 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
     selfTarget: "",
     tooltipPos: "top",
     extraClass: "aa-ribbon-flyout-dock",
-    onOpenCompanion: () => {
-      closeFlyout();
+    onOpenCompanion: (_target, _btn, _item, ev) => {
+      if (!ev || !ev.shiftKey) closeFlyout();
       return false;
     },
   });
@@ -9733,6 +10689,15 @@ module.exports = {
   isSuiteRibbonConsolidatedActive,
   isSidebarRollupCollapsed,
   setSidebarRollupCollapsed,
+  getSidebarLaunchMode,
+  setSidebarLaunchMode,
+  captureSidebarStackPreState,
+  popSidebarLeafToVerticalStack,
+  mergeSidebarLeafIntoTabGroup,
+  mergeAllSidebarLeavesToTabs,
+  describeSidebarLeafStackState,
+  finalizeOpenedSidebarLeaf,
+  finalizeSidebarCompanionPlacement,
   renderYamlSchemaBentoSVG,
   AporiaPipelineGuideModal,
   AporiaStudioGuideModal,
