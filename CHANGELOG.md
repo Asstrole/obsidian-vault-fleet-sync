@@ -3,6 +3,10 @@
 All notable changes to Vault Fleet Sync are documented here.
 
 
+## [2.0.1] - 2026-12-28
+
+- Locked-in-view Violet horizontal scrollbar, Tier-1 `28x28` Aporia Orb & unified L0-L5 Orb menu, `[?]` modal help parity, zero-`:has()` shared header CSS deduplication, and 160 ms fast tooltips.
+
 ## [2.0.0] - 2026-12-25
 
 - **Shared Pipeline Guide Core & Unified Header CSS Sync (`2026-12-26`):** Synced XML-escaped `Study Chronicle` diagram labels and `Zotero Desk` walkthrough updates in `pipeline-guide-core.js`, `pipeline-guide-ui.js`, and the unified header CSS block.
