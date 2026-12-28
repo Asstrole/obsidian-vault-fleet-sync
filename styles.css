@@ -6637,6 +6637,18 @@ body .aa-uhead-host .aa-uhead-stack .aa-uhead-title {
   -webkit-text-fill-color: currentColor;
 }
 
+body .aa-uhead .aa-uhead-stack .aa-uhead-title .aa-uhead-brand-prefix,
+body .aa-uhead-host .aa-uhead-stack .aa-uhead-title .aa-uhead-brand-prefix {
+  color: #a78bfa;
+  -webkit-text-fill-color: currentColor;
+}
+
+body.theme-light .aa-uhead .aa-uhead-stack .aa-uhead-title .aa-uhead-brand-prefix,
+body.theme-light .aa-uhead-host .aa-uhead-stack .aa-uhead-title .aa-uhead-brand-prefix {
+  color: #6d28d9;
+  -webkit-text-fill-color: currentColor;
+}
+
 body .aa-uhead.is-sidebar .aa-uhead-stack .aa-uhead-title,
 body .aa-uhead-host.is-sidebar .aa-uhead-stack .aa-uhead-title {
   font-size: var(--aa-uh-title-sidebar-size);
@@ -7462,6 +7474,23 @@ body :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-head
   container-type: inline-size;
 }
 
+/* Tier 2 Compact Aporia Orb (24×24px / 16×16px SVG on Normal Sidebars & Slim Reader Bars; @container below steps down to 19/18/17px) */
+body :is(.aa-uhead.is-sidebar, .aa-uhead.is-slim) :is(.aa-uhead-right, .ao-header-top-right) :is(button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn):not(.clickable-icon) {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+body :is(.aa-uhead.is-sidebar, .aa-uhead.is-slim) :is(.aa-uhead-right, .ao-header-top-right) :is(button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn):not(.clickable-icon) :is(svg, img) {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex-shrink: 0;
+}
+
 @container (max-width: 265px) {
   body .aa-uhead.is-sidebar {
     padding: 0;
@@ -8101,40 +8130,75 @@ body.theme-light .aa-fm-diff-keys { color: #5b21b6; }
 body.ao-privacy-veil-active .aa-fm-diff-path { filter: blur(8px); user-select: none; }
 :is(.aa-uhead-twirl-btn, .aa-uhead-stack-btn, .aa-uhead-right button, .aa-ws-nav-btn, .aa-suite-btn, .aa-doctor-icon-btn, .aa-guide-icon-btn, .aa-capture-cart-btn, .aa-pipe-orb-btn, .aa-pipe-orb-seal, .aa-sguide-orb-btn, .ao-header-seal-btn, .ao-doc-orb-btn, .aa-ribbon-flyout-btn, .ao-cmd-bezel button, .cpa-cmd-bezel button, .tzs-aa-mark, .tpt-radar-head-btn, .tpt-radar-icon-btn, .tpt-radar-browse-btn, [class*="-aa-corner-seal"]) svg { pointer-events: none; }
 
-/* ── Unified Interactive Aporia Orb Button & Smart-Sorted L0 -> L5 Suite Menu ── */
+/* ── Unified Interactive 2-Tier Aporia Orb System & Smart-Sorted L0 -> L5 Suite Menu ── */
 button.aa-pipe-orb-btn:not(.clickable-icon),
 .aa-pipe-orb-btn,
 .aa-pipe-orb-seal,
+button.aa-sguide-orb-btn:not(.clickable-icon),
+.aa-sguide-orb-btn,
+button.ao-seal-btn:not(.clickable-icon),
+.ao-seal-btn,
+button.ao-doc-orb-btn:not(.clickable-icon),
+.ao-doc-orb-btn,
 [class*="-aa-corner-seal"] {
   cursor: pointer;
 }
+body :is(button, span):is(.aa-pipe-orb-btn, .aa-pipe-orb-seal, .aa-sguide-orb-btn, .ao-header-seal-btn, .ao-seal-btn, .ao-doc-orb-btn, .tzs-aa-mark, .tnt-aa-mark, .qs-aa-mark, .tpt-aa-mark, .tct-aa-mark, .el-aa-mark, .cpa-aa-mark, .ao-aa-mark, .vfs-aa-mark, [class*="-aa-corner-seal"]):is(*, .is-icon-only.is-clickable):not(.clickable-icon) {
+  box-shadow: none;
+  background: rgba(124, 58, 237, 0.13);
+  border: 1px solid rgba(124, 58, 237, 0.44);
+}
+body.theme-light :is(button, span):is(.aa-pipe-orb-btn, .aa-pipe-orb-seal, .aa-sguide-orb-btn, .ao-header-seal-btn, .ao-seal-btn, .ao-doc-orb-btn, .tzs-aa-mark, .tnt-aa-mark, .qs-aa-mark, .tpt-aa-mark, .tct-aa-mark, .el-aa-mark, .cpa-aa-mark, .ao-aa-mark, .vfs-aa-mark, [class*="-aa-corner-seal"]):is(*, .is-icon-only.is-clickable):not(.clickable-icon) {
+  box-shadow: none;
+  background: rgba(124, 58, 237, 0.09);
+  border-color: rgba(109, 40, 217, 0.36);
+}
+body :is(button, span):is(.aa-pipe-orb-btn, .aa-pipe-orb-seal, .aa-sguide-orb-btn, .ao-header-seal-btn, .ao-seal-btn, .ao-doc-orb-btn, .tzs-aa-mark, .tnt-aa-mark, .qs-aa-mark, .tpt-aa-mark, .tct-aa-mark, .el-aa-mark, .cpa-aa-mark, .ao-aa-mark, .vfs-aa-mark, [class*="-aa-corner-seal"]):is(*, .is-icon-only.is-clickable):not(.clickable-icon):hover,
+body :is(button, span):is(.aa-pipe-orb-btn, .aa-pipe-orb-seal, .aa-sguide-orb-btn, .ao-header-seal-btn, .ao-seal-btn, .ao-doc-orb-btn, .tzs-aa-mark, .tnt-aa-mark, .qs-aa-mark, .tpt-aa-mark, .tct-aa-mark, .el-aa-mark, .cpa-aa-mark, .ao-aa-mark, .vfs-aa-mark, [class*="-aa-corner-seal"]).is-open:is(*, .is-icon-only.is-clickable):not(.clickable-icon) {
+  box-shadow: none;
+  background: rgba(124, 58, 237, 0.24);
+  border-color: rgba(167, 139, 250, 0.85);
+}
+/* Tier 1 Large Aporia Orb (28×28px outer / 24×24px SVG across all Full Workspaces, Modals, Guides, Suite Doctor & Settings Tabs) */
 button.aa-pipe-orb-btn:not(.clickable-icon),
-.aa-pipe-orb-btn {
+.aa-pipe-orb-btn,
+button.aa-sguide-orb-btn:not(.clickable-icon),
+.aa-sguide-orb-btn,
+.ao-doctor-modal button.ao-doc-orb-btn:not(.clickable-icon),
+button.ao-doc-orb-btn:not(.clickable-icon),
+.ao-doc-orb-btn,
+button.ao-seal-btn:not(.clickable-icon),
+.ao-seal-btn,
+:is(button, span)[class*="-aa-corner-seal"]:not(.clickable-icon),
+body :is(.aa-uhead.is-workspace, .aa-uhead.is-modal) :is(.aa-uhead-right, .ao-header-top-right, .vfs-brand-right) :is(button, span):is(.aa-pipe-orb-btn, .aa-pipe-orb-seal, .aa-sguide-orb-btn, .ao-header-seal-btn, .ao-seal-btn, .ao-doc-orb-btn, [class*="-aa-corner-seal"], .vfs-aa-mark, .is-icon-only:is(.tzs-aa-mark, .tnt-aa-mark, .qs-aa-mark, .tpt-aa-mark, .tct-aa-mark, .el-aa-mark, .cpa-aa-mark, .ao-aa-mark)):not(.clickable-icon) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  min-height: 26px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
   padding: 0;
-  margin: 0;
   border-radius: 999px;
-  border: 1px solid rgba(139, 92, 246, 0.48);
-  background: rgba(124, 58, 237, 0.14);
   box-shadow: none;
   flex-shrink: 0;
+  line-height: 0;
+  cursor: pointer;
   transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
 }
-body.theme-light button.aa-pipe-orb-btn:not(.clickable-icon),
-body.theme-light .aa-pipe-orb-btn {
-  border-color: rgba(109, 40, 217, 0.36);
-  background: rgba(124, 58, 237, 0.08);
+:is(button.aa-pipe-orb-btn, .aa-pipe-orb-btn, button.aa-sguide-orb-btn, .aa-sguide-orb-btn, button.ao-doc-orb-btn, .ao-doc-orb-btn, button.ao-seal-btn, .ao-seal-btn, [class*="-aa-corner-seal"]) :is(svg, img),
+body :is(.aa-uhead.is-workspace, .aa-uhead.is-modal) :is(.aa-uhead-right, .ao-header-top-right, .vfs-brand-right) :is(button, span):is(.aa-pipe-orb-btn, .aa-pipe-orb-seal, .aa-sguide-orb-btn, .ao-header-seal-btn, .ao-seal-btn, .ao-doc-orb-btn, [class*="-aa-corner-seal"], .vfs-aa-mark, .is-icon-only:is(.tzs-aa-mark, .tnt-aa-mark, .qs-aa-mark, .tpt-aa-mark, .tct-aa-mark, .el-aa-mark, .cpa-aa-mark, .ao-aa-mark)):not(.clickable-icon) :is(svg, img) {
+  width: 24px;
+  height: 24px;
+  display: block;
+  flex-shrink: 0;
 }
 button.aa-pipe-orb-btn:not(.clickable-icon):hover,
 .aa-pipe-orb-btn:hover,
 button.aa-pipe-orb-btn.is-open:not(.clickable-icon),
-.aa-pipe-orb-btn.is-open {
+.aa-pipe-orb-btn.is-open,
+button.aa-sguide-orb-btn:not(.clickable-icon):hover,
+.aa-sguide-orb-btn:hover {
   transform: translateY(-0.5px);
   background: rgba(124, 58, 237, 0.24);
   border-color: rgba(167, 139, 250, 0.85);

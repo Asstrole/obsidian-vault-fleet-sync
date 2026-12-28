@@ -1160,7 +1160,7 @@ class AporiaPipelineGuideModal extends Modal {
         "data-tooltip-delay": "160",
       },
     });
-    appendSafeSvg(brandOrb, renderAporiaEmblemSvg(theme, 18));
+    appendSafeSvg(brandOrb, renderAporiaEmblemSvg(theme, 24));
 
     // Top Step-by-Step Chevron Selector (Overview > Study Chronicle > L0 > L1 > L1.5 > L2 > L3 > L3.5 > L4 > L5 > L5)
     const stepper = box.createDiv({ cls: "aa-pipe-stepper" });
@@ -2389,10 +2389,25 @@ function renderUnifiedHeader(host, app, opts) {
     const titleTag =
       o.titleTag ||
       (variant === "workspace" ? "h2" : variant === "sidebar" ? "span" : o.inModal ? "h2" : "div");
+    const rawTitleStr = String(o.title || "");
+    const brandPrefixMatch = /^(\s*Aporia Atelier)(\s+.+)$/i.exec(rawTitleStr);
     titleEl = titleRowEl.createEl(titleTag, {
       cls: `aa-uhead-title ${variant === "modal" ? "aa-pipe-title" : "aa-ws-title"}${o.titleClass ? " " + o.titleClass : ""}`,
-      text: String(o.title || ""),
+      text: brandPrefixMatch ? "" : rawTitleStr,
     });
+    if (brandPrefixMatch) {
+      if (
+        titleEl &&
+        typeof titleEl.createSpan === "function" &&
+        (typeof titleEl.appendText === "function" || (titleEl.ownerDocument && typeof titleEl.ownerDocument.createTextNode === "function"))
+      ) {
+        titleEl.createSpan({ cls: "aa-uhead-brand-prefix", text: brandPrefixMatch[1].trimStart() });
+        if (typeof titleEl.appendText === "function") titleEl.appendText(brandPrefixMatch[2]);
+        else titleEl.appendChild(titleEl.ownerDocument.createTextNode(brandPrefixMatch[2]));
+      } else if (titleEl) {
+        titleEl.textContent = rawTitleStr;
+      }
+    }
     if (o.titleTip) {
       titleEl.setAttribute("aria-label", o.titleTip);
       titleEl.setAttribute("data-tooltip-position", "bottom");
@@ -6392,7 +6407,7 @@ class SuiteComponentPickerModal extends Modal {
         "data-tooltip-delay": "160",
       },
     });
-    appendSafeSvg(orb, renderAporiaEmblemSvg(theme, 18));
+    appendSafeSvg(orb, renderAporiaEmblemSvg(theme, 24));
 
     // Row 2: Command-Center-Style Underline Filter Tabs + Live Search
     const bar = box.createDiv({ cls: "aa-comp-filter-bar" });
@@ -6651,15 +6666,11 @@ class AporiaOfflineIssueModal extends Modal {
 
     const orbBtn = headRight.createEl("button", {
       type: "button",
-      cls: "aa-pipe-orb-btn",
-      attr: {
-        style: `display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;margin:0;border-radius:999px;border:1px solid ${isLight ? "rgba(109, 40, 217, 0.36)" : "rgba(139, 92, 246, 0.48)"};background:${isLight ? "rgba(124, 58, 237, 0.08)" : "rgba(124, 58, 237, 0.14)"};cursor:pointer;flex-shrink:0;box-shadow:none;`,
-      },
+      cls: "aa-pipe-orb-btn aa-pipe-orb-seal",
     });
-    orbBtn.setAttribute("aria-label", "Aporia Atelier — Open Research Pipeline Guide");
+    orbBtn.setAttribute("aria-label", APORIA_UNIFIED_ORB_TIP);
     orbBtn.setAttribute("data-tooltip-position", "bottom");
-    appendSafeSvg(orbBtn, renderAporiaEmblemSvg(theme, 18));
-    orbBtn.addEventListener("click", () => openPipelineGuideModal(this.app, "l5-ai", orbBtn, "overview"));
+    appendSafeSvg(orbBtn, renderAporiaEmblemSvg(theme, 24));
 
     // Command-Center-Style Tab Bar with Bug / Feature / Suggestion right-aligned below Orb/Brand cluster
     const tabRow = box.createDiv({ cls: "aa-doc-tab-strip" });
@@ -8954,7 +8965,7 @@ class AporiaStudioGuideModal extends Modal {
     const orbTip = "Aporia Atelier — Open Interactive Research Pipeline Guide";
     orbBtn.setAttribute("aria-label", orbTip);
     orbBtn.setAttribute("data-tooltip-position", "bottom");
-    appendSafeSvg(orbBtn, renderAporiaEmblemSvg(theme, 18));
+    appendSafeSvg(orbBtn, renderAporiaEmblemSvg(theme, 24));
     const resolvedStage = pipeCore.getPipelineStageById(spec.stageId || "l2");
     const guidePageId = (resolvedStage && (resolvedStage.guidePageId || resolvedStage.id)) || "overview";
     orbBtn.addEventListener("click", () => {
@@ -10428,7 +10439,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 4;
+const RIBBON_CONSOLIDATOR_VERSION = 6;
 const APORIA_UNIFIED_ORB_TIP =
   "Aporia Atelier — Click for L0 → L5 Suite & Active Study menu · Shift+Click for Command Center";
 const APORIA_RIBBON_ORB_TIP =
@@ -10453,6 +10464,7 @@ const APORIA_UNIFIED_ORB_SELECTOR = [
   ".cpa-aa-mark",
   ".cpa-aa-corner-seal",
   ".ao-header-seal-btn",
+  ".ao-seal-btn",
   ".ao-doc-orb-btn",
   ".ao-aa-mark",
   ".ao-aa-corner-seal",
@@ -11803,7 +11815,7 @@ class AporiaFrontmatterSchemaModal extends Modal {
         "data-tooltip-delay": "160",
       },
     });
-    appendSafeSvg(brandOrb, renderAporiaEmblemSvg(theme, 18));
+    appendSafeSvg(brandOrb, renderAporiaEmblemSvg(theme, 24));
 
     const presetBar = box.createDiv({ cls: "aa-edge-track aa-fm-preset-bar" });
     const presetRow = presetBar.createDiv({ cls: "aa-fm-preset-row" });
