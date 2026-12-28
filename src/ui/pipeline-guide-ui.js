@@ -1151,8 +1151,16 @@ class AporiaPipelineGuideModal extends Modal {
       sourcePluginId: this.originStage && this.originStage.obsidianPluginId,
       sourcePluginName: (this.originStage && this.originStage.obsidianPluginName) || "Aporia Atelier",
     });
-    const brandOrb = brandPair.createSpan({ cls: "aa-pipe-orb-seal", attr: { "aria-label": "Aporia Atelier Research Suite" } });
-    appendSafeSvg(brandOrb, renderAporiaEmblemSvg(theme, 20));
+    const brandOrb = brandPair.createEl("button", {
+      type: "button",
+      cls: "aa-pipe-orb-btn aa-pipe-orb-seal",
+      attr: {
+        "aria-label": APORIA_UNIFIED_ORB_TIP,
+        "data-tooltip-position": "bottom",
+        "data-tooltip-delay": "160",
+      },
+    });
+    appendSafeSvg(brandOrb, renderAporiaEmblemSvg(theme, 18));
 
     // Top Step-by-Step Chevron Selector (Overview > Study Chronicle > L0 > L1 > L1.5 > L2 > L3 > L3.5 > L4 > L5 > L5)
     const stepper = box.createDiv({ cls: "aa-pipe-stepper" });
@@ -3245,6 +3253,24 @@ function renderUnifiedHeader(host, app, opts) {
       const syncTabsCollapsedClasses = (tabsNode) => {
         if (!tabsNode || typeof tabsNode.querySelector !== "function") return false;
         syncSoloAporiaTabsClass(tabsNode);
+        if (typeof tabsNode.querySelectorAll === "function") {
+          const leafContents = tabsNode.querySelectorAll(
+            ":scope > .workspace-tab-container > .workspace-leaf > .workspace-leaf-content"
+          );
+          for (let li = 0; li < leafContents.length; li++) {
+            const lc = leafContents[li];
+            const colHead =
+              lc && typeof lc.querySelector === "function"
+                ? lc.querySelector(".aa-uhead.is-sidebar.is-sidebar-collapsed")
+                : null;
+            toggleClassSafe(lc, "aa-leaf-sidebar-collapsed", Boolean(colHead));
+            if (colHead) {
+              const cardHost =
+                typeof colHead.closest === "function" ? colHead.closest(".aa-uhead-host-card") : null;
+              if (cardHost) toggleClassSafe(cardHost, "aa-card-sidebar-collapsed", true);
+            }
+          }
+        }
         const hasModActive = Boolean(
           tabsNode.querySelector(":scope > .workspace-tab-container > .workspace-leaf.mod-active")
         );
@@ -3279,10 +3305,18 @@ function renderUnifiedHeader(host, app, opts) {
         toggleClassSafe(host, "aa-card-sidebar-collapsed", false);
         const leafContentTarget =
           rootEl && typeof rootEl.closest === "function" ? rootEl.closest(".workspace-leaf-content") : null;
-        if (leafContentTarget) toggleClassSafe(leafContentTarget, "aa-leaf-sidebar-collapsed", false);
+        if (leafContentTarget) {
+          const stillHasCollapsed = Boolean(
+            typeof leafContentTarget.querySelector === "function" &&
+              leafContentTarget.querySelector(".aa-uhead.is-sidebar.is-sidebar-collapsed")
+          );
+          if (!stillHasCollapsed) {
+            toggleClassSafe(leafContentTarget, "aa-leaf-sidebar-collapsed", false);
+          }
+        }
         if (tabsTarget) {
-          syncTabsCollapsedClasses(tabsTarget);
-          if (tabsTarget.style && typeof tabsTarget.style.removeProperty === "function") {
+          const stillActiveCollapsed = syncTabsCollapsedClasses(tabsTarget);
+          if (!stillActiveCollapsed && tabsTarget.style && typeof tabsTarget.style.removeProperty === "function") {
             try { tabsTarget.style.removeProperty("--aa-collapsed-sidebar-h"); } catch (_) {}
             try { tabsTarget.style.removeProperty("--aa-collapsed-status-pad"); } catch (_) {}
           }
@@ -3526,6 +3560,7 @@ function renderUnifiedHeader(host, app, opts) {
       };
 
       rootEl.__aaIsSidebarCollapsed = () => Boolean(sidebarCollapsed);
+      rootEl.__aaSyncSidebarRollup = syncSidebarRollupMetrics;
       rootEl.__aaSetSidebarCollapsed = (nextBool, persistDisk) => {
         userToggledRollup = true;
         setCollapsedState(nextBool, persistDisk);
@@ -6348,7 +6383,15 @@ class SuiteComponentPickerModal extends Modal {
       sourcePluginName: "Component Picker",
       onClick: () => this.close(),
     });
-    const orb = headRight.createSpan({ cls: "aa-pipe-orb-seal", attr: { "aria-label": "Aporia Atelier" } });
+    const orb = headRight.createEl("button", {
+      type: "button",
+      cls: "aa-pipe-orb-btn aa-pipe-orb-seal",
+      attr: {
+        "aria-label": APORIA_UNIFIED_ORB_TIP,
+        "data-tooltip-position": "bottom",
+        "data-tooltip-delay": "160",
+      },
+    });
     appendSafeSvg(orb, renderAporiaEmblemSvg(theme, 18));
 
     // Row 2: Command-Center-Style Underline Filter Tabs + Live Search
@@ -10385,7 +10428,911 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 3;
+const RIBBON_CONSOLIDATOR_VERSION = 4;
+const APORIA_UNIFIED_ORB_TIP =
+  "Aporia Atelier — Click for L0 → L5 Suite & Active Study menu · Shift+Click for Command Center";
+const APORIA_RIBBON_ORB_TIP =
+  "Aporia Atelier — Click for L0 → L5 Suite & Active Study menu · Shift+Click for Command Center · Right-click for Ribbon & Sidebar options";
+const APORIA_UNIFIED_ORB_SELECTOR = [
+  ".aa-pipe-orb-btn",
+  ".aa-pipe-orb-seal",
+  ".aa-sguide-orb-btn",
+  ".tzs-aa-mark",
+  ".tzs-aa-corner-seal",
+  ".tnt-aa-mark",
+  ".tnt-aa-corner-seal",
+  ".tnt-rail-aa",
+  ".qs-aa-mark",
+  ".qs-aa-corner-seal",
+  ".tpt-aa-mark",
+  ".tpt-aa-corner-seal",
+  ".tct-aa-mark",
+  ".tct-aa-corner-seal",
+  ".el-aa-mark",
+  ".el-aa-corner-seal",
+  ".cpa-aa-mark",
+  ".cpa-aa-corner-seal",
+  ".ao-header-seal-btn",
+  ".ao-doc-orb-btn",
+  ".ao-aa-mark",
+  ".ao-aa-corner-seal",
+  ".vfs-aa-mark",
+  ".vfs-aa-corner-seal",
+].join(", ");
+
+function createAporiaOrbMenuSvgEl(doc, size) {
+  if (!doc || typeof doc.createElementNS !== "function") return null;
+  const ns = "http://www.w3.org/2000/svg";
+  const px = String(size || 13.5);
+  const svg = doc.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 28 28");
+  svg.setAttribute("width", px);
+  svg.setAttribute("height", px);
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "tpt-status-orb-svg");
+
+  const ring = doc.createElementNS(ns, "path");
+  ring.setAttribute("d", "M 19.8 4.2 A 11.4 11.4 0 1 0 23.8 8.2");
+  ring.setAttribute("fill", "none");
+  ring.setAttribute("stroke", "var(--tpt-orb-ring, #6366F1)");
+  ring.setAttribute("stroke-width", "1.9");
+  ring.setAttribute("stroke-linecap", "round");
+  svg.appendChild(ring);
+
+  const spark = doc.createElementNS(ns, "circle");
+  spark.setAttribute("cx", "22.3");
+  spark.setAttribute("cy", "5.7");
+  spark.setAttribute("r", "1.65");
+  spark.setAttribute("fill", "var(--tpt-orb-spark, #A78BFA)");
+  svg.appendChild(spark);
+
+  const apex = doc.createElementNS(ns, "path");
+  apex.setAttribute("d", "M 8.6 20.4 L 14 7.0 L 19.4 20.4");
+  apex.setAttribute("fill", "none");
+  apex.setAttribute("stroke", "var(--tpt-orb-apex, #8B5CF6)");
+  apex.setAttribute("stroke-width", "2.05");
+  apex.setAttribute("stroke-linecap", "round");
+  apex.setAttribute("stroke-linejoin", "round");
+  svg.appendChild(apex);
+
+  const bar = doc.createElementNS(ns, "line");
+  bar.setAttribute("x1", "10.6");
+  bar.setAttribute("y1", "15.8");
+  bar.setAttribute("x2", "17.4");
+  bar.setAttribute("y2", "15.8");
+  bar.setAttribute("stroke", "var(--tpt-orb-bar, #7C3AED)");
+  bar.setAttribute("stroke-width", "1.55");
+  bar.setAttribute("stroke-linecap", "round");
+  svg.appendChild(bar);
+
+  const node = doc.createElementNS(ns, "circle");
+  node.setAttribute("cx", "14");
+  node.setAttribute("cy", "15.8");
+  node.setAttribute("r", "1.8");
+  node.setAttribute("fill", "var(--tpt-orb-bar, #7C3AED)");
+  node.setAttribute("stroke", "var(--tpt-orb-node-stroke, #C4B5FD)");
+  node.setAttribute("stroke-width", "0.95");
+  svg.appendChild(node);
+
+  return svg;
+}
+
+function getSuiteOrbPipelineSpecs() {
+  return [
+    {
+      id: "zotero-desk",
+      levelCode: "L0",
+      sortOrder: 0,
+      chronCode: "L0",
+      stageId: "l0",
+      tone: "l0",
+      icon: "library",
+      label: "Zotero Desk",
+      role: "Library & Loupe",
+      pluginId: "taxonomy-zotero-sync",
+      viewTypes: ["taxonomy-zotero-sync-cc", "taxonomy-zotero-sync-view"],
+      commandId: "taxonomy-zotero-sync:open-command-center",
+      openMethod: "openCommandCenter",
+      openArg: "sync",
+    },
+    {
+      id: "library-sentinel",
+      levelCode: "L0",
+      sortOrder: 1,
+      chronCode: "L0",
+      stageId: "l0",
+      tone: "sentinel",
+      icon: "shield",
+      label: "Library Sentinel",
+      role: "Hygiene Sidebar",
+      pluginId: "taxonomy-zotero-sync",
+      rightSidebarTarget: "library-sentinel",
+      viewTypes: ["taxonomy-zotero-sync-sentinel", "taxonomy-zotero-sync-sentinel-sidebar"],
+      commandId: "taxonomy-zotero-sync:open-sentinel-sidebar",
+      openMethod: "openSentinelSidebar",
+    },
+    {
+      id: "taxonomy-notetaker",
+      levelCode: "L1",
+      sortOrder: 2,
+      chronCode: "L1",
+      stageId: "l1",
+      tone: "l1",
+      icon: "highlighter",
+      label: "Taxonomy Note-Taker",
+      role: "9-Slot Palette",
+      pluginId: "taxonomy-notetaker",
+      viewTypes: [],
+      commandId: "taxonomy-notetaker:taxonomy-quick-start-guide",
+    },
+    {
+      id: "qualitative-studio",
+      levelCode: "L1.5",
+      sortOrder: 3,
+      chronCode: "L1.5",
+      stageId: "l15",
+      tone: "l15",
+      icon: "tags",
+      label: "Qualitative Studio",
+      role: "CAQDAS & Codes",
+      pluginId: "qualitative-studio",
+      viewTypes: ["qualitative-studio-workspace", "qualitative-studio-view", "qualitative-studio"],
+      commandId: "qualitative-studio:open-qualitative-studio",
+      openMethod: "activateView",
+    },
+    {
+      id: "command-center",
+      levelCode: "L2",
+      sortOrder: 4,
+      chronCode: "L2",
+      stageId: "l2",
+      tone: "l2",
+      icon: "layout-dashboard",
+      label: "Command Center",
+      role: "9-Tab Hub",
+      pluginId: "taxonomy-pdf-triage",
+      viewTypes: ["taxonomy-command-center", "tpt-command-center"],
+    },
+    {
+      id: "taxonomy-triage-studio",
+      levelCode: "L2",
+      sortOrder: 5,
+      chronCode: "L2",
+      stageId: "l2",
+      tone: "l2",
+      icon: "wand-2",
+      label: "Taxonomy Triage",
+      role: "Analyze PDFs…",
+      pluginId: "taxonomy-pdf-triage",
+      viewTypes: [],
+    },
+    {
+      id: "research-radar",
+      levelCode: "L2",
+      sortOrder: 6,
+      chronCode: "L2",
+      stageId: "l2",
+      tone: "radar",
+      icon: "radar",
+      label: "Research Radar",
+      role: "Right Sidebar",
+      pluginId: "taxonomy-pdf-triage",
+      rightSidebarTarget: "research-radar",
+      viewTypes: ["taxonomy-research-radar", "tpt-research-radar"],
+    },
+    {
+      id: "taxonomy-constellation",
+      levelCode: "L3",
+      sortOrder: 7,
+      chronCode: "L3",
+      stageId: "l3",
+      tone: "l3",
+      icon: "sparkles",
+      label: "Taxonomy Constellation",
+      role: "Epistemic Graph",
+      pluginId: "taxonomy-constellation",
+      viewTypes: ["taxonomy-constellation-view", "taxonomy-constellation"],
+      commandId: "taxonomy-constellation:open-constellation",
+      openMethod: "activateView",
+    },
+    {
+      id: "synthesis-matrix",
+      levelCode: "L3",
+      sortOrder: 8,
+      chronCode: "L3",
+      stageId: "l3",
+      tone: "l3",
+      icon: "table-2",
+      label: "Synthesis Matrix",
+      role: ".base Table",
+      pluginId: "taxonomy-constellation",
+      viewTypes: [],
+      openMethod: "openOrCreateSynthesisMatrixBase",
+    },
+    {
+      id: "evidence-loom",
+      levelCode: "L3.5",
+      sortOrder: 9,
+      chronCode: "L3.5",
+      stageId: "l35",
+      tone: "l35",
+      icon: "layers",
+      label: "Evidence Loom",
+      role: "Manuscript & R&R",
+      pluginId: "evidence-loom",
+      viewTypes: ["evidence-loom-workspace", "evidence-loom-view", "evidence-loom"],
+      commandId: "evidence-loom:open-evidence-loom",
+      openMethod: "activateView",
+    },
+    {
+      id: "citation-provenance",
+      levelCode: "L4",
+      sortOrder: 10,
+      chronCode: "L4",
+      stageId: "l4",
+      tone: "l4",
+      icon: "shield-check",
+      label: "Citation Provenance",
+      role: "Audit Sidebar",
+      pluginId: "citation-provenance",
+      rightSidebarTarget: "citation-provenance",
+      viewTypes: ["citation-provenance-audit", "citation-provenance"],
+      commandId: "citation-provenance:open-sidebar",
+      openMethod: "activateView",
+    },
+    {
+      id: "atelier-organon",
+      levelCode: "L5",
+      sortOrder: 11,
+      chronCode: "L5",
+      stageId: "l5-ai",
+      tone: "l5",
+      icon: "compass",
+      label: "Atelier Organon",
+      role: "AI Workbench",
+      pluginId: "atelier-organon",
+      viewTypes: ["atelier-organon-workbench", "atelier-organon-view", "atelier-organon"],
+      commandId: "atelier-organon:open-workbench",
+      openMethod: "activateWorkbench",
+      altMethod: "activateView",
+    },
+    {
+      id: "vault-fleet-sync",
+      levelCode: "L5",
+      sortOrder: 12,
+      chronCode: "L5",
+      stageId: "l5-fleet",
+      tone: "fleet",
+      icon: "folder-sync",
+      label: "Vault Fleet Sync",
+      role: "Multi-Vault",
+      pluginId: "vault-fleet-sync",
+      viewTypes: ["vault-fleet-matrix-view", "vault-fleet-matrix", "vault-fleet-sync"],
+      commandId: "vault-fleet-sync:open-fleet-matrix",
+      openMethod: "activateMatrixView",
+    },
+  ];
+}
+
+function resolveOrbContextualStage(anchorEl) {
+  const toneToStage = {
+    zotero: { stageId: "l0", pluginId: "taxonomy-zotero-sync", pluginName: "Zotero Desk" },
+    l0: { stageId: "l0", pluginId: "taxonomy-zotero-sync", pluginName: "Zotero Desk" },
+    sentinel: { stageId: "l0", pluginId: "taxonomy-zotero-sync", pluginName: "Library Sentinel" },
+    notetaker: { stageId: "l1", pluginId: "taxonomy-notetaker", pluginName: "Taxonomy Note-Taker" },
+    l1: { stageId: "l1", pluginId: "taxonomy-notetaker", pluginName: "Taxonomy Note-Taker" },
+    qualitative: { stageId: "l15", pluginId: "qualitative-studio", pluginName: "Qualitative Studio" },
+    l15: { stageId: "l15", pluginId: "qualitative-studio", pluginName: "Qualitative Studio" },
+    triage: { stageId: "l2", pluginId: "taxonomy-pdf-triage", pluginName: "Taxonomy Triage" },
+    cc: { stageId: "l2", pluginId: "taxonomy-pdf-triage", pluginName: "Command Center" },
+    radar: { stageId: "l2", pluginId: "taxonomy-pdf-triage", pluginName: "Research Radar" },
+    l2: { stageId: "l2", pluginId: "taxonomy-pdf-triage", pluginName: "Taxonomy Triage" },
+    constellation: { stageId: "l3", pluginId: "taxonomy-constellation", pluginName: "Taxonomy Constellation" },
+    l3: { stageId: "l3", pluginId: "taxonomy-constellation", pluginName: "Taxonomy Constellation" },
+    loom: { stageId: "l35", pluginId: "evidence-loom", pluginName: "Evidence Loom" },
+    l35: { stageId: "l35", pluginId: "evidence-loom", pluginName: "Evidence Loom" },
+    provenance: { stageId: "l4", pluginId: "citation-provenance", pluginName: "Citation Provenance" },
+    shield: { stageId: "l4", pluginId: "citation-provenance", pluginName: "Citation Provenance" },
+    l4: { stageId: "l4", pluginId: "citation-provenance", pluginName: "Citation Provenance" },
+    organon: { stageId: "l5-ai", pluginId: "atelier-organon", pluginName: "Atelier Organon" },
+    doctor: { stageId: "l5-ai", pluginId: "atelier-organon", pluginName: "Organon Suite Doctor" },
+    l5: { stageId: "l5-ai", pluginId: "atelier-organon", pluginName: "Atelier Organon" },
+    fleet: { stageId: "l5-fleet", pluginId: "vault-fleet-sync", pluginName: "Vault Fleet Sync" },
+  };
+  if (anchorEl && typeof anchorEl.closest === "function") {
+    const uhead = anchorEl.closest(".aa-uhead[data-aa-tone], [data-aa-host-tone]");
+    if (uhead && typeof uhead.getAttribute === "function") {
+      const tone = String(uhead.getAttribute("data-aa-tone") || uhead.getAttribute("data-aa-host-tone") || "").toLowerCase();
+      if (tone && toneToStage[tone]) return toneToStage[tone];
+    }
+    const cls = String(anchorEl.className || "");
+    if (/\btzs-/.test(cls)) return toneToStage.zotero;
+    if (/\btnt-/.test(cls)) return toneToStage.notetaker;
+    if (/\bqs-/.test(cls)) return toneToStage.qualitative;
+    if (/\btpt-/.test(cls)) return toneToStage.triage;
+    if (/\btct-/.test(cls)) return toneToStage.constellation;
+    if (/\bel-/.test(cls)) return toneToStage.loom;
+    if (/\bcpa-/.test(cls)) return toneToStage.provenance;
+    if (/\bao-/.test(cls)) return toneToStage.organon;
+    if (/\bvfs-/.test(cls)) return toneToStage.fleet;
+  }
+  return { stageId: "l0", pluginId: "taxonomy-pdf-triage", pluginName: "Aporia Atelier" };
+}
+
+function closeEnclosingModalIfNavigatingToWorkspace(anchorEl) {
+  if (!anchorEl || typeof anchorEl.closest !== "function") return;
+  const modalBox = anchorEl.closest(".modal-container");
+  if (!modalBox || typeof modalBox.querySelector !== "function") return;
+  const closeBtn = modalBox.querySelector(".modal-close-button");
+  if (closeBtn && typeof closeBtn.click === "function") {
+    try { closeBtn.click(); } catch (_) {}
+  }
+}
+
+function openAporiaCommandCenterFromOrb(app, anchorEl, _ev) {
+  const doc = getDoc(anchorEl);
+  dismissActiveWorkspaceMenu(doc, app);
+  if (doc && typeof doc.__aaCloseRibbonFlyout === "function") {
+    try { doc.__aaCloseRibbonFlyout(); } catch (_) {}
+  }
+  const plugins = (app && app.plugins && app.plugins.plugins) || {};
+  const cmds = (app && app.commands && app.commands.commands) || {};
+  const tpt = plugins["taxonomy-pdf-triage"];
+  if (tpt && typeof tpt.activateCommandCenterView === "function") {
+    closeEnclosingModalIfNavigatingToWorkspace(anchorEl);
+    void tpt.activateCommandCenterView("cockpit");
+    return "command-center";
+  }
+  if (tpt && typeof tpt.openCommandCenter === "function") {
+    closeEnclosingModalIfNavigatingToWorkspace(anchorEl);
+    void tpt.openCommandCenter("cockpit");
+    return "command-center";
+  }
+  if (cmds["taxonomy-pdf-triage:open-command-center"] && app && app.commands && typeof app.commands.executeCommandById === "function") {
+    closeEnclosingModalIfNavigatingToWorkspace(anchorEl);
+    app.commands.executeCommandById("taxonomy-pdf-triage:open-command-center");
+    return "command-center";
+  }
+  const ctx = resolveOrbContextualStage(anchorEl);
+  openPipelineGuideModal(app, ctx.stageId || "l2", anchorEl, "overview");
+  return "pipeline-guide-fallback";
+}
+
+function launchSuiteOrbPipelineSpec(app, spec, anchorEl, ev) {
+  if (!spec || !app) return;
+  const plugins = (app.plugins && app.plugins.plugins) || {};
+  const cmds = (app.commands && app.commands.commands) || {};
+  const inst = plugins[spec.pluginId];
+
+  if (!inst && !(spec.commandId && cmds[spec.commandId])) {
+    openPipelineGuideModal(app, spec.stageId || "l0", anchorEl, spec.stageId || "overview");
+    return;
+  }
+
+  if (spec.id !== "taxonomy-triage-studio" && spec.id !== "taxonomy-notetaker") {
+    closeEnclosingModalIfNavigatingToWorkspace(anchorEl);
+  }
+
+  const isRightSide = Boolean(spec.rightSidebarTarget);
+  const preState = isRightSide ? captureSidebarStackPreState(app) : null;
+
+  let res;
+  if (spec.id === "command-center") {
+    if (inst && typeof inst.activateCommandCenterView === "function") res = inst.activateCommandCenterView("objectives");
+    else if (inst && typeof inst.openCommandCenter === "function") res = inst.openCommandCenter("objectives");
+    else if (cmds["taxonomy-pdf-triage:open-command-center"] && app.commands && typeof app.commands.executeCommandById === "function") {
+      app.commands.executeCommandById("taxonomy-pdf-triage:open-command-center");
+    }
+  } else if (spec.id === "research-radar") {
+    if (inst && typeof inst.activateResearchRadarView === "function") res = inst.activateResearchRadarView();
+    else if (cmds["taxonomy-pdf-triage:open-research-radar"] && app.commands && typeof app.commands.executeCommandById === "function") {
+      app.commands.executeCommandById("taxonomy-pdf-triage:open-research-radar");
+    }
+  } else if (spec.id === "taxonomy-triage-studio") {
+    const activeFile = app.workspace && typeof app.workspace.getActiveFile === "function" ? app.workspace.getActiveFile() : null;
+    if (activeFile && String(activeFile.extension || "").toLowerCase() === "pdf" && inst && typeof inst.runActiveAnalysis === "function") {
+      res = inst.runActiveAnalysis();
+    } else if (inst && typeof inst.collectAllVaultPdfs === "function") {
+      const pdfs = inst.collectAllVaultPdfs() || [];
+      if (pdfs.length > 0 && typeof inst.openBatchTriageModal === "function") {
+        inst.openBatchTriageModal(pdfs, "Batch Analyze Vault PDFs (" + pdfs.length + " PDF" + (pdfs.length === 1 ? "" : "s") + ")");
+      } else if (typeof inst.openVaultPdfPicker === "function") {
+        inst.openVaultPdfPicker();
+      }
+    } else if (inst && typeof inst.openVaultPdfPicker === "function") {
+      inst.openVaultPdfPicker();
+    }
+  } else if (spec.id === "taxonomy-notetaker") {
+    const hasEd = inst && typeof inst.getActiveEditorAnyView === "function" ? Boolean(inst.getActiveEditorAnyView()) : false;
+    if (hasEd && cmds["taxonomy-notetaker:taxonomy-open-floating-palette"] && app.commands && typeof app.commands.executeCommandById === "function") {
+      closeEnclosingModalIfNavigatingToWorkspace(anchorEl);
+      app.commands.executeCommandById("taxonomy-notetaker:taxonomy-open-floating-palette");
+    } else if (inst && typeof inst.openQuickStartGuide === "function") {
+      res = inst.openQuickStartGuide(anchorEl);
+    } else if (inst && typeof inst.openQuickStartModal === "function") {
+      res = inst.openQuickStartModal(anchorEl);
+    } else if (spec.commandId && cmds[spec.commandId] && app.commands && typeof app.commands.executeCommandById === "function") {
+      app.commands.executeCommandById(spec.commandId);
+    }
+  } else if (spec.id === "synthesis-matrix") {
+    if (inst && typeof inst.openOrCreateSynthesisMatrixBase === "function") {
+      res = inst.openOrCreateSynthesisMatrixBase();
+    } else {
+      const baseFile = app.vault && typeof app.vault.getAbstractFileByPath === "function"
+        ? app.vault.getAbstractFileByPath("_Constellation_Exports/Synthesis_Matrix.base")
+        : null;
+      if (baseFile && app.workspace && typeof app.workspace.getLeaf === "function") {
+        res = app.workspace.getLeaf("tab").openFile(baseFile);
+      } else if (inst && typeof inst.activateView === "function") {
+        res = inst.activateView(anchorEl);
+      }
+    }
+  } else if (inst && spec.openMethod && typeof inst[spec.openMethod] === "function") {
+    res = spec.openArg !== undefined ? inst[spec.openMethod](spec.openArg, undefined, anchorEl) : inst[spec.openMethod](anchorEl);
+  } else if (inst && spec.altMethod && typeof inst[spec.altMethod] === "function") {
+    res = inst[spec.altMethod](anchorEl);
+  } else if (spec.commandId && cmds[spec.commandId] && app.commands && typeof app.commands.executeCommandById === "function") {
+    app.commands.executeCommandById(spec.commandId);
+  }
+
+  Promise.resolve(res)
+    .then(() => {
+      if (isRightSide) {
+        const itemDef = { target: spec.rightSidebarTarget, viewTypes: spec.viewTypes || [] };
+        finalizeSidebarCompanionPlacement(app, itemDef, ev, preState);
+        scheduleInWin(anchorEl, () => finalizeSidebarCompanionPlacement(app, itemDef, ev, preState), 36);
+      } else if (Array.isArray(spec.viewTypes) && spec.viewTypes.length && app.workspace && typeof app.workspace.getLeavesOfType === "function") {
+        for (let i = 0; i < spec.viewTypes.length; i++) {
+          const leaves = app.workspace.getLeavesOfType(spec.viewTypes[i]) || [];
+          const leafWin = leaves[0] && leaves[0].view && leaves[0].view.containerEl && leaves[0].view.containerEl.ownerDocument
+            ? leaves[0].view.containerEl.ownerDocument.defaultView
+            : null;
+          if (leafWin && typeof leafWin.focus === "function") {
+            try { leafWin.focus(); } catch (_) {}
+            break;
+          }
+        }
+      }
+    })
+    .catch(() => {});
+}
+
+function decorateSuiteOrbMenuRow(item, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const pillCode = String(o.pill || "").trim();
+  const label = String(o.label || "").trim();
+  const role = String(o.role || "").trim();
+  const plain = pillCode
+    ? "[" + pillCode + "] " + label + (role ? " — " + role : "")
+    : label + (role ? " — " + role : "");
+  if (typeof item.setTitle === "function") item.setTitle(plain);
+  if (o.icon && typeof item.setIcon === "function") item.setIcon(o.icon);
+
+  const titleEl = item && item.titleEl;
+  const doc = titleEl && titleEl.ownerDocument;
+  if (!titleEl || !doc || typeof doc.createElement !== "function") return;
+
+  if (item.dom && item.dom.classList) {
+    item.dom.classList.add("tpt-smenu-item");
+    if (o.tone) item.dom.setAttribute("data-lvl-tone", o.tone);
+    if (o.inactive) item.dom.classList.add("is-companion-inactive");
+    if (o.drifted) item.dom.classList.add("is-drifted");
+  }
+
+  while (titleEl.firstChild) titleEl.removeChild(titleEl.firstChild);
+  const row = doc.createElement("span");
+  row.className = "tpt-smenu-row";
+
+  if (pillCode) {
+    const pill = doc.createElement("span");
+    pill.className = "tpt-smenu-lvl-pill" + (o.widePill ? " is-wide" : "");
+    if (o.tone) pill.setAttribute("data-lvl-tone", o.tone);
+    pill.textContent = pillCode;
+    row.appendChild(pill);
+  }
+
+  const nameEl = doc.createElement("span");
+  nameEl.className = "tpt-smenu-name";
+  nameEl.textContent = label;
+  row.appendChild(nameEl);
+
+  if (role || o.ledLight) {
+    const metaWrap = doc.createElement("span");
+    metaWrap.className = "tpt-smenu-meta";
+    if (o.ledLight === "green" || o.ledLight === "orange") {
+      const led = doc.createElement("span");
+      led.className = "tpt-smenu-led is-" + o.ledLight;
+      metaWrap.appendChild(led);
+    }
+    if (role) {
+      const roleEl = doc.createElement("span");
+      roleEl.className = "tpt-smenu-role" + (o.drifted ? " is-drifted" : "");
+      roleEl.textContent = role;
+      metaWrap.appendChild(roleEl);
+    }
+    row.appendChild(metaWrap);
+  }
+
+  titleEl.appendChild(row);
+}
+
+function openAporiaSuiteOrbMenu(app, anchorEl, ev, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const MenuCtor = (o.MenuCtor && typeof o.MenuCtor === "function" ? o.MenuCtor : null) || (obsidian && obsidian.Menu);
+  if (typeof MenuCtor !== "function") {
+    return openAporiaCommandCenterFromOrb(app, anchorEl, ev);
+  }
+  if (anchorEl && Date.now() < (anchorEl.__aaSuppressOrbReopenUntil || 0)) {
+    anchorEl.__aaSuppressOrbReopenUntil = 0;
+    return false;
+  }
+  const hostDoc = getDoc(anchorEl);
+  if (hostDoc && typeof hostDoc.__aaCloseRibbonFlyout === "function") {
+    try { hostDoc.__aaCloseRibbonFlyout(); } catch (_) {}
+  }
+  if (hostDoc && hostDoc.__aaActiveOrbMenuAnchor && hostDoc.__aaActiveOrbMenuAnchor === anchorEl) {
+    dismissActiveWorkspaceMenu(hostDoc, app);
+    hostDoc.__aaActiveOrbMenuAnchor = null;
+    return false;
+  }
+
+  const plugins = (app && app.plugins && app.plugins.plugins) || {};
+  const cmds = (app && app.commands && app.commands.commands) || {};
+  const tpt = plugins["taxonomy-pdf-triage"] || null;
+  const ctx = resolveOrbContextualStage(anchorEl);
+  const originStageId = o.stageId || ctx.stageId || "l0";
+
+  let packMeta = null;
+  try {
+    if (tpt && typeof tpt.getActiveStudySummaryMeta === "function") {
+      packMeta = tpt.getActiveStudySummaryMeta();
+    }
+  } catch (_) {}
+
+  let studyName = "";
+  let traffic = null;
+  try {
+    const rt = getObsidianChronicleRuntime(app);
+    const activeChron = rt && typeof rt.getActiveChronicle === "function" ? rt.getActiveChronicle() : null;
+    if (activeChron && activeChron.studyName) studyName = String(activeChron.studyName).trim();
+    if (rt && typeof rt.getTrafficLights === "function") traffic = rt.getTrafficLights(activeChron);
+  } catch (_) {}
+
+  const shortStudy = studyName
+    ? studyName.length > 20
+      ? studyName.slice(0, 19) + "…"
+      : studyName
+    : "Workspace";
+  const recordedStages = traffic ? (traffic.greenCount || 0) + (traffic.orangeCount || 0) : 0;
+  const chronLed = traffic && traffic.orangeCount > 0 ? "orange" : recordedStages > 0 ? "green" : "";
+
+  let canRenderSectionLabels = false;
+  try {
+    const probe = new MenuCtor();
+    probe.addItem((it) => {
+      canRenderSectionLabels = typeof it.setIsLabel === "function";
+    });
+  } catch (_) {}
+
+  const menu = new MenuCtor();
+  if (typeof menu.setUseNativeMenu === "function") {
+    try { menu.setUseNativeMenu(false); } catch (_) {}
+  }
+  if (menu.dom && menu.dom.classList) {
+    menu.dom.classList.add("tpt-study-status-menu", "aa-suite-orb-menu");
+  }
+
+  const addSectionKicker = (kickerText, withOrb) => {
+    if (!canRenderSectionLabels) return;
+    menu.addItem((item) => {
+      if (typeof item.setIsLabel === "function") {
+        item.setTitle(kickerText);
+        item.setIsLabel(true);
+        if (item.dom && item.dom.classList) {
+          item.dom.classList.add("tpt-smenu-kicker");
+          if (withOrb) item.dom.classList.add("has-orb");
+        }
+        if (withOrb && item.titleEl && item.titleEl.ownerDocument && typeof item.titleEl.ownerDocument.createElement === "function") {
+          const kDoc = item.titleEl.ownerDocument;
+          while (item.titleEl.firstChild) item.titleEl.removeChild(item.titleEl.firstChild);
+          const wrap = kDoc.createElement("span");
+          wrap.className = "tpt-smenu-kicker-row";
+          const orb = createAporiaOrbMenuSvgEl(kDoc, 13.5);
+          if (orb) wrap.appendChild(orb);
+          const txt = kDoc.createElement("span");
+          txt.textContent = kickerText;
+          wrap.appendChild(txt);
+          item.titleEl.appendChild(wrap);
+        }
+      }
+    });
+  };
+
+  // Section 1: Active Study, Study Packs & Pipeline Architecture Guide
+  addSectionKicker("ACTIVE STUDY & ORCHESTRATION", true);
+
+  menu.addItem((item) => {
+    decorateSuiteOrbMenuRow(item, {
+      pill: "L0–L5",
+      widePill: true,
+      tone: "chronicle",
+      icon: "scroll-text",
+      label: "Study Chronicle",
+      role: shortStudy + " · " + recordedStages + "/8",
+      ledLight: chronLed,
+    });
+    item.onClick(() => {
+      if (tpt && typeof tpt.activateCommandCenterView === "function") {
+        closeEnclosingModalIfNavigatingToWorkspace(anchorEl);
+        void tpt.activateCommandCenterView("chronicle");
+      } else {
+        openPipelineGuideModal(app, originStageId, anchorEl, "chronicle");
+      }
+    });
+  });
+
+  if (packMeta && Array.isArray(packMeta.allPacks) && packMeta.allPacks.length > 0 && tpt) {
+    const shortPack = packMeta.packName.length > 18 ? packMeta.packName.slice(0, 17) + "…" : packMeta.packName;
+    const packRole = packMeta.objectiveCount + " Obj" + (packMeta.totalDrift > 0 ? " · " + packMeta.totalDrift + " Drift" : "");
+    let attachedPackSubmenu = false;
+    menu.addItem((item) => {
+      decorateSuiteOrbMenuRow(item, {
+        pill: "PACK",
+        widePill: true,
+        tone: "pack",
+        icon: "package",
+        label: "Study Pack: " + shortPack,
+        role: packRole,
+        drifted: packMeta.totalDrift > 0,
+      });
+      if (typeof item.setSubmenu === "function") {
+        const sub = item.setSubmenu();
+        if (sub) {
+          attachedPackSubmenu = true;
+          if (sub.dom && sub.dom.classList) {
+            sub.dom.classList.add("tpt-study-status-menu", "aa-suite-orb-menu", "is-pack-submenu");
+          }
+          sub.addItem((subItem) => {
+            decorateSuiteOrbMenuRow(subItem, {
+              pill: "L2",
+              tone: "l2",
+              icon: "sliders-horizontal",
+              label: "Manage Study Packs & Objectives…",
+              role: "Command Center",
+            });
+            subItem.onClick(() => {
+              closeEnclosingModalIfNavigatingToWorkspace(anchorEl);
+              void tpt.activateCommandCenterView("packs");
+            });
+          });
+          if (typeof sub.addSeparator === "function") sub.addSeparator();
+          for (let pi = 0; pi < Math.min(12, packMeta.allPacks.length); pi++) {
+            const pack = packMeta.allPacks[pi];
+            const isCur = Boolean(tpt.settings && tpt.settings.activeStudyPackId && tpt.settings.activeStudyPackId === pack.id);
+            sub.addItem((pItem) => {
+              pItem.setTitle((isCur && typeof pItem.setChecked !== "function" ? "✓ " : "") + (pack.icon || "📦") + " " + pack.name);
+              if (typeof pItem.setChecked === "function") pItem.setChecked(isCur);
+              pItem.onClick(async () => {
+                if (typeof tpt.installStudyPack === "function") {
+                  await tpt.installStudyPack(pack, "full");
+                  showWindowAwareNotice(hostDoc, "Armed Study Pack “" + pack.name + "” (previous workspace snapshotted).");
+                }
+              });
+            });
+          }
+        }
+      }
+      if (!attachedPackSubmenu) {
+        item.onClick(() => {
+          closeEnclosingModalIfNavigatingToWorkspace(anchorEl);
+          void tpt.activateCommandCenterView("packs");
+        });
+      }
+    });
+  }
+
+  menu.addItem((item) => {
+    decorateSuiteOrbMenuRow(item, {
+      pill: "MAP",
+      widePill: true,
+      tone: "guide",
+      icon: "git-merge",
+      label: "Pipeline Architecture Guide",
+      role: "L0 → L5 Flow",
+    });
+    item.onClick(() => openPipelineGuideModal(app, originStageId, anchorEl, "overview"));
+  });
+
+  // Section 2: Smart-Sorted L0 -> L5 Research Pipeline
+  if (typeof menu.addSeparator === "function") menu.addSeparator();
+  addSectionKicker("RESEARCH PIPELINE (L0 → L5)", false);
+
+  const sortedSpecs = getSuiteOrbPipelineSpecs().slice().sort((a, b) => a.sortOrder - b.sortOrder);
+  for (let i = 0; i < sortedSpecs.length; i++) {
+    const spec = sortedSpecs[i];
+    const isAvailable = Boolean(plugins[spec.pluginId] || (spec.commandId && cmds[spec.commandId]));
+    const stEntry = traffic && traffic.byLevel ? traffic.byLevel[spec.chronCode] : null;
+    const stageLed = isAvailable && stEntry && (stEntry.light === "green" || stEntry.light === "orange") ? stEntry.light : "";
+    menu.addItem((item) => {
+      decorateSuiteOrbMenuRow(item, {
+        pill: spec.levelCode,
+        tone: spec.tone,
+        icon: spec.icon,
+        label: spec.label,
+        role: isAvailable ? spec.role : "Guide ↗",
+        ledLight: stageLed,
+        inactive: !isAvailable,
+      });
+      item.onClick((clickEv) => launchSuiteOrbPipelineSpec(app, spec, anchorEl, clickEv || ev));
+    });
+  }
+
+  // Section 3: Schema & Suite Diagnostics
+  if (typeof menu.addSeparator === "function") menu.addSeparator();
+  addSectionKicker("SCHEMA & SUITE DIAGNOSTICS", false);
+
+  menu.addItem((item) => {
+    decorateSuiteOrbMenuRow(item, {
+      pill: "YAML",
+      widePill: true,
+      tone: "yaml",
+      icon: "sliders-horizontal",
+      label: "YAML Property Map",
+      role: "Frontmatter Keys",
+    });
+    item.onClick(() => openFrontmatterSchemaModal(app, { sourceEl: anchorEl, targetDoc: hostDoc }));
+  });
+
+  menu.addItem((item) => {
+    decorateSuiteOrbMenuRow(item, {
+      pill: "F4",
+      tone: "doctor",
+      icon: "stethoscope",
+      label: "Organon Suite Doctor",
+      role: "Health & Cart",
+    });
+    item.onClick(() =>
+      openSuiteDoctorOrFallback(app, {
+        targetDoc: hostDoc,
+        sourcePluginId: ctx.pluginId || "taxonomy-pdf-triage",
+        sourcePluginName: ctx.pluginName || "Aporia Atelier",
+      })
+    );
+  });
+
+  if (hostDoc) {
+    hostDoc.__aaActiveOrbMenuAnchor = anchorEl || null;
+  }
+  if (anchorEl && anchorEl.classList) {
+    anchorEl.classList.add("is-open");
+  }
+  if (typeof menu.onHide === "function") {
+    try {
+      menu.onHide(() => {
+        if (anchorEl && anchorEl.classList) anchorEl.classList.remove("is-open");
+        if (hostDoc && hostDoc.__aaActiveOrbMenuAnchor === anchorEl) {
+          hostDoc.__aaActiveOrbMenuAnchor = null;
+        }
+      });
+    } catch (_) {}
+  }
+
+  return showTrackedWorkspaceMenu(app, menu, anchorEl, ev, {
+    doc: hostDoc,
+    alignRight: o.source !== "ribbon",
+  });
+}
+
+function handleAporiaOrbActivation(app, anchorEl, ev, opts) {
+  if (ev && ev.shiftKey) {
+    return openAporiaCommandCenterFromOrb(app, anchorEl, ev);
+  }
+  return openAporiaSuiteOrbMenu(app, anchorEl, ev, opts);
+}
+
+function syncCollapsedSidebarsInDoc(doc) {
+  if (!doc || typeof doc.querySelectorAll !== "function") return;
+  const setCls = (el, clsName, on) => {
+    if (!el || !el.classList) return;
+    const has = typeof el.classList.contains === "function" && el.classList.contains(clsName);
+    if (on && !has && typeof el.classList.add === "function") el.classList.add(clsName);
+    else if (!on && has && typeof el.classList.remove === "function") el.classList.remove(clsName);
+  };
+  const heads = doc.querySelectorAll(".mod-right-split .aa-uhead.is-sidebar, .mod-left-split .aa-uhead.is-sidebar");
+  for (let i = 0; i < heads.length; i++) {
+    const u = heads[i];
+    if (!u || u.isConnected === false) continue;
+    if (typeof u.__aaSyncSidebarRollup === "function") {
+      try { u.__aaSyncSidebarRollup(); } catch (_) {}
+    }
+    const isCol = Boolean(u.classList && typeof u.classList.contains === "function" && u.classList.contains("is-sidebar-collapsed"));
+    const cardHost = typeof u.closest === "function" ? u.closest(".aa-uhead-host-card") : null;
+    if (cardHost) setCls(cardHost, "aa-card-sidebar-collapsed", isCol);
+    const lc = typeof u.closest === "function" ? u.closest(".workspace-leaf-content") : null;
+    if (lc) setCls(lc, "aa-leaf-sidebar-collapsed", isCol);
+    if (isCol) {
+      const vc = typeof u.closest === "function" ? u.closest(".view-content") : null;
+      if (vc) {
+        let br = cardHost || u.parentElement;
+        while (br && br !== vc && br.nodeType === 1) {
+          setCls(br, "aa-uhead-branch", true);
+          br = br.parentElement;
+        }
+        if (vc.scrollTop) {
+          try { vc.scrollTop = 0; } catch (_) {}
+        }
+      }
+    }
+  }
+}
+
+function bindUnifiedAporiaOrbsInDoc(doc, app) {
+  if (!doc || typeof doc.addEventListener !== "function" || doc.__aaUnifiedOrbsCleanup) return;
+  const findOrb = (target) => {
+    if (!target || typeof target.closest !== "function") return null;
+    return target.closest(APORIA_UNIFIED_ORB_SELECTOR);
+  };
+  const normalizeOrbA11y = (orbEl) => {
+    if (!orbEl || typeof orbEl.setAttribute !== "function") return;
+    if (orbEl.getAttribute("aria-label") !== APORIA_UNIFIED_ORB_TIP) {
+      orbEl.setAttribute("aria-label", APORIA_UNIFIED_ORB_TIP);
+    }
+    if (!orbEl.hasAttribute("data-tooltip-position")) {
+      orbEl.setAttribute("data-tooltip-position", "bottom");
+    }
+    orbEl.setAttribute("data-tooltip-delay", "160");
+    const tag = String(orbEl.tagName || "").toUpperCase();
+    if (tag !== "BUTTON") {
+      if (!orbEl.hasAttribute("role")) orbEl.setAttribute("role", "button");
+      if (!orbEl.hasAttribute("tabindex")) orbEl.setAttribute("tabindex", "0");
+    }
+  };
+  const onPointerDown = (ev) => {
+    if (!ev || ev.shiftKey) return;
+    const activeAnchor = doc.__aaActiveOrbMenuAnchor;
+    if (!activeAnchor) return;
+    const t = ev.target;
+    if (t && (t === activeAnchor || (typeof activeAnchor.contains === "function" && activeAnchor.contains(t)))) {
+      activeAnchor.__aaSuppressOrbReopenUntil = Date.now() + 280;
+    }
+  };
+  const onPointerOver = (ev) => {
+    const orbEl = findOrb(ev && ev.target);
+    if (orbEl) normalizeOrbA11y(orbEl);
+  };
+  const onClick = (ev) => {
+    if (!ev || (typeof ev.button === "number" && ev.button !== 0)) return;
+    const orbEl = findOrb(ev.target);
+    if (!orbEl) return;
+    normalizeOrbA11y(orbEl);
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+    handleAporiaOrbActivation(app, orbEl, ev, { source: "orb" });
+  };
+  const onKeyDown = (ev) => {
+    if (!ev || (ev.key !== "Enter" && ev.key !== " ")) return;
+    const orbEl = findOrb(ev.target);
+    if (!orbEl) return;
+    normalizeOrbA11y(orbEl);
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+    handleAporiaOrbActivation(app, orbEl, ev, { source: "orb" });
+  };
+  doc.addEventListener("pointerdown", onPointerDown, true);
+  doc.addEventListener("pointerover", onPointerOver, true);
+  doc.addEventListener("click", onClick, true);
+  doc.addEventListener("keydown", onKeyDown, true);
+  doc.__aaUnifiedOrbsCleanup = () => {
+    try { doc.removeEventListener("pointerdown", onPointerDown, true); } catch (_) {}
+    try { doc.removeEventListener("pointerover", onPointerOver, true); } catch (_) {}
+    try { doc.removeEventListener("click", onClick, true); } catch (_) {}
+    try { doc.removeEventListener("keydown", onKeyDown, true); } catch (_) {}
+    delete doc.__aaUnifiedOrbsCleanup;
+    delete doc.__aaActiveOrbMenuAnchor;
+  };
+}
 const SHARED_UNIFIED_CSS_BLOCK_RE =
   /\/\* === APORIA_UNIFIED_HEADER_CSS_START === \*\/[\s\S]*?\/\* === APORIA_CAPTURE_CART_V2_CSS_END === \*\//;
 const SHARED_UNIFIED_CSS_PLACEHOLDER = "/* === APORIA_UNIFIED_HEADER_CSS_DEDUPED === */";
@@ -10512,6 +11459,9 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
     if (typeof doc.__aaFastTipCleanup === "function") {
       try { doc.__aaFastTipCleanup(); } catch (_) {}
     }
+    if (typeof doc.__aaUnifiedOrbsCleanup === "function") {
+      try { doc.__aaUnifiedOrbsCleanup(); } catch (_) {}
+    }
     restoreSharedUnifiedCssInDoc(doc);
     if (typeof doc.__aaCloseRibbonFlyout === "function") {
       try { doc.__aaCloseRibbonFlyout(); } catch (_) {}
@@ -10580,7 +11530,7 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
           orbBtn.className = "clickable-icon side-dock-ribbon-action aa-consolidated-ribbon-btn";
           orbBtn.setAttribute("role", "button");
           orbBtn.setAttribute("tabindex", "0");
-          orbBtn.setAttribute("aria-haspopup", "toolbar");
+          orbBtn.setAttribute("aria-haspopup", "menu");
           orbBtn.setAttribute("aria-expanded", "false");
           orbBtn.setAttribute("data-tooltip-position", "right");
           orbBtn.setAttribute("data-tooltip-delay", "160");
@@ -10588,13 +11538,13 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
           orbBtn.addEventListener("click", (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
-            toggleSuiteRibbonFlyoutBar(app, orbBtn);
+            handleAporiaOrbActivation(app, orbBtn, ev, { source: "ribbon" });
           });
           orbBtn.addEventListener("keydown", (ev) => {
             if (ev.key === "Enter" || ev.key === " " || ev.key === "ArrowRight") {
               ev.preventDefault();
               ev.stopPropagation();
-              toggleSuiteRibbonFlyoutBar(app, orbBtn, { focusFirst: true });
+              handleAporiaOrbActivation(app, orbBtn, ev, { source: "ribbon" });
             }
           });
           orbBtn.addEventListener("contextmenu", (ev) => {
@@ -10609,12 +11559,7 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
           }
         }
         orbBtn.classList.toggle("is-individual-shown", !consolidate);
-        orbBtn.setAttribute(
-          "aria-label",
-          consolidate
-            ? "Aporia Atelier — Quick Launch (L0 → L5) · Right-click for options"
-            : "Aporia Atelier — Quick Launch (L0 → L5) · Right-click to hide individual app icons"
-        );
+        orbBtn.setAttribute("aria-label", APORIA_RIBBON_ORB_TIP);
       }
     } finally {
       syncingDom = false;
@@ -10633,6 +11578,8 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
     for (let i = 0; i < docs.length; i++) {
       dedupeSharedUnifiedCssInDoc(docs[i]);
       bindFastSuiteTooltipsInDoc(docs[i]);
+      bindUnifiedAporiaOrbsInDoc(docs[i], app);
+      syncCollapsedSidebarsInDoc(docs[i]);
       syncRibbonInDoc(docs[i]);
     }
   };
@@ -10847,8 +11794,16 @@ class AporiaFrontmatterSchemaModal extends Modal {
     });
     mountGuideQuestionIcon(helpBtn, 13);
     helpBtn.addEventListener("click", () => openPipelineGuideModal(this.app, "l2", helpBtn));
-    const brandOrb = brandPair.createSpan({ cls: "aa-pipe-orb-seal", attr: { "aria-label": "Aporia Atelier Research Suite" } });
-    appendSafeSvg(brandOrb, renderAporiaEmblemSvg(theme, 20));
+    const brandOrb = brandPair.createEl("button", {
+      type: "button",
+      cls: "aa-pipe-orb-btn aa-pipe-orb-seal",
+      attr: {
+        "aria-label": APORIA_UNIFIED_ORB_TIP,
+        "data-tooltip-position": "bottom",
+        "data-tooltip-delay": "160",
+      },
+    });
+    appendSafeSvg(brandOrb, renderAporiaEmblemSvg(theme, 18));
 
     const presetBar = box.createDiv({ cls: "aa-edge-track aa-fm-preset-bar" });
     const presetRow = presetBar.createDiv({ cls: "aa-fm-preset-row" });
@@ -11080,6 +12035,11 @@ module.exports = {
   teardownSuiteRibbonConsolidator,
   setSuiteRibbonMode,
   isSuiteRibbonConsolidatedActive,
+  openAporiaSuiteOrbMenu,
+  handleAporiaOrbActivation,
+  openAporiaCommandCenterFromOrb,
+  getSuiteOrbPipelineSpecs,
+  syncCollapsedSidebarsInDoc,
   isSidebarRollupCollapsed,
   setSidebarRollupCollapsed,
   getSidebarLaunchMode,
