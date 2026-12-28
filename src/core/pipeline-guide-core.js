@@ -13,18 +13,18 @@
     module.exports = api;
   }
   if (typeof globalThis !== "undefined") {
-    globalThis.AporiaPipelineGuideCore = api;
+    if (!globalThis.AporiaPipelineGuideCore) globalThis.AporiaPipelineGuideCore = api;
   } else if (root && typeof root === "object") {
-    root.AporiaPipelineGuideCore = api;
+    if (!root.AporiaPipelineGuideCore) root.AporiaPipelineGuideCore = api;
   }
   if (typeof window !== "undefined" && window && typeof window === "object") {
     try {
-      window.AporiaPipelineGuideCore = api;
+      if (!window.AporiaPipelineGuideCore) window.AporiaPipelineGuideCore = api;
     } catch (_) {}
   }
   if (typeof Zotero !== "undefined" && Zotero && typeof Zotero === "object") {
     try {
-      Zotero.AporiaPipelineGuideCore = api;
+      if (!Zotero.AporiaPipelineGuideCore) Zotero.AporiaPipelineGuideCore = api;
     } catch (_) {}
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
@@ -4826,11 +4826,27 @@
     return deckParts.join("");
   }
 
-  const _sharedStudioGuideFactories =
-    typeof globalThis !== "undefined" && globalThis
-      ? (globalThis.__aporiaStudioGuideFactories =
-          globalThis.__aporiaStudioGuideFactories || Object.create(null))
-      : Object.create(null);
+  const _sharedStudioGuideFactories = (function () {
+    if (typeof Zotero !== "undefined" && Zotero && typeof Zotero === "object") {
+      try {
+        Zotero.__aporiaStudioGuideFactories = Zotero.__aporiaStudioGuideFactories || Object.create(null);
+        if (typeof globalThis !== "undefined" && globalThis) {
+          globalThis.__aporiaStudioGuideFactories = Zotero.__aporiaStudioGuideFactories;
+        }
+        return Zotero.__aporiaStudioGuideFactories;
+      } catch (_) {}
+    }
+    if (typeof globalThis !== "undefined" && globalThis) {
+      globalThis.__aporiaStudioGuideFactories =
+        globalThis.__aporiaStudioGuideFactories || Object.create(null);
+      return globalThis.__aporiaStudioGuideFactories;
+    }
+    if (typeof window !== "undefined" && window && typeof window === "object") {
+      window.__aporiaStudioGuideFactories = window.__aporiaStudioGuideFactories || Object.create(null);
+      return window.__aporiaStudioGuideFactories;
+    }
+    return Object.create(null);
+  })();
 
   const _GUIDE_STAGE_FALLBACK = {
     "zotero-desk": { stageId: "l0", title: "Zotero Desk — Visual Studio Guide" },
@@ -4901,13 +4917,15 @@
       _sharedStudioGuideFactories[id] = factoryFn;
     }
     let cached = null;
+    let cachedFn = null;
     Object.defineProperty(STUDIO_GUIDE_CATALOG, id, {
       enumerable: true,
       configurable: true,
       get: function () {
-        if (cached) return cached;
-        const fn = typeof factoryFn === "function" ? factoryFn : _sharedStudioGuideFactories[id];
+        const fn = _sharedStudioGuideFactories[id] || (typeof factoryFn === "function" ? factoryFn : null);
         if (typeof fn === "function") {
+          if (cached && cachedFn === fn) return cached;
+          cachedFn = fn;
           cached = fn();
           return cached;
         }
@@ -5596,7 +5614,7 @@
       tabs: [
         {
           id: "hygiene-overview",
-          aliases: ["anatomy", "overview"],
+          aliases: ["anatomy", "overview", "summary", "hygiene"],
           label: "1 · Offline Hygiene & Score",
           dotDark: "#34d399",
           dotLight: "#047857",
@@ -5664,6 +5682,7 @@
         },
         {
           id: "apa7-linter",
+          aliases: ["apa7", "titles", "title-case"],
           label: "2 · APA 7 Title Linter",
           dotDark: "#38bdf8",
           dotLight: "#0284c7",
@@ -5739,7 +5758,7 @@
         },
         {
           id: "preprints-frontier",
-          aliases: ["recipes"],
+          aliases: ["recipes", "preprints", "frontier"],
           label: "3 · Preprints & Living Frontier",
           dotDark: "#a78bfa",
           dotLight: "#5b21b6",
@@ -5804,6 +5823,7 @@
         },
         {
           id: "tags-filenames-dupes",
+          aliases: ["tags", "filenames", "duplicates", "missingpdf", "missing-pdf"],
           label: "4 · Tags, Filenames & Duplicates",
           dotDark: "#2dd4bf",
           dotLight: "#0f766e",
@@ -5868,7 +5888,7 @@
         },
         {
           id: "chaser-chronicle",
-          aliases: ["chaser", "syntax"],
+          aliases: ["chaser", "citation-chaser", "syntax", "chronicle"],
           label: "5 · Citation Chaser & Stale Watch",
           dotDark: "#fbbf24",
           dotLight: "#b45309",
@@ -6005,6 +6025,7 @@
         },
         {
           id: "subcodes-zing",
+          aliases: ["subcode", "subcodes", "zing"],
           label: "2 · #subcodes & AI Zing",
           dotDark: "#a78bfa",
           dotLight: "#5b21b6",
@@ -6144,6 +6165,7 @@
         },
         {
           id: "wcag-recolor",
+          aliases: ["recolor", "wcag", "contrast"],
           label: "4 · WCAG Auditor & Batch Recolor",
           dotDark: "#e879f9",
           dotLight: "#a21caf",
@@ -6218,7 +6240,7 @@
         },
         {
           id: "sync-shortcuts",
-          aliases: ["shortcuts", "syntax"],
+          aliases: ["shortcuts", "syntax", "palette-import", "eink"],
           label: "5 · 2-Way Sync, E-Ink & Shortcuts",
           dotDark: "#fbbf24",
           dotLight: "#b45309",
@@ -6843,279 +6865,430 @@
       stageId: "l15",
       pluginIdObsidian: "qualitative-studio",
       title: "Qualitative Studio — Plain-Markdown CAQDAS Visual Guide",
-      subtitle: "100% offline plain-Markdown qualitative data analysis: 6-level codebook tree, <5ms dry-run refactoring, reflexive memos, diarized audio/video waveforms, Zotero triangulation, co-occurrence matrices, IRB Shield, and REFI-QDA (.qdpx).",
+      subtitle: "100% offline plain-Markdown qualitative data analysis: 6-level codebook tree, Register & Apply Code, <5ms Rename/Merge/Split diffs, reflexive memos, diarized audio/video waveforms, co-occurrence matrices, Empirical × Literature Triangulation, IRB Shield, and REFI-QDA (.qdpx / .qdc).",
       methodsNote: "Qualitative transcripts, field observations, and reflexive analytical memos were coded in plain-text Markdown with local participant pseudonymization, timestamped codebook evolution audit logging, literature triangulation, and REFI-QDA 1.0 (.qdpx) archival export.",
       tabs: [
         {
-          id: "codebook-segments",
-          aliases: ["anatomy", "overview"],
-          label: "1 · Codebook & Dual-Open",
+          id: "codebook",
+          aliases: ["codebook-segments", "anatomy", "overview"],
+          label: "1 · Codebook & Segments",
           dotDark: "#e879f9",
           dotLight: "#a21caf",
-          kicker: "TAB 1 · INDUCTIVE 6-LEVEL CODEBOOK · 9-SLOT ROLLUP · DUAL-OPEN ([NOTE] + [⧉])",
+          kicker: "TAB 1 · INDUCTIVE 6-LEVEL CODEBOOK · DRAWER & CONTROLS · DUAL-OPEN ([NOTE] + [⧉])",
           badge: "O(log L) Binary-Search Index",
-          title: "Plain-Markdown Inductive Codebook Tree & Segment Inspector",
-          summary: "Analyze interviews, field notes, and literature excerpts directly in plain Markdown — zero proprietary SQLite project blobs, zero cloud uploads, and instant Dual-Open (`⧉`) pop-out reading.",
+          title: "Inductive 6-Level Codebook Tree, Workspace Controls & Coded Segments",
+          summary: "Examine interviews, field notes, and literature excerpts directly in plain Markdown with zero proprietary project databases, zero cloud uploads, and Dual-Open (`⧉`) pop-out reading.",
           diagram: {
             archetype: "subcode-hierarchy",
             tone: "fuchsia",
             header: "PLAIN-MARKDOWN + L1 9-SLOT HIGHLIGHTS → 6-LEVEL CODEBOOK TREE → SEGMENT INSPECTOR (⧉)",
-            exampleChip: "==quote== #phenomenology/epoche",
+            exampleChip: "==quote== #authenticity/cues",
             step2Title: "2. Dual Syntax",
             step2Line1: "==excerpt== #code/sub",
             step2Line2: "& <mark hl-slot-1..9>",
             step2Pill: "Skips YAML & Fences",
             step2Foot: "O(log L) line index",
-            step3Title: "3. Tree Rollup",
+            step3Title: "3. Tree Drawer",
             step3Line1: "6-level / & :: hierarchy",
-            step3Line2: "with unique doc counts",
+            step3Line2: "+ Share Kit (.qdc) btn",
             step3Pill: "Drag-to-Merge Ready",
-            step3Foot: "9-slot color badges",
+            step3Foot: "◧/◨ Collapsible rail",
             step4Title: "4. Dual-Open (⧉)",
             step4Line1: "[NOTE] same-tab jump",
             step4Line2: "+ [⧉] pop-out window",
             step4Pill: "Keep Studio Open",
-            step4Foot: "Exact line focus",
+            step4Foot: "Copy + #code filter",
           },
           cards: [
             {
               step: 1,
-              tag: "Plain Markdown",
-              heading: "Two Native Coding Syntaxes Indexed Automatically",
+              tag: "Top Header",
+              heading: "Header Telemetry, IRB Shield, Rescan Vault & Dual Syntaxes",
               tone: "fuchsia",
               bullets: [
-                "Code directly in any Markdown file using `==verbatim excerpt== #theme/axial/subcode` or **Taxonomy Note-Taker** (`L1`) 9-slot `<mark class=\"hl-slot-N\" data-tnt-subcode=\"...\">` highlights.",
-                "Protected-range scanning skips YAML frontmatter, `<!-- TNT_META -->` comments, fenced ```code``` blocks, and inline code literals."
+                "The top control bar displays live `N codes · M segments` counts alongside **IRB Shield** (participant pseudonym lockbox), **Rescan vault**, `[🛒]` Capture Cart, `[🩺]` Suite Doctor (`F4`), `[?]` Studio Guide, `[Ⓐ]` Suite Menu, and `[⋮]` quick actions.",
+                "Indexes both inline `==verbatim excerpt== #theme/axial/subcode` lines and **Taxonomy Note-Taker** (`L1`) 9-slot `<mark class=\"hl-slot-N\" data-tnt-subcode=\"...\">` highlights while skipping YAML frontmatter, `<!-- TNT_META -->` comments, and fenced code blocks."
               ]
             },
             {
               step: 2,
-              tag: "6-Level Tree",
-              heading: "Hierarchical Rollup With Zero Double-Counting",
+              tag: "Tree Drawer",
+              heading: "Collapsible Codebook Tree (◧/◨), + Share Kit (.qdc) & + New Code",
               tone: "violet",
               bullets: [
-                "Normalizes `/` and `::` paths up to 6 levels deep while rolling up unique segment and document counts cleanly across parent umbrella themes.",
-                "organized inside left-accented `.aa-edge-track` studio bars (`CODEBOOK & FILTER`, `REFACTOR & IRB`)."
+                "Use **`◧` / `◨`** to collapse the left Codebook tree into a slim vertical rail when reading wide transcripts, or drag the vertical splitter to resize panes (double-click to reset `31%`).",
+                "Click **`🎁 + Share Kit (.qdc)`** to export your hierarchical REFI-QDA codebook straight to Command Center's `/01_Codebook/` Share Kit, or **`+ New code`** to open `Register Code in Codebook`."
               ]
             },
             {
               step: 3,
-              tag: "Segment Cards",
-              heading: "Non-Squashing Segment Inspector & Color Accents",
+              tag: "Tree Rollup",
+              heading: "6-Level Hierarchy, Proportional Sparklines & Drag-to-Merge",
               tone: "cyan",
               bullets: [
-                "Click any code branch to inspect every coded verbatim passage with source path, exact line number, left-border slot accent, and clickable `#code` chips."
+                "Normalizes `/` and `::` paths up to 6 levels deep, showing `direct (subtree)` counts and background sparkline bars without double-counting parent themes.",
+                "Select **`All coded segments`** to clear filters, or drag any tree row onto another branch to launch a previewed `Rename or Merge` dry-run diff."
               ]
             },
             {
               step: 4,
-              tag: "Dual-Open (⧉)",
-              heading: "Universal [NOTE]/[JUMP] + [⧉] Pop-Out Window Controls",
+              tag: "Segment Pane",
+              heading: "Refactor Actions, Live Search, #Code Chips, Copy & Dual-Open (⧉)",
               tone: "emerald",
               bullets: [
-                "Every segment, memo, transcript cue, triangulation card, and audit row pairs normal tab open with an adjacent **`⧉` Open in New Window** button so Qualitative Studio stays pinned in view."
+                "With a code selected, the right header unlocks **`Rename / Merge…`**, **`Split…`**, and **`+ Memo`** above the **`CODED SEGMENTS`** search bar.",
+                "Each segment card renders a left color accent, clickable `#code` filter chips, **`Copy`** (verbatim excerpt to clipboard), and **`Doc:line` + `[⧉]`** to open the source note in a tab or floating pop-out window."
               ]
             }
           ],
           tip: "Empty vault? Click 'Try Media & Transcript Demo' or 'Create Living Micro-Study' in the footer below to populate a complete multi-cycle qualitative dataset in seconds."
         },
         {
-          id: "refactor-memos-sankey",
-          aliases: ["recipes"],
-          label: "2 · Refactor, Memos & Sankey",
-          dotDark: "#a78bfa",
-          dotLight: "#5b21b6",
-          kicker: "TAB 2 · <5MS DRY-RUN RENAME/MERGE/SPLIT · ANALYTICAL MEMOS · SANKEY AUDIT TRAIL",
-          badge: "Lincoln & Guba Dependability",
-          title: "Preview-First Code Refactoring, Analytical Memos & Codebook Evolution Sankey",
-          summary: "Evolve open codes into axial and selective themes with `<5ms` live dry-run diffs, non-wrapping analytical memo grids, and a timestamped Lincoln & Guba methodological audit trail.",
+          id: "register-code",
+          aliases: ["quick-code", "apply-code", "new-code"],
+          label: "2 · Register & Apply Code",
+          dotDark: "#c084fc",
+          dotLight: "#7e22ce",
+          kicker: "TAB 2 · REGISTER CODE IN CODEBOOK · CODE CUE @ MM:SS · 6-LEVEL #PARENT/CHILD",
+          badge: "Zero Duplicate Tags",
+          title: "Registering New Codes & Tagging Transcript Cues (`Register Code` Dialog)",
+          summary: "Define deductive a priori codes before fieldwork or attach existing `#parent/child` codes to audio/video transcript cues and note selections in one clean dialog.",
           diagram: {
-            archetype: "diff-and-sankey",
+            archetype: "four-step-flow",
             tone: "violet",
-            header: "<5MS DRY-RUN RENAME / MERGE / SPLIT → REFLEXIVE MEMOS → CYCLE 1→2→3 SANKEY SVG",
-            diffTitle: "1. Rename / Merge / Split (<5ms)",
-            beforeText: "==excerpt== #trust/custody",
-            afterText: "==excerpt== #provenance/custody",
-            diffFoot1: "110ms debounced in-field sweep;",
-            diffFoot2: "Split supports keepParent umbrella.",
-            midTitle: "2. Codebook Evolution Sankey",
-            sLeft1: "Cycle 1",
-            sLeft2: "Open",
-            sMid: "Cycle 2",
-            sRight: "Themes",
-            midFoot1: "Tracks merges, splits & renames",
-            midFoot2: "Exports publication Sankey .svg",
-            topRightTitle: "3. Analytical Memos Tab",
-            topRightCode: "qs_type: analytical-memo | [!memo]",
-            topRightSub: "Responsive 320px non-overflow grid",
-            botRightTitle: "4. Dependability Audit Trail",
-            botRightCode: "Qualitative_Audit_Trail.md",
-            botRightSub: "Logs researcher rationale per edit",
+            header: "+ NEW CODE / + CODE CUE → #PARENT/CHILD PATH → SUGGESTION CHIPS → APPLY CODE",
+            stages: [
+              { kicker: "LAUNCH", title: "+ New Code / + Cue", line1: "Open from Codebook,", line2: "Cue row or Editor cmd", pill: "Popout-Window Safe", tone: "fuchsia" },
+              { kicker: "HIERARCHY", title: "#parent/child Path", line1: "Normalizes #, / and ::", line2: "up to 6 levels deep", pill: "Auto Color Swatch", tone: "violet" },
+              { kicker: "1-CLICK PICK", title: "Existing #Code Chips", line1: "Click any top vault", line2: "#code chip to fill", pill: "Prevents Typo Drift", tone: "cyan" },
+              { kicker: "COMMIT", title: "Apply Code Action", line1: "Saves codeDef or tags", line2: "cue line non-duplicatively", pill: "Instant Re-Index", tone: "emerald" },
+            ],
+            footerText: "Clicking any existing #code chip fills the input box so you can apply it as-is or append a deeper /subcode!",
           },
           cards: [
             {
               step: 1,
-              tag: "<5ms Refactor",
-              heading: "Drag-to-Merge, Rename & Sub-Code Split Modals",
-              tone: "cyan",
+              tag: "3 Entry Points",
+              heading: "Where 'Register Code in Codebook' & 'Apply Code' Open",
+              tone: "fuchsia",
               bullets: [
-                "Drag one code onto another (or click `Rename / Merge` / `Split…`) to preview exact line-by-line vault diffs in `<5ms` across 250+ notes with an animated in-field scan bar.",
-                "`Split…` lets you subdivide broad umbrella codes across selected passages with optional `keepParent` retention and automatic duplicate-tag deduplication."
+                "Click **`+ New code`** in Tab 1 (`Codebook & segments`) to pre-register deductive or codebook-aligned codes before coding transcripts.",
+                "Click **`+ Code cue`** on any timestamped turn in Tab 5 (`Media & transcript`) — or run the editor *Apply qualitative code* command — to open the same focused picker (`Code cue @ MM:SS`)."
               ]
             },
             {
               step: 2,
-              tag: "Sankey SVG",
-              heading: "Cycle 1 → Cycle 2 → Cycle 3 Codebook Evolution Sankey",
-              tone: "fuchsia",
-              bullets: [
-                "Every refactor records structural lineage so you can export a pure-vector **Codebook Evolution Sankey (`.svg`)** into `_QDA_Exports/` illustrating how open codes consolidated into core themes."
-              ]
-            },
-            {
-              step: 3,
-              tag: "Memos Tab",
-              heading: "Reflexive Analytical Memos & Inline [!memo] Callouts",
+              tag: "Path Grammar",
+              heading: "Code Path (#parent/child) Normalization & Color Swatches",
               tone: "violet",
               bullets: [
-                "Author standalone memo notes (`qs_type: analytical-memo` + `qs_codes: [...]`) or inline `> [!memo] Title` blocks inside transcripts.",
-                "Renders in a clean responsive card grid (`minmax(320px, 1fr)`) with single-line path ellipsis, `#code` links, and Dual-Open (`⧉`)."
+                "Type any hierarchical path such as `themes/trust` or `#authenticity/cues/diagnostic-vs-superficial` — leading `#` symbols and `::` separators normalize cleanly to canonical `parent/child` paths up to 6 levels deep.",
+                "Newly registered codes receive a deterministic high-contrast chromatic swatch in `codeDefs` so tree dots, segment borders, and waveform cue bands match."
+              ]
+            },
+            {
+              step: 3,
+              tag: "Chip Cloud",
+              heading: "1-Click Existing Code Suggestion Chips",
+              tone: "cyan",
+              bullets: [
+                "Below the input field, up to 18 active vault `#code` pills (`#authenticity`, `#cognition/dual-process`, `#context/lineage`) appear for 1-click selection.",
+                "Click an existing chip to populate the input, then either click **`Apply code`** immediately or type `/new-branch` at the end to extend that hierarchy without spelling drift."
               ]
             },
             {
               step: 4,
-              tag: "Audit Trail",
-              heading: "Lincoln & Guba Dependability Log",
+              tag: "Safe Write",
+              heading: "Non-Duplicating Disk Update & Cancel Safety",
               tone: "emerald",
               bullets: [
-                "Attach a methodological rationale to every code merge, split, or rename — appended automatically with ISO timestamps to `Qualitative_Audit_Trail.md` for dissertation Chapter 3 / committee inspection."
+                "When registering in the Codebook, **`Apply code`** stores the code definition, refreshes the vault index, and focuses your new branch.",
+                "When coding a transcript cue, `appendCodeToTranscriptLine` appends `#code` cleanly to that exact line on disk without ever duplicating tags already present (`Cancel` exits with zero edits)."
               ]
             }
           ],
-          tip: "Recording a short 1-sentence rationale whenever you merge or split codes builds your entire Chapter 3 coding dependability appendix automatically as you analyze."
+          tip: "Pre-registering your initial conceptual framework codes via '+ New code' makes them appear immediately as 1-click chips when coding interview cues!"
         },
         {
-          id: "media-transcripts",
-          label: "3 · Media & Transcripts",
+          id: "refactor",
+          aliases: ["rename-merge", "split-code", "refactor-memos-sankey", "recipes"],
+          label: "3 · Rename, Merge & Split",
+          dotDark: "#a78bfa",
+          dotLight: "#5b21b6",
+          kicker: "TAB 3 · <5MS DRY-RUN RENAME/MERGE · MULTI-BUCKET SPLIT · AUDIT TRAIL & SANKEY",
+          badge: "Preview-First Refactoring",
+          title: "Preview-First Code Rename, Merge & Sub-Code Split Modals",
+          summary: "Refine open codes into axial and selective themes using `<5ms` dry-run line diffs across Markdown notes and memo frontmatter while keeping non-code YAML and code blocks untouched.",
+          diagram: {
+            archetype: "diff-and-sankey",
+            tone: "violet",
+            header: "RENAME / MERGE DRY-RUN DIFF (<5MS) × SUB-CODE SPLIT BUCKETS × SANKEY LINEAGE",
+            diffTitle: "1. Rename or Merge #code",
+            beforeText: "==excerpt== #trust/custody",
+            afterText: "==excerpt== #provenance/custody",
+            diffFoot1: "Cascade checkbox updates child",
+            diffFoot2: "sub-codes; Apply locked till valid.",
+            midTitle: "2. Cycle 1 → 2 → 3 Sankey",
+            sLeft1: "Cycle 1",
+            sLeft2: "Open",
+            sMid: "Cycle 2",
+            sRight: "Themes",
+            midFoot1: "Records merges, splits & renames",
+            midFoot2: "Exports pure-vector Sankey .svg",
+            topRightTitle: "3. Split #code Buckets",
+            topRightCode: "+ Add sub-code · keepParent",
+            topRightSub: "Per-passage target dropdowns",
+            botRightTitle: "4. Dependability Audit Log",
+            botRightCode: "Qualitative_Audit_Trail.md",
+            botRightSub: "Timestamped transition ledger",
+          },
+          cards: [
+            {
+              step: 1,
+              tag: "Rename / Merge",
+              heading: "'Rename or Merge #code' Modal & Cascade Sub-Codes",
+              tone: "cyan",
+              bullets: [
+                "Open via **`Rename / Merge…`** in Tab 1 or by dragging one tree code onto another (pre-filling `Target code path`).",
+                "Keep **`Cascade rename/merge to child sub-codes`** checked to move `#authenticity/*` children under the new target path together, or uncheck it to rename only exact `#authenticity` hits."
+              ]
+            },
+            {
+              step: 2,
+              tag: "Dry-Run Guard",
+              heading: "110ms Live Diff Preview & Protected Markdown Ranges",
+              tone: "violet",
+              bullets: [
+                "As you type a target path, Qualitative Studio computes an exact `- before` / `+ after` file-by-file diff in `<5ms` across Markdown transcripts, `<mark data-tnt-subcode>`, and memo `qs_codes` lists.",
+                "YAML properties outside `qs_codes`, `<!-- TNT_META -->` comments, fenced ```code``` blocks, and inline code remain untouched, and **`Apply refactor`** stays disabled until a valid diff exists."
+              ]
+            },
+            {
+              step: 3,
+              tag: "Split #code",
+              heading: "'Split #code' Modal, + Add Sub-Code & Keep Umbrella",
+              tone: "fuchsia",
+              bullets: [
+                "Click **`Split…`** when a broad code needs finer distinction: define 2+ target sub-code buckets (**`+ Add sub-code`**), assign each excerpt row via its per-line dropdown (with Dual-Open note jump), and optionally check **`Keep parent umbrella #code`**.",
+                "**`Apply split (N files)`** updates every reassigned passage atomically and deduplicates any repeated tags on the same line."
+              ]
+            },
+            {
+              step: 4,
+              tag: "Audit Lineage",
+              heading: "Automatic Lincoln & Guba Audit Trail & Sankey Evolution",
+              tone: "emerald",
+              bullets: [
+                "Every applied rename, merge, or split appends an ISO-timestamped transition record into `Qualitative_Audit_Trail.md` and feeds the **Codebook Evolution Sankey** in Tab 6 (`Matrix & saturation`)."
+              ]
+            }
+          ],
+          tip: "Dragging a child code onto an existing sibling code opens 'Rename or Merge' with the target path pre-populated so you can verify every merged line before clicking Apply refactor."
+        },
+        {
+          id: "memos",
+          aliases: ["new-memo", "analytical-memos"],
+          label: "4 · Analytical Memos",
+          dotDark: "#818cf8",
+          dotLight: "#4338ca",
+          kicker: "TAB 4 · REFLEXIVE ANALYTICAL MEMOS · STANDALONE NOTES & INLINE [!MEMO] CALLOUTS",
+          badge: "Lincoln & Guba Reflexivity",
+          title: "Authoring & Filtering Reflexive Analytical Memos (`Analytical memos`)",
+          summary: "Document emergent theoretical insights, negative-case tensions, and coding decisions across standalone memo notes and inline transcript `[!memo]` callouts.",
+          diagram: {
+            archetype: "four-step-flow",
+            tone: "indigo",
+            header: "INLINE [!MEMO] + STANDALONE NOTES → MEMO STUDIO FILTERS → + NEW MEMO → [⧉] POP-OUT",
+            stages: [
+              { kicker: "TWO FORMS", title: "Note or [!memo]", line1: "qs_type: analytical-memo", line2: "or > [!memo] in notes", pill: "Auto-Indexed", tone: "violet" },
+              { kicker: "MEMO TRACK", title: "All · Notes · Inline", line1: "Filter by memo kind &", line2: "instant text/#code query", pill: "Live Counts", tone: "cyan" },
+              { kicker: "+ NEW MEMO", title: "New Memo Dialog", line1: "Title, linked #codes,", line2: "source path & reflection", pill: "_Analytical_Memos/", tone: "fuchsia" },
+              { kicker: "CARD GRID", title: "Open + [⧉] Window", line1: "Responsive 320px cards", line2: "& REFI-QDA .qdpx sync", pill: "Chronicle L1.5", tone: "emerald" },
+            ],
+            footerText: "Analytical memos travel automatically inside exported REFI-QDA (.qdpx) archives and Study Chronicle L1.5!",
+          },
+          cards: [
+            {
+              step: 1,
+              tag: "Two Formats",
+              heading: "Standalone Memo Notes & Inline `[!memo]` Callouts",
+              tone: "violet",
+              bullets: [
+                "Qualitative Studio indexes two plain-Markdown memo forms automatically: standalone files in `_Analytical_Memos/` carrying `qs_type: analytical-memo` + `qs_codes: [...]`, and inline `> [!memo] Title` callout blocks embedded right inside interview transcripts or Literature Notes."
+              ]
+            },
+            {
+              step: 2,
+              tag: "Memo Track",
+              heading: "MEMO STUDIO Filter Pills & Instant Search",
+              tone: "cyan",
+              bullets: [
+                "Use the top **`MEMO STUDIO`** bar in the **Analytical memos** tab to switch between **`All (N)`**, **`Memo notes (N)`**, and **`Inline [!memo] (N)`**, or type in **`Filter analytical memos by title, code, or text…`** to narrow cards live."
+              ]
+            },
+            {
+              step: 3,
+              tag: "+ New Memo",
+              heading: "'New analytical memo' Dialog Fields (`+ Memo` / `+ New`)",
+              tone: "fuchsia",
+              bullets: [
+                "Click **`+ New analytical memo`** (or **`+ Memo`** inside Tab 1, which pre-fills your selected `#code`!) to enter a **Memo title**, comma-separated **Linked codes**, optional **Linked source note** (`Interviews/P01.md`), and **Analytical reflection**, then click **`Create memo note`**."
+              ]
+            },
+            {
+              step: 4,
+              tag: "Card Grid",
+              heading: "Responsive Memo Cards, Dual-Open (`⧉`) & REFI-QDA Export",
+              tone: "emerald",
+              bullets: [
+                "Each memo card displays its `Memo note` or `Inline callout` badge, clean body preview, linked `#code` pills, `filename:line` locator, and **`Open` + `[⧉]`** pop-out button — and exports cleanly as `<Note>` elements inside `.qdpx` archives."
+              ]
+            }
+          ],
+          tip: "Clicking '+ Memo' while inspecting a specific #code branch in Tab 1 pre-populates 'Linked codes' automatically so your reflection stays bound to that theme."
+        },
+        {
+          id: "media",
+          aliases: ["media-transcripts", "media-transcript", "waveform", "transcript"],
+          label: "5 · Media & Transcript",
           dotDark: "#38bdf8",
           dotLight: "#0284c7",
-          kicker: "TAB 3 · HTML5 AUDIO/VIDEO WAVEFORM · .VTT / .SRT / WHISPER .JSON DIARIZED CUES",
-          badge: "Playable 24s Demo Included",
-          title: "Waveform-Synced Media Scrubbing & Diarized Transcript Coding",
-          summary: "Import WebVTT (`.vtt`), SubRip (`.srt`), or Whisper `.json` diarized transcripts, link local audio/video recordings, scrub visual cue bands on the waveform, and code speaker turns in 1 click.",
-          diagram: { archetype: "waveform-transcript", tone: "cyan", header: "HTML5 WAVEFORM SCRUBBER + COLORED CUE BANDS + .VTT / .SRT / WHISPER DIARIZATION" },
+          kicker: "TAB 5 · STUDIO TRANSPORT · HTML5 WAVEFORM SCRUBBER · .VTT / .SRT / WHISPER .JSON",
+          badge: "Playable 24s Demo + TTS",
+          title: "Waveform-Synced Audio/Video Transport & Diarized Transcript Coding",
+          summary: "Pair vault audio/video recordings with timestamped Markdown transcripts, convert `.vtt`/`.srt`/Whisper `.json` files offline, scrub coded waveform bands, and tag speaker turns in one click.",
+          diagram: {
+            archetype: "waveform-transcript",
+            tone: "cyan",
+            header: "STUDIO TRANSPORT (0.75×–2×) · HTML5 WAVEFORM CUE BANDS · .VTT / .SRT / .JSON CUES",
+            waveTitle: "1. Waveform Scrubber & Cue Bands",
+            waveFoot: "Click waveform or [MM:SS] pill to seek",
+            cueTitle: "2. Transcript Cues & + Code Cue",
+            rTopTitle: "3. VTT/SRT/Whisper",
+            rTopLine1: "Import dropdown ->",
+            rTopLine2: "timestamped .md note",
+            rBotTitle: "4. Demo + Speak TTS",
+            rBotLine1: "Load Demo Interview",
+            rBotLine2: "🔊 Speak · Clear Demo",
+          },
           cards: [
             {
               step: 1,
-              tag: "Waveform",
-              heading: "Interactive Waveform Scrubber & Colored Cue Bands",
-              tone: "fuchsia",
+              tag: "Transport Bar",
+              heading: "Media Selector, Transcript Selector & `0.75×–2×` Speed Strip",
+              tone: "cyan",
               bullets: [
-                "Visualizes local HTML5 audio/video amplitude bars overlaid with colored bands showing exactly where coded speaker turns occur.",
-                "Click any waveform band or `[HH:MM:SS]` timestamp pill to seek playback directly to that moment."
+                "In the **`STUDIO TRANSPORT`** bar, pick any vault audio/video recording via **`Select media file…`** (`.mp3`, `.wav`, `.m4a`, `.ogg`, `.webm`, `.mp4`) and pair it with **`Select transcript note…`** (any note with `qs_type: transcript` or `[MM:SS]` cues).",
+                "Click **`0.75×`**, **`1×`**, **`1.25×`**, **`1.5×`**, or **`2×`** to adjust HTML5 playback speed while transcribing or reviewing nuances."
               ]
             },
             {
               step: 2,
-              tag: "Import Formats",
-              heading: "WebVTT (.vtt), SubRip (.srt) & Whisper (.json) Adapters",
-              tone: "cyan",
+              tag: "Converters",
+              heading: "`Import .vtt / .srt / .json…` With Live 3-Step Progress",
+              tone: "violet",
               bullets: [
-                "Parses `WEBVTT` speaker tags (`<v Interviewee>`), `.srt` subtitle blocks, and local Whisper `.json` segments into clean, human-readable Markdown transcripts (`[00:04:12] Speaker: ...`).",
-                "Also supports heading-inherited timestamps (`## [00:04:12]`)."
+                "Whenever `.vtt`, `.srt`, or local Whisper `.json` files exist in your vault, **`Import .vtt / .srt / .json…`** converts WebVTT speaker tags (`<v Speaker>`), SubRip blocks, and Whisper segments into clean plain-Markdown transcripts with a live progress bar (also supporting heading-inherited `## [00:04:12]` timestamps)."
               ]
             },
             {
               step: 3,
-              tag: "1-Click Tagging",
-              heading: "Non-Duplicating Cue Code Tagger",
-              tone: "emerald",
+              tag: "Waveform & Cues",
+              heading: "Waveform Amplitude Scrubber, `[MM:SS]` Seek & `+ Code cue`",
+              tone: "fuchsia",
               bullets: [
-                "Select an active `#code/subcode` and click `+ Code Cue` on any transcript turn — `appendCodeToTranscriptLine` attaches the tag cleanly on disk without ever duplicating existing codes."
+                "Web Audio decodes real waveform peaks overlaid with colored cue bands and a live playhead (`00:00` to duration) — click anywhere on the waveform or click a row's **`[MM:SS]`** timestamp pill to seek.",
+                "Inside **`Transcript cues (N)`**, the active turn highlights automatically during playback; click **`+ Code cue`** to attach a `#code/subcode`, or **`Line N` + `[⧉]`** to pop out the Markdown transcript."
               ]
             },
             {
               step: 4,
-              tag: "Live Demo",
-              heading: "Zero-Download 24-Second Web Audio Interview Demo",
+              tag: "Demo + TTS",
+              heading: "`Load Demo Interview`, `🔊 Speak Demo (TTS)` & `Clear Demo`",
               tone: "amber",
               bullets: [
-                "Click **Try Media & Transcript Demo** below to synthesize a playable 24-second audio buffer + diarized curator transcript locally via Web Audio API with zero external downloads."
+                "Click **`Load Demo Interview`** (`Reload Demo`) to generate a zero-download 24-second acoustic demo track + 6 diarized interview cues inside `_QDA_Demo/`, click **`🔊 Speak Demo (TTS)`** (`⏹ Stop Speaking`) to hear distinct Interviewer/Participant voices synced to the playhead, and click **`Clear Demo`** to remove `_QDA_Demo/` cleanly."
               ]
             }
           ],
-          tip: "Always run IRB Pseudonym Shield (Tab 6 of this guide) on newly imported .vtt/.srt transcripts before exporting Share Kits or sending excerpts to cloud LLMs."
+          tip: "Arm IRB Shield before exporting or sharing newly converted .vtt / .srt / Whisper transcripts so participant names and sites stay pseudonymized."
         },
         {
-          id: "matrix-saturation",
-          label: "4 · Matrix & Saturation",
+          id: "analytics",
+          aliases: ["matrix-saturation", "matrix", "saturation", "sankey"],
+          label: "6 · Matrix & Saturation",
           dotDark: "#fb923c",
           dotLight: "#c2410c",
-          kicker: "TAB 4 · JACCARD CO-OCCURRENCE HEATMAP · PAIR INSPECTOR · THEORETICAL SATURATION",
-          badge: "Segment & Document Scopes",
-          title: "Co-Occurrence Heatmap Drill-Down & Theoretical Saturation Curves",
-          summary: "Explore how codes co-occur at segment or document granularity, drill into exact overlapping quotes without card squashing, and plot Guest–Bunce–Johnson theoretical saturation curves.",
-          diagram: { archetype: "heatmap-saturation", tone: "copper", header: "CO-OCCURRENCE JACCARD HEATMAP (0 CLIPPED LABELS) × PAIR DRILL-DOWN × SATURATION CURVE" },
+          kicker: "TAB 6 · CO-OCCURRENCE HEATMAP · PAIR INSPECTOR · SATURATION CURVE · SANKEY SVG",
+          badge: "Bento · 2-Col · Stacked",
+          title: "Co-Occurrence Heatmap, Pair Drill-Down, Saturation Curve & Sankey Export",
+          summary: "Examine code co-occurrences across segments or documents, drill into overlapping excerpts, track theoretical saturation plateaus, and export vector Sankey lineage diagrams.",
+          diagram: {
+            archetype: "heatmap-saturation",
+            tone: "copper",
+            header: "SAME SEGMENT / DOCUMENT HEATMAP × LIVE PAIR INSPECTOR × SATURATION & SANKEY SVG",
+          },
           cards: [
             {
               step: 1,
-              tag: "Heatmap SVG",
-              heading: "Segment vs. Document Co-Occurrence & Jaccard Index",
-              tone: "fuchsia",
+              tag: "Parameters",
+              heading: "Scope (`Same segment` / `Same document`), `Top 8–24`, `2d–6d` & `.csv`",
+              tone: "emerald",
               bullets: [
-                "Toggle between **Segment Scope** (two codes on the same excerpt/cue) and **Document Scope** (two codes appearing in the same interview/note), weighted by raw count or Jaccard similarity.",
-                "Generous SVG label margins ensure `-40°` rotated column headers never clip on the right or top edge."
+                "In **`MATRIX & SATURATION`**, toggle **`Same segment`** (codes sharing one excerpt) vs. **`Same document`** (codes within the same note), choose **`Top 8`**, **`Top 12`**, **`Top 16`**, or **`Top 24`** matrix density, set the **`2d`–`6d`** consecutive zero-new-code saturation window, or click **`Export excerpts (.csv)`** to write an RFC-4180 ledger to `_QDA_Exports/`."
               ]
             },
             {
               step: 2,
-              tag: "Pair Inspector",
-              heading: "Full-Height Pair Drill-Down & Stacked Layout Mode",
-              tone: "amber",
+              tag: "Studio Layout",
+              heading: "`Bento Split`, `2-Column`, `Stacked`, Drag Grips (`⋮⋮`) & `Reset layout`",
+              tone: "cyan",
               bullets: [
-                "Click any heatmap cell (`Code A × Code B`) to inspect every co-occurring passage in a single-scroll inspector (`flex-shrink: 0` cards with left slot accents and `[NOTE]` + `[⧉]` buttons).",
-                "Switch between **Side-by-Side** and **Stacked** (full-width chart above full-width inspector) layouts."
+                "In **`STUDIO LAYOUT`**, switch between **`Bento Split`** (resizable chart + right inspector), **`2-Column`**, and **`Stacked`** full-width cards.",
+                "Drag **`⋮⋮`** handles to reorder the Heatmap, Saturation, and Sankey cards, drag vertical splitters to resize panes, or click **`Reset layout`** to restore default 50/50 geometry."
               ]
             },
             {
               step: 3,
-              tag: "Saturation",
-              heading: "Theoretical Saturation Plateau Curve SVG",
-              tone: "emerald",
+              tag: "Pair Inspector",
+              heading: "Co-Occurrence Heatmap & `Live Cell & Pair Inspector`",
+              tone: "fuchsia",
               bullets: [
-                "Plots cumulative unique codes discovered across ordered interviews/documents so you can visually document when new transcripts yield `<5%` novel codes."
+                "Click any heatmap cell (or any **`#CodeA × #CodeB`** chip / frequency bar in **`Live Cell & Pair Inspector`**) to list every co-occurring passage with Dual-Open **`Doc:line` + `[⧉]`** buttons; click **`All summary`** to return to top pairs."
               ]
             },
             {
               step: 4,
-              tag: "Exports",
-              heading: "RFC-4180 CSV Matrices & Publication Vector SVGs",
-              tone: "cyan",
+              tag: "Saturation & Sankey",
+              heading: "Theoretical Saturation Table, `Audit Trail (.md)` & `Export Sankey (.svg)`",
+              tone: "amber",
               bullets: [
-                "Export both the Co-Occurrence Matrix (`.csv` + `.svg`) and Saturation Table/Curve (`.csv` + `.svg`) straight into `_QDA_Exports/`."
+                "**Theoretical saturation curve** plots cumulative unique codes alongside a per-document novelty table (`#`, `Document` + `[⧉]`, `New`, `Cum.`, `Novelty %`) and a green `Plateau reached @ doc #N` badge.",
+                "The bottom card pairs **`Audit Trail (.md)` + `[⧉]`** (`Qualitative_Audit_Trail.md`) with **`Export Sankey (.svg)`** to save a publication-ready vector diagram to `_QDA_Exports/`."
               ]
             }
           ],
-          tip: "Switch Layout to 'Stacked' when working with 15+ top-level codes so both the rotated heatmap matrix and the Pair Drill-Down cards span 100% of your workspace width."
+          tip: "Switch STUDIO LAYOUT to 'Stacked' when displaying Top 24 codes so rotated matrix headers and the Live Pair Inspector each span 100% width."
         },
         {
           id: "triangulation",
-          label: "5 · Zotero Triangulation",
+          aliases: ["triangulation-matrix", "send-to-loom"],
+          label: "7 · Triangulation & Loom",
           dotDark: "#34d399",
           dotLight: "#047857",
-          kicker: "TAB 5 · EMPIRICAL PARTICIPANT QUOTES ↔ ZOTERO LITERATURE · 3 EPISTEMIC STANCES",
-          badge: "1-Click Share Kit Staging",
-          title: "Triangulating Empirical Quotes Against Zotero Literature",
-          summary: "Bridge qualitative fieldwork (`L1.5`) directly with your literature corpus (`L0`–`L2`) by pairing participant excerpts with scholarly citations across Confirming, Extending, and Discrepant stances.",
+          kicker: "TAB 7 · EMPIRICAL QUOTES ↔ ZOTERO LITERATURE · 3 STANCES · SEND TO EVIDENCE LOOM",
+          badge: "Direct L1.5 → L3.5 Bridge",
+          title: "Empirical × Literature Triangulation Matrix & `Send to Evidence Loom`",
+          summary: "Align coded participant passages and `[MM:SS]` cues directly beside Confirming, Extending, and Discrepant vault Literature Notes, then hand off triangulated blocks straight into Evidence Loom.",
           diagram: {
             archetype: "four-step-flow",
             tone: "emerald",
-            header: "EMPIRICAL PARTICIPANT EXCERPT ⇄ STANCE CLASSIFICATION ⇄ ZOTERO @CITEKEY → SHARE KIT",
+            header: "THEME & STANCE FILTER → EMPIRICAL QUOTES ↔ LITERATURE → SEND TO EVIDENCE LOOM",
             stages: [
-              { kicker: "EMPIRICAL", title: "Participant Quote", line1: "Scrubbed transcript or", line2: "field memo excerpt", pill: "NOTE + [⧉] Pop-Out", tone: "fuchsia" },
-              { kicker: "LITERATURE", title: "@citekey (Year)", line1: "Matched Zotero Desk /", line2: "Triage verbatim quote", pill: "Score: N · JUMP [⧉]", tone: "cyan" },
-              { kicker: "3 STANCES", title: "Epistemic Relation", line1: "Confirming · Extending", line2: "or Discrepant finding", pill: "Negative-Case Rigor", tone: "amber" },
-              { kicker: "EXPORT + KIT", title: "Synthesis & Cart", line1: "Saves Markdown matrix", line2: "& stages to Share Kit", pill: "IRB-Scrubbed", tone: "emerald" },
+              { kicker: "THEME + STANCE", title: "#code & 4 Filters", line1: "All · Confirming ·", line2: "Extending · Discrepant", pill: "Live Match Counts", tone: "fuchsia" },
+              { kicker: "LEFT PANE", title: "Participant Quotes", line1: "Speaker pill + [MM:SS]", line2: "JUMP & Note:line [⧉]", pill: "Empirical Fieldwork", tone: "violet" },
+              { kicker: "RIGHT PANE", title: "Vault Literature", line1: "@citekey (Year) +", line2: "Score: N overlap pill", pill: "Open Source Note [⧉]", tone: "cyan" },
+              { kicker: "3 EXPORTS", title: "Copy · Loom · Kit", line1: "Send to Evidence Loom", line2: "or 🎁 + Share Kit", pill: "Fail-Closed IRB Scrub", tone: "emerald" },
             ],
             footerPills: [
               { label: "Confirming (Emerald)", tone: "emerald" },
@@ -7126,107 +7299,109 @@
           cards: [
             {
               step: 1,
-              tag: "Auto-Match",
-              heading: "Semantic Overlap Scoring Between Fieldwork & Literature",
-              tone: "cyan",
+              tag: "Theme & Stance",
+              heading: "Theme Dropdown (`#code (N)`) & 4 Epistemic Stance Filter Pills",
+              tone: "fuchsia",
               bullets: [
-                "Ranks candidate Literature Note passages (`@citekey (Year)`) against your coded empirical themes using shared `#subcodes`, 9-slot categories, and lexical overlap (`Score: N` monospace jewel pill).",
-                "Automatically strips internal `<!-- TNT_META_START -->` sync comments from literature previews."
+                "Choose **`All coded themes`** or any specific `#code (N)` branch in the top-left selector to align empirical fieldwork under that theme against your Literature Notes.",
+                "Filter matched scholarship with **`All (N)`**, **`Confirming (N)`** (corroborating findings), **`Extending (N)`** (elaborating context/mechanism), or **`Discrepant (N)`** (negative-case and contrasting literature)."
               ]
             },
             {
               step: 2,
-              tag: "3 Stances",
-              heading: "Confirming, Extending & Discrepant Negative-Case Analysis",
-              tone: "amber",
+              tag: "Left & Right Panes",
+              heading: "`Empirical Participant Quotes` ↔ `Triangulated Literature` Split",
+              tone: "cyan",
               bullets: [
-                "Classify each empirical-to-literature pairing as **Confirming** (corroborates prior theory), **Extending** (adds new mechanism/context), or **Discrepant** (surfaces negative cases challenging published claims)."
+                "**Left pane (`Empirical Participant Quotes`):** displays speaker chips (`Participant P01`), **`[MM:SS] JUMP` + `[⧉]`** timestamp jumps, verbatim excerpts, and **`Note:line` + `[⧉]`**.",
+                "**Right pane (`Triangulated Literature`):** ranks matched Literature Notes (`@citekey (Year)`) by shared `#subcodes`, 9-slot roles, and term overlap (**`Score: N`** badge + matched term chips + **`Open Source Note` + `[⧉]`**), with a draggable center splitter."
               ]
             },
             {
               step: 3,
-              tag: "Dual Badges",
-              heading: "Yellow NOTE & Cyan JUMP Badges + [⧉] Pop-Out",
-              tone: "fuchsia",
+              tag: "Send to Loom",
+              heading: "How **`Send to Evidence Loom`** Bridges L1.5 → L3.5",
+              tone: "violet",
               bullets: [
-                "Jump straight to the empirical transcript (`NOTE`) or the exact literature page (`JUMP`), or pop either open in a separate OS window (`⧉`) to verify context side-by-side."
+                "Clicking **`Send to Evidence Loom`** runs a fail-closed IRB Shield scrub, writes a structured Empirical × Literature synthesis note into `_QDA_Exports/Triangulation/`, and opens **Evidence Loom** (`L3.5`) where `Harvest Vault` / `✨ Auto-Weave` can weave the triangulated evidence directly into Chapter 4/5 sections."
               ]
             },
             {
               step: 4,
-              tag: "Share & Loom",
-              heading: "1-Click Stage to Colleague Share Kit & Evidence Loom",
+              tag: "Copy & Share Kit",
+              heading: "`Copy Triangulated Block` & `🎁 + Share Kit` Cart Staging",
               tone: "emerald",
               bullets: [
-                "Export your Triangulation Memo into `_QDA_Exports/` and click **`+ Share Kit`** to stage the IRB-scrubbed synthesis directly into Command Center's Share Kit Cart (ready for **Evidence Loom** Chapter 4/5 drafting)."
+                "Click **`Copy Triangulated Block`** to copy an IRB-scrubbed Markdown synthesis block (pairing participant excerpts and `@citekey` stances) directly to your clipboard for pasting into any draft.",
+                "Click **`🎁 + Share Kit`** to save the synthesis note into `_QDA_Exports/Triangulation/` and stage it straight into Command Center's 6-folder Colleague Share Kit Cart."
               ]
             }
           ],
-          tip: "Explicitly tagging Discrepant pairings in Triangulation gives you instant, page-anchored negative-case analysis for qualitative trustworthiness sections."
+          tip: "Filtering to 'Discrepant' before clicking 'Send to Evidence Loom' builds ready-made negative-case and rival-explanation blocks for qualitative trustworthiness sections."
         },
         {
-          id: "irb-qdpx",
-          aliases: ["irb", "qdpx", "syntax", "safety"],
-          label: "6 · IRB Shield & REFI-QDA (.qdpx)",
+          id: "refiqda",
+          aliases: ["irb-qdpx", "qdpx", "irb", "irb-shield", "qdpx-import", "syntax", "safety"],
+          label: "8 · REFI-QDA & IRB Shield",
           dotDark: "#fbbf24",
           dotLight: "#b45309",
-          kicker: "TAB 6 · FAIL-CLOSED IRB PSEUDONYM SHIELD · BIDIRECTIONAL REFI-QDA 1.0 (.QDPX / .QDC)",
-          badge: "NVivo · ATLAS.ti · MAXQDA",
-          title: "Local IRB Participant Shield & Pure-JS REFI-QDA (.qdpx / .qdc) Exchange",
-          summary: "Keep real participant identities locked inside `_IRB_Key_Local_Only/` while interoperating bidirectionally with NVivo, ATLAS.ti, MAXQDA, Dedoose, and Quirkos via REFI-QDA 1.0.",
+          kicker: "TAB 8 · REFI-QDA 1.0 (.QDPX / .QDC) OUTBOUND & INBOUND · LOCAL IRB PSEUDONYM SHIELD",
+          badge: "NVivo · ATLAS.ti · MAXQDA · Taguette",
+          title: "REFI-QDA (`.qdpx` / `.qdc`) Exchange & Local IRB Pseudonym Shield",
+          summary: "Export and preview-import standards-compliant `.qdpx` project archives and `.qdc` XML codebooks 100% offline in pure JS while keeping participant identities locked inside `_IRB_Key_Local_Only/`.",
           diagram: {
             archetype: "four-step-flow",
             tone: "amber",
-            header: "LOCAL _IRB_KEY LOCKBOX → FAIL-CLOSED EGRESS SCRUB → PURE-JS REFI-QDA 1.0 (.QDPX / .QDC)",
+            header: "STATUS & IRB SHIELD → OUTBOUND .QDPX / .QDC → INBOUND PREVIEW → SHARE KIT CART",
             stages: [
-              { kicker: "LOCAL KEY", title: "_IRB_Key_Local_Only", line1: "pseudonyms.json never", line2: "syncs to cloud/Fleet/MCP", pill: "Local Peek Toggle", tone: "red" },
-              { kicker: "AUTO-SCRUB", title: "Fail-Closed Egress", line1: "Scrubs AI, NotebookLM,", line2: "Loom .docx & Share Kits", pill: "Unicode NFC Safe", tone: "emerald" },
-              { kicker: "REFI-QDA 1.0", title: "Pure-JS .qdpx / .qdc", line1: "Exact UTF-8 offsets,", line2: "memos, hierarchy & colors", pill: "Mobile Compatible", tone: "violet" },
-              { kicker: "SHARE CART", title: "1-Click /01_Codebook", line1: "Stages .qdpx & .qdc to", line2: "Colleague Share Kit", pill: "Wrong-File Guards", tone: "cyan" },
+              { kicker: "IRB LOCKBOX", title: "_IRB_Key_Local_Only", line1: "Shield: ARMED / PAUSED", line2: "+ Reading-View Peek", pill: "Hard-Blocked Egress", tone: "red" },
+              { kicker: "OUTBOUND", title: ".qdpx & .qdc Cards", line1: "Export project (.qdpx)", line2: "& Export codebook (.qdc)", pill: "+ Share Kit Buttons", tone: "violet" },
+              { kicker: "INBOUND", title: "Drop or Browse Disk", line1: "Preview codes/sources:", line2: "Codebook vs Full import", pill: "Wrong-File Guarded", tone: "cyan" },
+              { kicker: "VAULT & CART", title: "_QDA_Exports/ Ready", line1: "Stage N Exports to Kit", line2: "& Vault REFI-QDA list", pill: "100% Pure-JS ZIP", tone: "emerald" },
             ],
             footerText: "Pure-JS ZIP + XML engine runs 100% offline on Desktop & Mobile with ZIP-Slip and ZIP-Bomb protection.",
           },
           cards: [
             {
               step: 1,
-              tag: "IRB Key",
-              heading: "Local-Only Pseudonym Vault & Optional Reading-View Peek",
-              tone: "red",
+              tag: "Status Strip",
+              heading: "`REFI-QDA 1.0 EXCHANGE` Telemetry & Folder Readout",
+              tone: "fuchsia",
               bullets: [
-                "Real-name → pseudonym mappings (`Dr. Maria Santos` → `Participant_04`) live exclusively inside `_IRB_Key_Local_Only/pseudonyms.json` — hard-blocked by Share Kits, Vault Fleet Sync, Capture Cart, and Python MCP.",
-                "Enable **Peek Real Names (Local Reading View)** to overlay real names visually on your own screen while files on disk stay anonymized."
+                "The top status strip summarizes **`N code(s) · M segment(s) · K memo(s)`**, live **`🛡️ IRB Shield Ready / Armed (N rules)`** status, and your active **`_QDA_Exports/`** (outbound) and **`_QDA_Imports/`** (inbound) vault folders."
               ]
             },
             {
               step: 2,
-              tag: "Fail-Closed",
-              heading: "Automatic Suite-Wide Outbound Egress Scrubbing",
-              tone: "emerald",
+              tag: "Outbound Export",
+              heading: "`.QDPX` Full Project, `.QDC` Codebook XML & Share Kit Buttons",
+              tone: "violet",
               bullets: [
-                "When **Shield: ARMED**, outbound prompts in **Taxonomy Triage**, **Atelier Organon** (cloud APIs & CLIs), **NotebookLM packets**, **Evidence Loom** `.docx` exports, and **REFI-QDA** archives are scrubbed automatically."
+                "**`.QDPX` Full REFI-QDA Project Archive:** **`Export project (.qdpx)`** (or **`🎁 Export .qdpx + Share Kit`**) packages `project.qde` + plain-text sources, exact UTF-8 character-offset coding selections, and analytical memos (IRB-scrubbed when armed).",
+                "**`.QDC` Inductive Hierarchical Codebook XML:** **`Export codebook (.qdc)`** (or **`🎁 Export .qdc + Share Kit`**) exports hierarchical codes, hex colors, and descriptions without transcripts; **`🎁 Stage N Exports to Share Kit`** bundles existing `_QDA_Exports/` artifacts."
               ]
             },
             {
               step: 3,
-              tag: "REFI-QDA 1.0",
-              heading: "Bidirectional .qdpx Project & .qdc Codebook Round-Trip",
-              tone: "violet",
+              tag: "Inbound Import",
+              heading: "Dropzone, `Browse Disk…`, `Vault REFI-QDA Files` & Preview Modal",
+              tone: "cyan",
               bullets: [
-                "Export standards-compliant `.qdpx` archives (sources, exact UTF-8 character-offset selections, 6-level code hierarchy, slot colors, and analytical memos) or `.qdc` XML codebooks.",
-                "Drop colleague `.qdpx` / `.qdc` files onto the import dropzone with dry-run preview (protected by friendly wrong-file guards if a `.docx`, `.pdf`, or Share Kit `.zip` is picked)."
+                "Drop any `.qdpx`, `.qdc`, or `.qde` onto **`📥 Drop .qdpx / .qdc / .qde Archive Here`**, click **`Browse Disk (.qdpx / .qdc)…`**, or click any listed file under **`Vault REFI-QDA Files (N)`** (protected by friendly wrong-file guards if `.docx`, `.pdf`, or Share Kit `.zip` files are chosen).",
+                "The **Import REFI-QDA** preview dialog displays code, source, selection, and memo counts before you choose **`Import codebook only`** or **`Import full project`** (reconstructing coded Markdown inside `_QDA_Imports/`)."
               ]
             },
             {
               step: 4,
-              tag: "Share & L1.5",
-              heading: "1-Click Share Kit Staging & Study Chronicle (L1.5)",
-              tone: "cyan",
+              tag: "IRB Shield",
+              heading: "`IRB Shield` Dialog: Arm Egress Scrub, Local Peek & PII Scanner",
+              tone: "red",
               bullets: [
-                "Click `Export .qdpx + Share Kit` or `Stage N Exports to Cart` to bundle deliverables directly into Command Center's 6-folder Share Kit (`/01_Codebook/Qualitative_Studio_Codebook.qdc` included!)."
+                "Click **`IRB Shield`** in the top header to manage `_IRB_Key_Local_Only/pseudonyms.json` (never synced to Share Kits, Vault Fleet Sync, Capture Cart, or MCP): toggle **`Shield: ARMED`** (auto-scrubbing Triage, Organon, NotebookLM, Evidence Loom, and `.qdpx`), toggle **`Peek Real Names (Local Reading View)`**, run **`Scan Vault for PII Candidates`** (**`Approve`**), or **`+ Add Mapping`** / **`Remove`** entries."
               ]
             }
           ],
-          tip: "Committee members use NVivo or ATLAS.ti? Hand them your exported .qdpx archive — every plain-Markdown highlight, hierarchy level, and analytical memo opens natively in their software."
+          tip: "Committee members or co-authors use NVivo, ATLAS.ti, MAXQDA, or Taguette? Send them your IRB-scrubbed .qdpx archive — every plain-Markdown highlight, hierarchy level, and memo opens natively."
         }
       ]
     };
@@ -7703,6 +7878,7 @@
         },
         {
           id: "dialectical-toulmin",
+          aliases: ["dialectical", "pairs", "toulmin"],
           label: "4 · Dialectical Pairs & Toulmin",
           dotDark: "#e879f9",
           dotLight: "#a21caf",
@@ -7765,7 +7941,7 @@
         },
         {
           id: "tags",
-          aliases: ["reviewer2", "snowball"],
+          aliases: ["reviewer2", "snowball", "tag-tree"],
           label: "5 · Reviewer #2, Snowball & Tags",
           dotDark: "#34d399",
           dotLight: "#047857",
@@ -7830,7 +8006,7 @@
         },
         {
           id: "demo",
-          aliases: ["murals", "exports", "syntax"],
+          aliases: ["murals", "exports", "export", "syntax"],
           label: "6 · Murals, .base YAML & Demo",
           dotDark: "#fb923c",
           dotLight: "#c2410c",
@@ -7907,339 +8083,353 @@
       stageId: "l35",
       pluginIdObsidian: "evidence-loom",
       title: "Evidence Loom — Visual Manuscript, Pure-JS Compiler & R&R Studio Guide",
-      subtitle: "Weave verbatim coded passages, Dialectical Pairs, and Constellation bridges into submission-ready .docx, .tex/.bib, .qmd, .typ, and Point-by-Point R&R Rebuttal packets — 100% pure JS with zero Pandoc.",
+      subtitle: "Weave verbatim coded passages, Dialectical Pairs, Triangulated blocks, and Constellation bridges into submission-ready .docx, .tex/.bib, .qmd, .typ, and Point-by-Point R&R Rebuttal packets in 100% pure JS with zero Pandoc.",
       methodsNote: "Manuscript sections were drafted from page-anchored verbatim evidence cards, audited for author diversity and stance balance, compiled with embedded CSL citation metadata, and tracked through point-by-point peer-review rebuttal matrices.",
       tabs: [
         {
           id: "outline-weave",
-          aliases: ["anatomy", "overview"],
+          aliases: ["outline", "outline-loom", "add-section", "anatomy", "overview"],
           label: "1 · Outline Loom & Auto-Weave",
           dotDark: "#fb923c",
           dotLight: "#c2410c",
-          kicker: "TAB 1 · EVIDENCE CART HARVESTER · ✨ AUTO-WEAVE ROUTER · REVERSIBLE ASSIGN PILLS",
+          kicker: "TAB 1 · MANUSCRIPT STUDIO BAR · EVIDENCE CART · ✨ AUTO-WEAVE · QUOTE INSPECTOR",
           badge: "Drag-and-Drop Sections",
-          title: "Harvesting Vault Evidence & Auto-Weaving Your Manuscript Outline",
-          summary: "Pull `[!tnt-1..9]` quotes, Qualitative Studio triangulations, and Constellation Dialectical Pairs into the Evidence Cart, then route them into draggable `§1–§5` outline sections.",
+          title: "Outline Loom: Toolbar, Evidence Cart, `✨ Auto-Weave` & Quote Inspector",
+          summary: "Pull `[!tnt-1..9]` quotes, Qualitative Studio triangulations, and Constellation Dialectical Pairs into the Evidence Cart, route them across `§1–§5` sections, and inspect exact locators.",
           diagram: {
             archetype: "four-step-flow",
             tone: "copper",
-            header: "HARVEST VAULT / L0–L3 → EVIDENCE CART → ✨ AUTO-WEAVE AFFINITY → DRAGGABLE OUTLINE",
+            header: "MANUSCRIPT STUDIO BAR → EVIDENCE CART (+ ASSIGN) → ✨ AUTO-WEAVE → QUOTE INSPECTOR",
             stages: [
-              { kicker: "HARVEST", title: "L1 + L1.5 + L2 + L3", line1: "Collects [!tnt] quotes,", line2: "pairs & bridges locally", pill: "Quote-Safe YAML", tone: "cyan" },
-              { kicker: "CART PILLS", title: "+ Assign ⇄ Assigned", line1: "1-click bidirectional", line2: "assign / unassign pills", pill: "aria-pressed Toggle", tone: "violet" },
-              { kicker: "AUTO-WEAVE", title: "✨ Affinity Routing", line1: "Matches 9-slot, lens", line2: "ID & stance to §1–§5", pill: "$0.00 Deterministic", tone: "copper" },
-              { kicker: "OUTLINE", title: "Draggable Sections", line1: "Reorder sections &", line2: "draft synthesis prose", pill: "[@citekey, p. X]", tone: "emerald" },
+              { kicker: "STUDIO BAR", title: "Harvest · Demo · Gate", line1: "Export .docx, Active->.docx,", line2: "Import .docx & + Share Kit", pill: "OLED / Light / Theme", tone: "cyan" },
+              { kicker: "CART DRAWER", title: "+ Assign ⇄ Assigned", line1: "Filter by Kind, Stance", line2: "& 9-Slot palette pills", pill: "◀ / ▶ Collapsible", tone: "violet" },
+              { kicker: "OUTLINE PANE", title: "+ Section & Auto-Weave", line1: "Drag ⋮⋮ or ↑/↓ sections", line2: "& Coverage Matrix rows", pill: "$0.00 Affinity Router", tone: "copper" },
+              { kicker: "INSPECTOR", title: "Open Note / Open PDF", line1: "Edit Stance, Slot, p.#,", line2: "Lab & %% Word Comment", pill: "▼ / ▲ Resizable", tone: "emerald" },
             ],
             footerText: "Click any green 'Assigned' pill on an Evidence Cart card to unassign it cleanly back to purple '+ Assign'!",
           },
           cards: [
             {
               step: 1,
-              tag: "Harvester",
-              heading: "Multi-Layer Evidence Cart Harvesting",
+              tag: "Top Toolbar",
+              heading: "`MANUSCRIPT STUDIO` Action Strip (Every Top Button Explained)",
               tone: "cyan",
               bullets: [
-                "Click **Harvest Vault** (or toggle **Demo** in the top toolbar) to ingest Note-Taker `[!tnt-1..9]` cards, Triage summary quotes, Qualitative Studio triangulations, and Constellation bridges.",
-                "Automatically strips trailing `— p. X` duplicate locators and parses quoted YAML flow-array authors cleanly."
+                "**`Harvest Vault`** scans Literature Notes, Triangulation exports, and Constellation bridges; **`Demo` ↔ `Clear Demo`** toggles a zero-PII 12-card sandbox (`Harvest Real Vault` switches live); **`Run Gate`** executes the Layer 4 Provenance check.",
+                "**`Export .docx`** runs the gate and compiles your Outline; **`Active Note → .docx`** compiles any open Markdown draft directly; **`Import .docx`** extracts advisor Word margin comments; **`+ Share Kit`** stages `_Manuscripts/` artifacts; **`OLED / Light / Theme`** cycles canvas contrast."
               ]
             },
             {
               step: 2,
-              tag: "✨ Auto-Weave",
-              heading: "1-Click Deterministic Affinity Routing",
-              tone: "copper",
+              tag: "Filters & Cart",
+              heading: "`EVIDENCE & STANCE`, `9-SLOT PALETTE` & Collapsible `Evidence Cart`",
+              tone: "violet",
               bullets: [
-                "Click **✨ Auto-Weave** to route unassigned Evidence Cart cards into your manuscript sections (`Introduction`, `Theoretical Framework`, `Methodology`, `Findings`, `Discussion`) by 9-slot role, Objective ID, and stance."
+                "Filter cards via the search input, kind pills (**`All`**, **`Quotes`**, **`Pairs`**, **`Bridges`**, **`Claims`**), stance pills (**`Any Stance`**, **`Support`**, **`Contrast`**, **`Method`**, **`Neutral`**), and **`All Slots` / `1–9`** (**`Reset`** clears active filters).",
+                "Collapse or resize **`◀` / `▶ Evidence Cart (N)`** (`30%` double-click reset), drag cards onto sections, or click purple **`+ Assign`** ⇄ green **`Assigned`** toggle pills."
               ]
             },
             {
               step: 3,
-              tag: "Bidirectional",
-              heading: "Toggleable '+ Assign' ⇄ Green 'Assigned' Pills",
-              tone: "emerald",
+              tag: "Outline & Matrix",
+              heading: "`+ Section`, `✨ Auto-Weave`, Section Cards & Coverage Matrix",
+              tone: "copper",
               bullets: [
-                "Purple `+ Assign` attaches an evidence card to the focused outline section; hovering a green `Assigned` pill shows its target section and clicking toggles it right back to unassigned."
+                "Edit the manuscript title, click **`+ Section`** (`Add Outline Section`: Section code `§2.6`, Heading, Objective ID, Target slot `1–9`), or click **`✨ Auto-Weave`** / **`✨ Auto-Weave by Slot & Objective`** to route unassigned cards deterministically.",
+                "Reorder sections via **`⋮⋮`** drag handles or **`↑` / `↓`**, draft framing prose (`[[wikilinks]]` stripped on export; `%% ... %%` become Word comments), reorder/remove (`×`) attached rows, and review the **Outline Coverage Matrix** (`Safe`, `Ready`, `Narrow`, `+ Cite`)."
               ]
             },
             {
               step: 4,
-              tag: "Section Tree",
-              heading: "Drag-and-Drop Section Reordering & Claim Weaving",
-              tone: "violet",
+              tag: "Quote Inspector",
+              heading: "Bottom `Quote Inspector`: `Open Note`, `Open PDF` & Margin Notes",
+              tone: "emerald",
               bullets: [
-                "Drag outline sections to reorganize argument flow while keeping all attached verbatim evidence cards and `[@citekey, p. X]` citations bound to each section."
+                "Select any evidence card to open the resizable **`▼` / `▲ Quote Inspector`** (`68%` double-click reset): click **`Open Note`** to open the source Literature Note or **`Open PDF`** to jump straight to that page inside Zotero Desk Reader.",
+                "Refine `Stance`, `Taxonomy Slot (1–9)`, `Page Locator`, `Lab / Institution`, and `Margin Comment` (exported as native Word `word/comments.xml` notes)."
               ]
             }
           ],
-          tip: "The top-toolbar 'Demo' button is a clean copper-outlined toggle ('Demo' ↔ 'Clear Demo') so you can explore a populated manuscript and clear synthetic cards in 1 click."
+          tip: "Double-click either split resizer bar in Outline Loom to snap the Evidence Cart (30%) and Quote Inspector (68%) back to their default proportions."
         },
         {
           id: "evidence-meters",
-          label: "2 · Readiness Gauge & Meters",
+          aliases: ["meters"],
+          label: "2 · Evidence Meters & Gauge",
           dotDark: "#34d399",
           dotLight: "#047857",
-          kicker: "TAB 2 · EPISTEMIC READINESS GAUGE (0–100) · AUTHOR DIVERSITY (N_EFF) · STANCE BALANCE",
-          badge: "Unclipped Vector Telemetry",
-          title: "Measuring Section Saturation, Author Diversity & Dialectical Balance",
-          summary: "Switch to **Evidence Meters** to inspect composite section readiness before drafting — catching single-lab over-reliance, unbacked claims, or one-sided citations early.",
+          kicker: "TAB 2 · 0–100 READINESS GAUGE · 4 TELEMETRY CARDS · 9-SLOT COVERAGE HEATMAP",
+          badge: "Interactive Jump Buttons",
+          title: "Evidence Meters: Readiness Gauge, `N_eff` Diversity & Slot Heatmap",
+          summary: "Examine composite section saturation, multi-lab author diversity, stance balance, publication recency, and retraction safety before exporting — with 1-click jump actions back to exact gaps.",
           diagram: {
             archetype: "gauge-meters",
             tone: "emerald",
-            header: "EPISTEMIC READINESS GAUGE (0–100) & 5 SCHOLARLY EVIDENCE TELEMETRY METERS",
+            header: "PRE-DRAFTING READINESS GAUGE (0–100) · 4 BENTO METERS · SLOTS 1–9 GAP HEATMAP",
             score: 86,
             gaugeLabel: "EPISTEMIC READY",
             gaugeSub: "Composite Manuscript Score",
             bars: [
-              { label: "Effective Author Diversity (Shannon / Simpson N_eff)", val: "N_eff 4.2 (>=3.0)", pct: 0.84, tone: "emerald" },
-              { label: "Supporting vs. Contrasting / Extending Stance Mix", val: "Balanced Debate", pct: 0.79, tone: "cyan" },
-              { label: "Publication Recency IQR & Foundational Lineage", val: "2019–2026 Span", pct: 0.88, tone: "violet" },
-              { label: "9-Slot Chromatic Span & Retraction Safety", val: "9/9 Slots · 0 Flags", pct: 0.96, tone: "copper" },
+              { label: "Author / Lab Diversity (Shannon & Simpson N_eff)", val: "N_eff 4.2 (>=3.0)", pct: 0.84, tone: "cyan" },
+              { label: "Stance Ratio + Filter Contrasting in Outline →", val: "Balanced Debate", pct: 0.79, tone: "emerald" },
+              { label: "Recency Distribution (IQR) + Browse Outline Cards →", val: "2019–2026 Span", pct: 0.88, tone: "amber" },
+              { label: "Retraction Safety + Inspect Provenance Gate →", val: "0 Flags · 9/9 Slots", pct: 0.96, tone: "violet" },
             ],
           },
           cards: [
             {
               step: 1,
-              tag: "Readiness SVG",
-              heading: "0–100 Epistemic Readiness Gauge SVG",
+              tag: "Readiness Hero",
+              heading: "`Pre-Drafting Readiness: N/100` Ring, Warnings & Vector Gauge",
               tone: "emerald",
               bullets: [
-                "Synthesizes citation density, multi-author diversity, stance balance, recency, and retraction safety into a live Dark/Light vector gauge (auto-refreshing on theme switch)."
+                "The top banner combines a `0–100` Readiness score ring, assigned-card / unique-lab / slot-coverage summary, severity warning pills, and a Dark/Light vector **Epistemic Readiness Gauge**."
               ]
             },
             {
               step: 2,
-              tag: "Diversity N_eff",
-              heading: "Shannon / Simpson Effective Author Count (N_eff)",
+              tag: "Diversity & Stance",
+              heading: "`Author / Lab Diversity` (`N_eff`) & `Stance Ratio` Jump Button",
               tone: "cyan",
               bullets: [
-                "Detects echo-chamber sections where 10 citations all come from the same research group: `N_eff >= 3.0` confirms multi-lab balance, while `< 1.8` warns of single-author dominance."
+                "**Author / Lab Diversity:** computes Shannon and Simpson effective entity counts (`N_eff >= 3.0` indicates multi-lab breadth; `< 1.8` warns of `Over-reliance` on a single author/group) with top-5 share bars.",
+                "**Stance Ratio:** charts `Support`, `Contrast`, `Method`, and `Neutral` shares (`Echo Chamber` warning if contrasting work is missing) and provides **`Filter Contrasting in Outline →`** to jump directly to contrasting cards in Tab 1."
               ]
             },
             {
               step: 3,
-              tag: "Stance Balance",
-              heading: "Confirming vs. Contrasting / Limitation Coverage",
-              tone: "violet",
+              tag: "Recency & Safety",
+              heading: "`Recency Distribution` & `Retraction Safety` Action Links",
+              tone: "amber",
               bullets: [
-                "Checks that empirical claims (`Slot 1`/`Slot 4`) are paired with methodological context (`Slot 6`) and boundary critiques or counter-evidence (`Slot 2`/`Slot 3`)."
+                "**Recency Distribution:** reports median publication age, IQR, min–max year span, `0–3 yr` / `4–7 yr` / `8–15 yr` / `16+ yr` buckets, and **`Browse Outline Cards →`**.",
+                "**Retraction Safety:** tallies `Verified`, `Preprint`, `Concern / Retracted`, and `Unaudited` citations from `tct_audit` metadata with **`Inspect Provenance Gate →`** to jump straight to Tab 4."
               ]
             },
             {
               step: 4,
-              tag: "Per-Section",
-              heading: "Pinpoint Thin or Uncited Sections Instantly",
-              tone: "copper",
+              tag: "Slot Heatmap",
+              heading: "Interactive `Objective & Taxonomy Slot Coverage Heatmap (Slots 1–9)`",
+              tone: "violet",
               bullets: [
-                "Per-section progress bars highlight under-supported headings so you can jump back to `Outline Loom` or `Research Radar` to fill exact gaps."
+                "Cross-tabulates every manuscript section (`§`) and linked Objective ID against all 9 taxonomy color slots.",
+                "Populated cells display colored count badges, while clicking any empty **`+`** button selects that exact section and pre-filters Tab 1's Evidence Cart to that missing slot!"
               ]
             }
           ],
-          tip: "Advisors and journal reviewers routinely critique literature reviews for 'single-source paragraphs' — checking N_eff >= 3.0 per section eliminates that weakness before you export."
+          tip: "Clicking any '+' cell in the 9-Slot Coverage Heatmap is the fastest way to fill a missing methodological (Slot 6) or boundary/limitation (Slot 3) citation in a draft section."
         },
         {
           id: "compiler-export",
-          aliases: ["recipes", "compiler"],
-          label: "3 · 5-Format Pure-JS Compiler",
+          aliases: ["compiler", "recipes"],
+          label: "3 · Compiler & Export",
           dotDark: "#38bdf8",
           dotLight: "#0284c7",
-          kicker: "TAB 3 · ZERO-PANDOC PURE-JS COMPILER · 5 VISUAL FORMAT CARDS (.DOCX / .TEX / .QMD / .TYP / .MD)",
+          kicker: "TAB 3 · 5 PUBLISHING RECIPES · 5 FORMAT CARDS · PIPELINE OPTIONS · PACKAGE DRAWER",
           badge: "Live Zotero CSL_CITATION Fields",
-          title: "Compiling Submission-Ready Manuscripts Across 5 Pure-JS Formats",
-          summary: "Export polished manuscripts on Desktop **and** Mobile with zero Pandoc or external CLI installs — including Word `.docx` files containing live Zotero `CSL_CITATION` fields!",
+          title: "Compiler & Export: Recipes, 5 Pure-JS Formats, CSL & Package Anatomy",
+          summary: "Configure one-click publishing presets, CSL citation styles, and OOXML/BibTeX options, then preview and compile submission-ready packages on Desktop or Mobile with zero Pandoc.",
           diagram: {
             archetype: "five-deck",
             tone: "cyan",
-            header: "5 VISUAL FORMAT CARDS IN COMPILER & EXPORT (100% PURE JS · DESKTOP & MOBILE)",
+            header: "5 VISUAL FORMAT CARDS + 5 RECIPES + PIPELINE SWITCHES + PACKAGE ANATOMY DRAWER",
             columns: [
-              { badge: ".DOCX", title: "Word / Writer", line1: "OOXML ZIP + live", line2: "Zotero CSL fields", foot: "Zotero Refreshable", tone: "cyan" },
-              { badge: ".TEX+.BIB", title: "LaTeX + BibTeX", line1: "Single-pass escaped", line2: ".tex + references.bib", foot: "Overleaf Ready", tone: "violet" },
-              { badge: ".QMD", title: "Quarto Scholar", line1: "YAML bibliography", line2: "+ [@citekey, p. X]", foot: "Reproducible Pub", tone: "emerald" },
-              { badge: ".TYP", title: "Typst Modern", line1: "Clean #cite(<key>)", line2: "+ BibTeX sidecar", foot: "Fast Typesetting", tone: "amber" },
-              { badge: ".MD", title: "Clean Markdown", line1: "Strips loom markers", line2: "& builds Ref list", foot: "Vault Archival", tone: "copper" },
+              { badge: ".DOCX", title: "Word / Writer", line1: "OOXML ZIP + live", line2: "Zotero CSL fields", foot: "word/comments.xml", tone: "cyan" },
+              { badge: ".TEX+.BIB", title: "LaTeX + BibTeX", line1: "Single-pass escaped", line2: ".tex + references.bib", foot: "Overleaf Ready", tone: "emerald" },
+              { badge: ".QMD", title: "Quarto Scholar", line1: "YAML bibliography", line2: "+ [@citekey, p. X]", foot: "Reproducible Pub", tone: "amber" },
+              { badge: ".TYP", title: "Typst Modern", line1: "Clean #cite(<key>)", line2: "+ BibTeX sidecar", foot: "Fast Typesetting", tone: "violet" },
+              { badge: ".MD", title: "Clean Markdown", line1: "Strips [[wikilinks]]", line2: "& formats Ref list", foot: "Vault Archival", tone: "copper" },
             ],
-            footerText: "Expand the collapsible 'Package Anatomy' drawer in Tab 3 to inspect every generated file & BibTeX sidecar.",
+            footerText: "Use '◨ Package Anatomy' in Tab 3 to inspect every generated output file, BibTeX sidecar, and Gate score.",
           },
           cards: [
             {
               step: 1,
-              tag: "Word .docx",
-              heading: "Native OOXML .docx With Embedded Zotero CSL Fields",
-              tone: "cyan",
+              tag: "5 Recipes",
+              heading: "`PUBLISHING RECIPES` Strip & 5 Tactile Format Cards",
+              tone: "amber",
               bullets: [
-                "Generates valid Word / LibreOffice Writer `.docx` packages in pure JS — optionally embedding live Zotero `ADDIN ZOTERO_ITEM CSL_CITATION` fields so Zotero's Word/LibreOffice plugin can switch citation styles live!"
+                "Click a 1-click preset in **`PUBLISHING RECIPES`**: **`Advisor Review (.docx)`** (native margin comments + Gate ON), **`Zotero Live CSL (.docx)`** (refreshable Word/LibreOffice Zotero fields), **`Journal LaTeX (.tex + .bib)`**, **`Quarto / Typst`**, or **`Clean Markdown (.md)`**.",
+                "Or pick any of the 5 visual Format Cards (**`Word (.docx)`**, **`LaTeX (.tex)`**, **`Quarto (.qmd)`**, **`Typst (.typ)`**, **`Clean (.md)`**) directly."
               ]
             },
             {
               step: 2,
-              tag: "LaTeX & BibTeX",
-              heading: "Injection-Safe .tex + Sibling references.bib",
-              tone: "violet",
+              tag: "CSL & Switches",
+              heading: "`CSL CITATION` Styles & 4 `PIPELINE OPTIONS` Toggle Switches",
+              tone: "cyan",
               bullets: [
-                "Uses single-pass `escapeLatex` and `escapeBibtexValue` serializers to emit clean `\\autocite[p.~14]{citekey}` commands alongside a complete `references.bib` file in `_Manuscripts/`."
+                "Select **`APA 7th`**, **`Chicago`**, **`MLA 9th`**, or **`IEEE`** in **`CSL CITATION`** (with live inline locator sample).",
+                "Toggle **`Word Comments (%%…%%)`** (`word/comments.xml`), **`Zotero Word Field Codes`** (`ADDIN ZOTERO_ITEM CSL_CITATION`), **`Embed Audit Metadata`**, and **`Enforce Provenance Gate`** in **`PIPELINE OPTIONS`**."
               ]
             },
             {
               step: 3,
-              tag: "Quarto & Typst",
-              heading: "First-Class Quarto (.qmd) & Typst (.typ) Targets",
+              tag: "Export Actions",
+              heading: "Gate & Export, `+ Share Kit`, `Download Copy` & `Copy Preview`",
               tone: "emerald",
               bullets: [
-                "Select the **Quarto (`.qmd`)** or **Typst (`.typ`)** format card for modern reproducible academic publishing pipelines, paired automatically with `references.bib`."
+                "**`Gate & Export .<fmt> to Vault`** verifies your draft and writes files into `_Manuscripts/`; **`Export .<fmt> & + Share Kit`** writes the manuscript (plus `references.bib` for `.tex`/`.qmd`/`.typ`) and stages everything straight into Command Center's Share Kit Cart.",
+                "**`Download Copy`** triggers a browser/OS file download, and **`Copy Preview`** copies IRB-scrubbed compiled prose to the clipboard."
               ]
             },
             {
               step: 4,
-              tag: "Share Cart",
-              heading: "1-Click 'Export & Add to Share Cart'",
-              tone: "copper",
+              tag: "Package Drawer",
+              heading: "Live Manuscript Preview & `◨ Package Anatomy` Side Drawer",
+              tone: "violet",
               bullets: [
-                "Click **`Export .<fmt> & Add to Share Cart`** to write your manuscript + `references.bib` into `_Manuscripts/` and stage both immediately into Command Center's 6-folder Colleague Share Kit."
+                "Inspect compiled text and word/citation counts live on the left while toggling **`◨ Package Anatomy` / `◨ Hide Package Drawer`** on the right to see exact `VAULT ARTIFACT OUTPUT` paths (`references.bib`, `word/comments.xml`, `CSL_CITATION`), `MANUSCRIPT READINESS` counts, and **`🛡️ Run Provenance Gate →`**."
               ]
             }
           ],
-          tip: "Every `.docx` compiled by Evidence Loom can be audited directly by Layer 4 Citation Provenance's pure-JS `.docx` pre-submission scanner!"
+          tip: "Every `.docx` compiled by Evidence Loom can also be audited directly by Layer 4 Citation Provenance's pure-JS `.docx` pre-submission scanner!"
         },
         {
           id: "presubmission-gate",
-          label: "4 · Pre-Submission Gate & IRB",
+          aliases: ["gate", "provenance-override"],
+          label: "4 · Pre-Submission Gate",
           dotDark: "#fbbf24",
           dotLight: "#b45309",
-          kicker: "TAB 4 · LAYER 4 PROVENANCE GATE · FAIL-CLOSED IRB SHIELD · SHARE KIT STAGING",
-          badge: "Zero Unverified Quotes",
-          title: "Running the Pre-Submission Provenance & IRB Gate Before Sending",
-          summary: "Catch missing page locators, quote transcription drift, orphan bibliography entries, retracted DOIs, and participant name leaks before an advisor or journal editor ever sees your draft.",
+          kicker: "TAB 4 · LAYER 4 PROVENANCE GATE · FOLDER AUDIT · OVERRIDE DIALOG & AUDIT LOG",
+          badge: "Fail-Closed IRB + Quote Gate",
+          title: "Pre-Submission Gate: Blockers, Folder Audits & Override Audit Log",
+          summary: "Catch missing page locators, quote drift, unresolved `@citekeys`, retracted DOIs, and participant name leaks before submission — with logged accountability whenever a warning is overridden.",
           diagram: {
             archetype: "four-step-flow",
             tone: "amber",
-            header: "COMPILED MANUSCRIPT → L4 PROVENANCE GATE → FAIL-CLOSED IRB SHIELD → /05_MANUSCRIPTS/",
+            header: "RUN PROVENANCE GATE / FOLDER AUDIT → BLOCKERS & WARNINGS → IRB SCRUB → AUDIT LOG",
             stages: [
-              { kicker: "QUOTE GATE", title: "Verbatim & Locators", line1: "Checks direct quotes &", line2: "printed [p. X] numbers", pill: "L4 Provenance Core", tone: "amber" },
-              { kicker: "BIB GATE", title: "Cite ↔ Ref Parity", line1: "Flags uncited refs &", line2: "unresolved @citekeys", pill: "Retraction Check", tone: "cyan" },
-              { kicker: "IRB SHIELD", title: "Fail-Closed Scrub", line1: "Loads IrbShieldCore", line2: "even if L1.5 disabled", pill: "0 Real Names Leak", tone: "red" },
-              { kicker: "SHARE CART", title: "_Manuscripts/ Ready", line1: "Excludes _Loom_Staging", line2: "temp scratch files", pill: "Clean Delivery", tone: "emerald" },
+              { kicker: "RUN & FOLDER", title: "Outline + _Manuscripts", line1: "Run Provenance Gate &", line2: "Audit Output Folder", pill: "L4 Provenance Core", tone: "emerald" },
+              { kicker: "SEVERITY", title: "All · Blockers · Warn", line1: "Missing p.#, quote drift,", line2: "orphan refs & retractions", pill: "Sticky Findings Table", tone: "amber" },
+              { kicker: "IRB SHIELD", title: "Fail-Closed Egress", line1: "Loads irb-shield-core.js", line2: "even if L1.5 disabled", pill: "0 Real Names Leak", tone: "red" },
+              { kicker: "ACCOUNTABILITY", title: "Override Audit Log", line1: "Requires written reason", line2: "if blocker overridden", pill: "Timestamped Ledger", tone: "violet" },
             ],
             footerText: "Fail-closed IRB Shield loads directly from irb-shield-core.js even when Qualitative Studio is turned off.",
           },
           cards: [
             {
               step: 1,
-              tag: "Quote & Page",
-              heading: "Direct Quotation & Page-Locator Verification",
-              tone: "amber",
+              tag: "Gate Controls",
+              heading: "`Run Provenance Gate`, `Audit Output Folder` & Severity Filters",
+              tone: "emerald",
               bullets: [
-                "Cross-checks inline quotations and `[@citekey, p. X]` / `(Author, Year, p. X)` locators against **Citation Provenance** (`L4`) so no direct quote ships without an exact page number."
+                "Click **`Run Provenance Gate`** in **`PROVENANCE GATE`** (or **`Run Gate`** in the top toolbar) to evaluate your staged outline against **Citation Provenance** (`L4`), or click **`Audit Output Folder`** to scan compiled drafts inside `_Manuscripts/` via `auditFolderDrafts`.",
+                "Filter results using **`All (N)`**, **`Blockers (N)`**, and **`Warnings (N)`**."
               ]
             },
             {
               step: 2,
-              tag: "Bibliography",
-              heading: "In-Text Citation ↔ Reference List Reconciliation",
-              tone: "cyan",
+              tag: "Findings Table",
+              heading: "Understanding `BLOCK` vs. `WARN` Integrity Checks",
+              tone: "amber",
               bullets: [
-                "Verifies 1:1 alignment between every in-text citation and the compiled reference list, flagging missing metadata or retraction warnings."
+                "The sticky-header Findings table lists **`Severity`** (`BLOCK` crimson vs. `WARN` amber), **`Finding`**, **`Count`**, and **`Recommended Action`** across direct quotations missing printed page locators, verbatim transcription drift, unresolved `@citekeys`, and DOI retraction/concern flags."
               ]
             },
             {
               step: 3,
-              tag: "IRB Shield",
-              heading: "Fail-Closed Participant Pseudonym Verification",
+              tag: "IRB Fail-Closed",
+              heading: "Independent Fail-Closed Participant Pseudonym Verification",
               tone: "red",
               bullets: [
-                "Scans outgoing `.docx` / `.tex` / `.qmd` / `.typ` / `.md` prose against `_IRB_Key_Local_Only/pseudonyms.json` directly via `irb-shield-core.js` so real participant identifiers never leak."
+                "Every export and preview reads `_IRB_Key_Local_Only/pseudonyms.json` directly via bundled `irb-shield-core.js` — hard-blocking un-scrubbed participant identifiers even if **Qualitative Studio** (`L1.5`) is disabled."
               ]
             },
             {
               step: 4,
-              tag: "Clean Staging",
-              heading: "Scratch-Free Colleague Share Kit Packaging",
-              tone: "emerald",
+              tag: "Override Log",
+              heading: "Gate Blocked Modal & Persistent `Override Audit Log (N)`",
+              tone: "violet",
               bullets: [
-                "Automatically excludes internal `_Loom_Staging/` scratch files and preserves distinct per-format subtypes (`.docx`, `.tex`, `.qmd`, `.typ`, `-response-to-reviewers.docx`) inside Command Center."
+                "When `Enforce Provenance Gate` is ON and a `BLOCK` issue is detected during export, the **Pre-Submission Provenance Gate Blocked Export** dialog pauses compilation: you can cancel to fix the citation or record a written methodological rationale that logs permanently in **`Override Audit Log (N)`** (`Timestamp`, `Format`, `Score`, `Override Reason`)."
               ]
             }
           ],
-          tip: "When both Pre-Submission Gate and Layer 4 Citation Provenance report 100/100, export a signed Provenance Certificate alongside your manuscript."
+          tip: "When both Pre-Submission Gate and Layer 4 Citation Provenance report 100/100, bundle your signed Provenance Certificate alongside your `.docx` in Share Kit!"
         },
         {
           id: "rebuttal-studio",
+          aliases: ["rebuttal", "rebuttal-paste", "rebuttal-docx", "advisor-docx"],
           label: "5 · R&R Rebuttal Studio",
           dotDark: "#a78bfa",
           dotLight: "#5b21b6",
-          kicker: "TAB 5 · REVISE & RESUBMIT POINT-BY-POINT STUDIO · OOXML .DOCX MARGIN-COMMENT IMPORTER",
+          kicker: "TAB 5 · PASTE LETTER & .DOCX IMPORT · VAULT EVIDENCE PICKER · REBUTTAL .DOCX",
           badge: "Advisor & Peer-Review Ready",
-          title: "Importing Advisor .docx Comments & Compiling Point-by-Point R&R Packets",
-          summary: "Turn advisor Word margin comments or Reviewer #1/#2/#3 critiques into a structured, status-tracked **Response to Reviewers** matrix and export a formatted `-response-to-reviewers.docx` packet.",
+          title: "R&R Rebuttal Studio: Intake Modals, Critique Cards & `🔎 Pull Vault Evidence`",
+          summary: "Convert pasted decision letters or advisor Word (`.docx`) margin comments into status-tracked Critique Cards, ground responses in verbatim vault quotes, and export `-response-to-reviewers.docx` packets.",
           diagram: {
             archetype: "four-step-flow",
             tone: "violet",
-            header: "ADVISOR .DOCX COMMENTS → LEFT-ACCENTED R&R MATRIX → STATUS TRACKING → REBUTTAL .DOCX",
+            header: "PASTE LETTER / .DOCX COMMENTS → 4-FIELD CRITIQUE CARDS → 🔎 PULL EVIDENCE → R&R .DOCX",
             stages: [
-              { kicker: ".DOCX IMPORT", title: "OOXML Comments", line1: "Extracts word/comments", line2: "+ anchored draft text", pill: "Wrong-File Guarded", tone: "cyan" },
-              { kicker: "4 ACCENT FIELDS", title: "Before / Response / After", line1: "Amber Critique · Violet", line2: "Before · Emerald After", pill: "R1.1 · R2.1 · R2.2", tone: "violet" },
-              { kicker: "4 STATUSES", title: "Completion Filter", line1: "OPEN → DRAFTED →", line2: "ADDRESSED → VERIFIED", pill: "Per-Reviewer Pills", tone: "emerald" },
-              { kicker: "R&R PACKET", title: "Rebuttal .docx + .md", line1: "Exports formatted table", line2: "& stages to Share Cart", pill: "ZIP Bomb Guarded", tone: "copper" },
+              { kicker: "3 INTAKES", title: "Paste · .docx · + Add", line1: "Decision letter parser &", line2: "OOXML word/comments.xml", pill: "Load/Clear Sample R&R", tone: "cyan" },
+              { kicker: "FILTER TRACKS", title: "Status & Reviewer", line1: "Open · Drafted · Verified", line2: "Addressed + Reviewer #", pill: "Verify Citations (L4)", tone: "amber" },
+              { kicker: "4 CARD ZONES", title: "Critique / Resp / Diff", line1: "Before & After excerpts", line2: "+ 🔎 Pull Vault Evidence", pill: "+ Ground [@key, p.X]", tone: "violet" },
+              { kicker: "R&R PACKET", title: "Export .docx / .md", line1: "Export Response .docx &", line2: "Export & Add to Share Cart", pill: "IRB-Scrubbed Table", tone: "emerald" },
             ],
-            footerText: "Click 'Load Sample R&R' in Tab 5 (reversible copper toggle!) to test a complete 2-reviewer R&R matrix.",
+            footerText: "Click '🔎 Pull Vault Evidence' on any Critique Card to append a page-anchored quote + [@citekey, p. X]!",
           },
           cards: [
             {
               step: 1,
-              tag: ".docx Import",
-              heading: "Pure-JS Word (.docx) Margin-Comment Importer",
+              tag: "Intake Modals",
+              heading: "`Paste Reviewer Letter`, `Import .docx Comments`, `+ Add` & Sample R&R",
               tone: "cyan",
               bullets: [
-                "Import an advisor-annotated `.docx` directly from disk or vault with dry-run preview — extracting reviewer names, comment text, and anchored manuscript excerpts from `word/comments.xml` & `word/document.xml`.",
-                "Protected by ZIP/DEFLATE caps and friendly wrong-file guards if a Share Kit `.zip` or `.qdpx` is selected."
+                "Set **Manuscript Title** and **Journal / Committee Venue**, then populate cards via **`Paste Reviewer Letter`** (splits `Reviewer #1/#2` numbered points with append/replace toggle), **`Import .docx Comments`** (extracts `word/comments.xml` + anchored sentences with dry-run preview & wrong-file guards; toolbar **`Import .docx`** also injects `%% [Author]: ... %%` back into Markdown drafts), **`+ Add Critique`**, or reversible **`Load Sample R&R` ↔ `Clear Sample R&R`**."
               ]
             },
             {
               step: 2,
-              tag: "Color Grammar",
-              heading: "Left-Accented Critique, Before, Response & After Fields",
-              tone: "violet",
+              tag: "Tracks & Verify",
+              heading: "`REBUTTAL STATUS`, `REVIEWER` Filter Tracks & `Verify Citations`",
+              tone: "emerald",
               bullets: [
-                "Every R&R item displays semantic left accent bars: **Amber-Gold** `REVIEWER COMMENT`, **Muted Violet** `ORIGINAL MANUSCRIPT EXCERPT (BEFORE)`, and **Emerald-Green** `AUTHOR POINT-BY-POINT RESPONSE` + `REVISED MANUSCRIPT PASSAGE (AFTER)`."
+                "Filter your deck along **`REBUTTAL STATUS`** (**`All`**, **`Open`**, **`Drafted`**, **`Verified`**, **`Addressed`** + live `L4-verified · @citekey(s)` counter) and **`REVIEWER`** (`All Reviewers`, `Reviewer #1`, `Reviewer #2`, `Advisor`).",
+                "Click **`Verify Citations`** to audit every `@citekey` cited inside your responses and revised passages against Layer 4 provenance & retraction metadata."
               ]
             },
             {
               step: 3,
-              tag: "Status Flow",
-              heading: "Track R1.1 / R2.1 Items Across 4 Status States",
-              tone: "emerald",
+              tag: "Card & Picker",
+              heading: "4 Color-Accented Fields, `🔎 Pull Vault Evidence` & `Remove`",
+              tone: "violet",
               bullets: [
-                "Filter by Reviewer (`All`, `Reviewer 1`, `Reviewer 2`, `Advisor`) and status (`OPEN` copper, `DRAFTED` sky-blue, `ADDRESSED` emerald, `VERIFIED` violet)."
+                "Each draggable (`⋮⋮`) card header holds Critique code (`R1.1`), Reviewer label, `Section / page ref`, Status selector, `L4` badge, and **`Remove`**, above 4 color-accented editors: **Reviewer Comment** (amber), **Author Point-by-Point Response** (emerald), **Original Manuscript Excerpt (Before)** (violet), and **Revised Manuscript Passage (After)** (emerald).",
+                "Click **`🔎 Pull Vault Evidence (N cards)…`** (`▾ Close Vault Evidence Picker`) to search harvested quotes/pairs and click **`+ Ground`** to insert verbatim evidence + `[@citekey, p. X]` straight into your response."
               ]
             },
             {
               step: 4,
-              tag: "Rebuttal Export",
-              heading: "1-Click '-response-to-reviewers.docx' & Share Cart",
+              tag: "R&R Exports",
+              heading: "`Export Response .docx`, `Export & Add to Share Cart` & `Export .md`",
               tone: "copper",
               bullets: [
-                "Compile a publication-grade Point-by-Point Response letter (`.docx` + `.md`) preserving untruncated `-response-to-reviewers.docx` filenames and stage directly to your Share Kit Cart."
+                "Click **`Export Response .docx`** to compile an IRB-scrubbed Point-by-Point Response Word packet (`-response-to-reviewers.docx`), **`Export & Add to Share Cart`** to compile and stage it directly into Command Center's Share Kit Cart, or **`Export .md`** for a clean vault Markdown matrix."
               ]
             }
           ],
-          tip: "'Load Sample R&R' ↔ 'Clear Sample R&R' safely removes only sample items while leaving any real critiques you typed untouched."
+          tip: "'Load Sample R&R' ↔ 'Clear Sample R&R' removes only synthetic `rr-sample-*` cards so any real reviewer critiques you added remain safe."
         },
         {
           id: "syntax-chronicle",
-          aliases: ["syntax", "shortcuts"],
+          aliases: ["syntax", "shortcuts", "chronicle"],
           label: "6 · Syntax, Demos & Chronicle",
           dotDark: "#e879f9",
           dotLight: "#a21caf",
-          kicker: "TAB 6 · CITATION LOCATOR GRAMMAR · REVERSIBLE DEMOS · STUDY CHRONICLE (L3.5) RIPPLE",
+          kicker: "TAB 6 · CITATION LOCATOR GRAMMAR · %% WORD COMMENTS · STUDY CHRONICLE (L3.5)",
           badge: "L2 → L3.5 → L4 DAG",
-          title: "Citation Grammar, Reversible Sandboxes & Study Chronicle (L3.5)",
-          summary: "Reference guide for inline citation formats, zero-risk reversible demo toggles, and how `L3.5` connects upstream `L2` Triage to downstream `L4` Citation Provenance.",
+          title: "Citation Grammar, Word Comment Syntax, Sandboxes & Study Chronicle (L3.5)",
+          summary: "Quick reference for inline citation formats, `%% ... %%` Word margin comment round-trips, reversible demo sandboxes, and `L3.5` Study Chronicle lineage.",
           diagram: {
             archetype: "four-step-flow",
             tone: "fuchsia",
-            header: "CITATION LOCATOR SYNTAX · REVERSIBLE SANDBOXES · STUDY CHRONICLE L2 → L3.5 → L4 DAG",
+            header: "CITATION LOCATOR SYNTAX · %% MARGIN COMMENTS · SANDBOXES · STUDY CHRONICLE L3.5",
             stages: [
               { kicker: "PANDOC / BBT", title: "[@citekey, p. 14]", line1: "Multi-cite: [@a2025;", line2: "@b2026, pp. 14–16]", pill: "CSL + BibTeX Ready", tone: "cyan" },
-              { kicker: "APA INLINE", title: "(@citekey, p. 14)", line1: "Narrative @citekey", line2: "& 'as cited in' §8.6", pill: "L4 Audit Compatible", tone: "violet" },
-              { kicker: "SANDBOXES", title: "Reversible Toggles", line1: "Demo <-> Clear Demo", line2: "Sample <-> Clear R&R", pill: "data.json Safe", tone: "copper" },
+              { kicker: "APA & %% NOTE", title: "(@key) & %% Note %%", line1: "'as cited in' §8.6 +", line2: "%% -> word/comments.xml", pill: "2-Way .docx Comments", tone: "violet" },
+              { kicker: "SANDBOXES", title: "Reversible Toggles", line1: "Demo <-> Clear Demo", line2: "Sample <-> Clear R&R", pill: "data.json Clean", tone: "copper" },
               { kicker: "CHRONICLE", title: "L3.5 Stage Ledger", line1: "Records sections, cards", line2: "& Readiness Score", pill: "Feeds L4 Ripple", tone: "emerald" },
             ],
             footerText: "Baseline data.json stays clean when toggling Demo / Sample R&R off after practicing!",
@@ -8248,29 +8438,30 @@
             {
               step: 1,
               tag: "Citation Syntax",
-              heading: "Supported Pandoc, Better BibTeX & Parenthetical Forms",
+              heading: "Pandoc, Better BibTeX, Parenthetical & Secondary (§8.6) Citations",
               tone: "cyan",
               bullets: [
-                "Use `[@smith2026, p. 382]`, multi-cites `[@lim2026, p. 14; @dolese2026, pp. 8–9]`, narrative `@smith2026 [p. 382]`, or parenthetical `(@smith2026, p. 382)`.",
-                "All forms compile cleanly across `.docx`, `.tex`, `.qmd`, `.typ`, and `.md`."
+                "Use `[@smith2026, p. 382]`, multi-cites `[@lim2026, p. 14; @dolese2026, pp. 8–9]`, narrative `@smith2026 [p. 382]`, parenthetical `(@smith2026, p. 382)`, or APA 7 §8.6 secondary citations `(Husserl, 1913, as cited in @zahavi2019, p. 44)`.",
+                "All forms compile across `.docx`, `.tex`, `.qmd`, `.typ`, and `.md` while stripping internal `[[wikilinks]]` cleanly."
               ]
             },
             {
               step: 2,
-              tag: "Secondary §8.6",
-              heading: "APA 7 §8.6 Secondary Sources ('as cited in')",
+              tag: "Word Comments",
+              heading: "Bidirectional `%% ... %%` ↔ Word `word/comments.xml` Margin Notes",
               tone: "violet",
               bullets: [
-                "Write `(Husserl, 1913, as cited in @zahavi2019, p. 44)` — downstream **Citation Provenance** (`L4`) recognizes secondary citations so `Husserl, 1913` is never falsely flagged as a missing reference."
+                "Wrap editorial reminders in `%% Verify sample size on p. 14 %%` inside section prose (or fill `Margin Comment` in Quote Inspector) to emit native Word/LibreOffice margin comments on `.docx` export — and re-import advisor replies via **`Import .docx`**."
               ]
             },
             {
               step: 3,
               tag: "Safe Demos",
-              heading: "Zero-Mess Reversible Demo & Living Micro-Study",
+              heading: "Zero-Mess Reversible Demo, Sample R&R & Wrong-File Guards",
               tone: "copper",
               bullets: [
-                "Use **Load Synthetic Demo** or **Create Living Micro-Study** below to test every tab end-to-end, then click `Clear Demo` in the toolbar when ready for your own chapter."
+                "Click **`🧪 Load Synthetic Demo`** or **`Create Living Micro-Study`** below to practice end-to-end, then click **`Clear Demo`** / **`Clear Sample R&R`** when ready.",
+                "Built-in `.docx` wrong-file guards detect if a `.qdpx`, Share Kit `.zip`, `.pdf`, or `.md` file is picked by mistake and point you to the exact companion dialog."
               ]
             },
             {
@@ -8279,11 +8470,11 @@
               heading: "Transitive Study Chronicle DAG (L2 → L3.5 → L4)",
               tone: "emerald",
               bullets: [
-                "Recording an `L3.5` snapshot logs outline sections, woven card counts, and Epistemic Readiness into **Study Chronicle** — and automatically alerts `L4` Provenance whenever your compiled draft updates."
+                "Recording an `L3.5` snapshot logs outline sections, woven card counts, R&R progress, and Epistemic Readiness into **Study Chronicle** and signals `L4` Citation Provenance whenever your compiled draft changes."
               ]
             }
           ],
-          tip: "Pipeline Handoff: After compiling your `.md` or `.docx` in L3.5 Evidence Loom, click straight into L4 Citation Provenance for final verbatim quote & retraction certification."
+          tip: "Pipeline Handoff: After compiling your `.md` or `.docx` in L3.5 Evidence Loom, open L4 Citation Provenance for final verbatim quote & retraction certification."
         }
       ]
     };
@@ -8306,7 +8497,7 @@
       tabs: [
         {
           id: "verbatim-cascade",
-          aliases: ["anatomy", "overview"],
+          aliases: ["anatomy", "overview", "quotes", "findings", "summary"],
           label: "1 · 3-Tier Verbatim Cascade",
           dotDark: "#fbbf24",
           dotLight: "#b45309",
@@ -8369,7 +8560,7 @@
         },
         {
           id: "docx-formats",
-          aliases: ["docx"],
+          aliases: ["docx", "notes", "draft", "odt"],
           label: "2 · Word (.docx) & Multi-Format",
           dotDark: "#38bdf8",
           dotLight: "#0284c7",
@@ -8431,7 +8622,7 @@
         },
         {
           id: "badges-quickfix",
-          aliases: ["recipes", "syntax"],
+          aliases: ["recipes", "syntax", "badges", "gutter", "quickfix"],
           label: "3 · Badges, Quick-Fix & Gutter",
           dotDark: "#34d399",
           dotLight: "#047857",
@@ -8505,6 +8696,7 @@
         },
         {
           id: "retraction-loop",
+          aliases: ["shield", "retractions", "doi-confirm"],
           label: "4 · Retraction Shield & tct_audit",
           dotDark: "#f87171",
           dotLight: "#b91c1c",
@@ -8566,6 +8758,7 @@
         },
         {
           id: "certificates-print",
+          aliases: ["certificate", "certificates", "export", "print"],
           label: "5 · Certificates, Print & L4",
           dotDark: "#a78bfa",
           dotLight: "#5b21b6",

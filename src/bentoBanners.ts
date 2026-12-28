@@ -2,6 +2,8 @@ import type { Modal } from "obsidian";
 import {
   appendBetaBadge,
   appendSuiteDoctorButton,
+  mountGuideQuestionIcon,
+  openStudioGuideModal,
   renderUnifiedHeader,
 } from "./ui/pipeline-guide-ui";
 
@@ -689,6 +691,26 @@ export function renderFleetModalHeader(
     sourcePluginId: "vault-fleet-sync",
     sourcePluginName: emblemLabel || titleText,
   });
+  if (!/Guide/i.test(String(titleText || "")) && typeof openStudioGuideModal === "function") {
+    const helpBtn = rightWrap.createEl("button", {
+      type: "button",
+      cls: "aa-guide-icon-btn is-compact",
+      attr: {
+        "aria-label": `Open Vault Fleet Sync Guide (${emblemLabel || titleText})`,
+        "data-tooltip-position": "bottom",
+      },
+    });
+    if (typeof mountGuideQuestionIcon === "function") {
+      mountGuideQuestionIcon(helpBtn, 13);
+    } else {
+      helpBtn.textContent = "?";
+    }
+    helpBtn.addEventListener("click", () => {
+      openStudioGuideModal(modal.app, "vault-fleet-sync", {
+        sourceEl: helpBtn,
+      });
+    });
+  }
   appendAporiaAtelierMark(rightWrap, emblemLabel || titleText, {
     iconOnly: true,
   });

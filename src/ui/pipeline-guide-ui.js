@@ -14,9 +14,12 @@ let obsidian = {};
 try {
   obsidian = require("obsidian");
 } catch (_) {}
+const _ownPipeCore = false
+  ? null
+  : require("../core/pipeline-guide-core.js");
 const pipeCore = (typeof AporiaPipelineGuideCore !== "undefined" && AporiaPipelineGuideCore)
   ? AporiaPipelineGuideCore
-  : require("../core/pipeline-guide-core.js");
+  : _ownPipeCore;
 
 const Modal = obsidian.Modal || class ModalFallback {};
 const Notice = obsidian.Notice || function NoticeFallback() {};
@@ -9127,7 +9130,8 @@ class AporiaStudioGuideModal extends Modal {
       const b = kickerRow.createSpan({ cls: "aa-sguide-badge", text: curTab.badge });
       setCssVar(b, "--aa-sguide-c", tabAccent);
     }
-    hero.createEl("h3", { cls: "aa-pipe-detail-title aa-sguide-hero-title", text: curTab.title });
+    const heroTitleEl = hero.createEl("h3", { cls: "aa-pipe-detail-title aa-sguide-hero-title" });
+    appendGuideRichText(heroTitleEl, curTab.title);
     if (curTab.summary) {
       const sumEl = hero.createDiv({ cls: "aa-pipe-detail-tag aa-sguide-summary" });
       appendGuideRichText(sumEl, curTab.summary);
@@ -9160,7 +9164,8 @@ class AporiaStudioGuideModal extends Modal {
         const cHead = card.createDiv({ cls: "aa-sguide-card-head" });
         const numBadge = cHead.createSpan({ cls: "aa-sguide-num", text: stepStr });
         setCssVar(numBadge, "--aa-sguide-c", tabAccent);
-        cHead.createEl("h4", { cls: "aa-sguide-card-title", text: c.heading });
+        const cardTitleEl = cHead.createEl("h4", { cls: "aa-sguide-card-title" });
+        appendGuideRichText(cardTitleEl, c.heading);
         if (c.body) {
           const cBody = card.createDiv({ cls: "aa-sguide-card-body" });
           appendGuideRichText(cBody, c.body);
