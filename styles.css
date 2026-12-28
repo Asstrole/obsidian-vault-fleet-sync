@@ -6523,28 +6523,27 @@ body.theme-light .aa-uhead.is-sidebar button.aa-uhead-stack-btn:not(.clickable-i
 }
 
 /* Reclaim 40px empty Obsidian tab-header bar whenever ANY Aporia sidebar card is solo-stacked in its own split slot */
-body :is(.mod-right-split, .mod-left-split) .workspace-tabs:has(.workspace-tab-header-container-inner > .workspace-tab-header:is([data-type="taxonomy-zotero-sync-sentinel"], [data-type="taxonomy-zotero-sync-sentinel-sidebar"], [data-type="taxonomy-zotero-sync-inspector"], [data-type="taxonomy-zotero-sync-collections"], [data-type="taxonomy-zotero-sync-pdf-annotations"], [data-type="taxonomy-research-radar"], [data-type="tpt-research-radar"], [data-type="citation-provenance-audit"], [data-type="atelier-organon-view"]):only-child) > .workspace-tab-header-container {
+body :is(.mod-right-split, .mod-left-split) .workspace-tabs.aa-tabs-solo-aporia > .workspace-tab-header-container {
   display: none;
 }
 
-body :is(.mod-right-split, .mod-left-split) :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-header-card, .tpt-radar-head, .ao-header):has(> .aa-uhead.is-sidebar.is-sidebar-collapsed) {
+body :is(.mod-right-split, .mod-left-split) :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-header-card, .tpt-radar-head, .ao-header).aa-card-sidebar-collapsed {
   border-bottom: 1.5px solid color-mix(in srgb, var(--aa-uh-card-accent, var(--aa-uh-title-c, #a78bfa)) 54%, var(--background-modifier-border));
 }
 
-body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content:has(.aa-uhead.is-sidebar.is-sidebar-collapsed) .view-content {
+body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content.aa-leaf-sidebar-collapsed .view-content {
   padding-bottom: 5px;
   overflow: hidden;
   height: auto;
 }
 
-body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content:has(.aa-uhead.is-sidebar.is-sidebar-collapsed) .view-content > :not(.aa-uhead):not(:has(.aa-uhead)),
-body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content:has(.aa-uhead.is-sidebar.is-sidebar-collapsed) .view-content > :has(.aa-uhead) > :not(.aa-uhead):not(:has(.aa-uhead)),
-body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content:has(.aa-uhead.is-sidebar.is-sidebar-collapsed) .view-content > :has(.aa-uhead) > :has(.aa-uhead) > :not(.aa-uhead):not(:has(.aa-uhead)) {
+body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content.aa-leaf-sidebar-collapsed .view-content > :not(.aa-uhead):not(.aa-uhead-branch),
+body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content.aa-leaf-sidebar-collapsed .view-content > .aa-uhead-branch > :not(.aa-uhead):not(.aa-uhead-branch),
+body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content.aa-leaf-sidebar-collapsed .view-content > .aa-uhead-branch > .aa-uhead-branch > :not(.aa-uhead):not(.aa-uhead-branch) {
   display: none;
 }
 
-body :is(.mod-right-split, .mod-left-split) .workspace-tabs:has(> .workspace-tab-container > .workspace-leaf.mod-active > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed),
-body :is(.mod-right-split, .mod-left-split) .workspace-tabs:not(:has(> .workspace-tab-container > .workspace-leaf.mod-active)):has(> .workspace-tab-container > .workspace-leaf > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed) {
+body :is(.mod-right-split, .mod-left-split) .workspace-tabs.aa-tabs-sidebar-collapsed {
   flex: 0 0 var(--aa-collapsed-sidebar-h, 68px);
   height: var(--aa-collapsed-sidebar-h, 68px);
   max-height: var(--aa-collapsed-sidebar-h, 68px);
@@ -6553,9 +6552,7 @@ body :is(.mod-right-split, .mod-left-split) .workspace-tabs:not(:has(> .workspac
 }
 
 /* Bottom-most collapsed right-sidebar card clears Obsidian's floating .status-bar (~31px) so Row 2 (▸ twirl) is always visible */
-body:has(> .status-bar) .mod-right-split > .workspace-tabs:last-child:has(> .workspace-tab-container > .workspace-leaf.mod-active > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed),
-body:has(> .status-bar) .mod-right-split > .workspace-tabs:last-child:not(:has(> .workspace-tab-container > .workspace-leaf.mod-active)):has(> .workspace-tab-container > .workspace-leaf > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed),
-body:has(.app-container .status-bar) .mod-right-split > .workspace-tabs:last-child:has(> .workspace-tab-container > .workspace-leaf.mod-active > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed) {
+body .mod-right-split > .workspace-tabs.aa-tabs-sidebar-collapsed.aa-tabs-has-status-pad:last-child {
   min-height: 100px;
   padding-bottom: var(--aa-collapsed-status-pad, 34px);
   box-sizing: border-box;
@@ -6566,7 +6563,7 @@ body .aa-uhead.is-sidebar .aa-uhead-title.is-collapsed-expand-cue {
 }
 
 /* Multi-tab sidebar groups keep Obsidian's 40px tab strip visible, so enforce a 106px floor that never clips Row 2 (▸ twirl) */
-body :is(.mod-right-split, .mod-left-split) .workspace-tabs:not(:has(.workspace-tab-header-container-inner > .workspace-tab-header:only-child)):has(> .workspace-tab-container > .workspace-leaf.mod-active > .workspace-leaf-content .aa-uhead.is-sidebar.is-sidebar-collapsed) {
+body :is(.mod-right-split, .mod-left-split) .workspace-tabs.aa-tabs-sidebar-collapsed:not(.aa-tabs-solo-aporia) {
   flex: 0 0 var(--aa-collapsed-sidebar-h, 108px);
   height: var(--aa-collapsed-sidebar-h, 108px);
   max-height: var(--aa-collapsed-sidebar-h, 108px);
@@ -7395,40 +7392,40 @@ body .aa-floating-suite-dock.is-workspace-dock {
 :is(.modal, .vertical-tab-content, .tzs-cc-header, .qs-header, .tpt-cc-header, .tct-header, .tct-brand-bar, .el-header, .vfs-header, .tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-header-card, .tpt-radar-head, .ao-header) {
   --aa-uh-card-accent: #a78bfa;
 }
-:is(.modal, .vertical-tab-content, .tzs-cc-header, .tzs-insp-head-card, .tzs-col-head-card):has(.aa-uhead[data-aa-tone="desk"]),
-:is(.modal, .vertical-tab-content, .tzs-cc-header, .tzs-insp-head-card, .tzs-col-head-card):has(.aa-uhead[data-aa-tone="zotero"]) { --aa-uh-card-accent: #f87171; }
-:is(.modal, .vertical-tab-content, .tzs-sent-head-card):has(.aa-uhead[data-aa-tone="sentinel"]),
-:is(.modal, .vertical-tab-content):has(.aa-uhead[data-aa-tone="doctor"]) { --aa-uh-card-accent: #34d399; }
-:is(.modal, .vertical-tab-content):has(.aa-uhead[data-aa-tone="notetaker"]) { --aa-uh-card-accent: #f59e0b; }
-:is(.modal, .vertical-tab-content, .qs-header):has(.aa-uhead[data-aa-tone="qual"]) { --aa-uh-card-accent: #e879f9; }
-:is(.modal, .vertical-tab-content, .tpt-cc-header, .tpt-radar-head):has(.aa-uhead[data-aa-tone="triage"]),
-:is(.modal, .vertical-tab-content, .tpt-cc-header):has(.aa-uhead[data-aa-tone="cc"]),
-:is(.modal, .vertical-tab-content, .tpt-radar-head):has(.aa-uhead[data-aa-tone="radar"]) { --aa-uh-card-accent: #38bdf8; }
-:is(.modal, .vertical-tab-content, .tct-header, .tct-brand-bar):has(.aa-uhead[data-aa-tone="constellation"]),
-:is(.modal, .vertical-tab-content, .vfs-header):has(.aa-uhead[data-aa-tone="fleet"]) { --aa-uh-card-accent: #a78bfa; }
-:is(.modal, .vertical-tab-content, .el-header):has(.aa-uhead[data-aa-tone="loom"]) { --aa-uh-card-accent: #fb923c; }
-:is(.modal, .vertical-tab-content, .cpa-header-card):has(.aa-uhead[data-aa-tone="provenance"]),
-:is(.modal, .vertical-tab-content, .cpa-header-card):has(.aa-uhead[data-aa-tone="shield"]) { --aa-uh-card-accent: #fbbf24; }
-:is(.modal, .vertical-tab-content, .ao-header):has(.aa-uhead[data-aa-tone="organon"]) { --aa-uh-card-accent: #c084fc; }
+[data-aa-host-tone="desk"],
+[data-aa-host-tone="zotero"] { --aa-uh-card-accent: #f87171; }
+[data-aa-host-tone="sentinel"],
+[data-aa-host-tone="doctor"] { --aa-uh-card-accent: #34d399; }
+[data-aa-host-tone="notetaker"] { --aa-uh-card-accent: #f59e0b; }
+[data-aa-host-tone="qual"] { --aa-uh-card-accent: #e879f9; }
+[data-aa-host-tone="triage"],
+[data-aa-host-tone="cc"],
+[data-aa-host-tone="radar"] { --aa-uh-card-accent: #38bdf8; }
+[data-aa-host-tone="constellation"],
+[data-aa-host-tone="fleet"] { --aa-uh-card-accent: #a78bfa; }
+[data-aa-host-tone="loom"] { --aa-uh-card-accent: #fb923c; }
+[data-aa-host-tone="provenance"],
+[data-aa-host-tone="shield"] { --aa-uh-card-accent: #fbbf24; }
+[data-aa-host-tone="organon"] { --aa-uh-card-accent: #c084fc; }
 
-body :is(.tzs-cc-header, .qs-header, .tpt-cc-header, .tct-header, .tct-brand-bar, .el-header, .vfs-header, .tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-header-card, .tpt-radar-head, .ao-header):has(> .aa-uhead) {
+body :is(.tzs-cc-header, .qs-header, .tpt-cc-header, .tct-header, .tct-brand-bar, .el-header, .vfs-header, .tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-header-card, .tpt-radar-head, .ao-header).aa-uhead-host-card {
   border-color: color-mix(in srgb, var(--aa-uh-card-accent, #a78bfa) 24%, var(--background-modifier-border));
   background: linear-gradient(180deg, rgba(15, 23, 42, 0.58) 0%, rgba(9, 14, 26, 0.72) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
 }
 
-body.theme-light :is(.tzs-cc-header, .qs-header, .tpt-cc-header, .tct-header, .tct-brand-bar, .el-header, .vfs-header, .tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-header-card, .tpt-radar-head, .ao-header):has(> .aa-uhead) {
+body.theme-light :is(.tzs-cc-header, .qs-header, .tpt-cc-header, .tct-header, .tct-brand-bar, .el-header, .vfs-header, .tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-header-card, .tpt-radar-head, .ao-header).aa-uhead-host-card {
   border-color: color-mix(in srgb, var(--aa-uh-card-accent, #6d28d9) 26%, #cbd5e1);
   background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
-body .modal:has(.aa-uhead) {
+body .modal.aa-modal-has-uhead {
   border: 1px solid color-mix(in srgb, var(--aa-uh-card-accent, #a78bfa) 32%, var(--background-modifier-border));
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.045);
 }
 
-body.theme-light .modal:has(.aa-uhead) {
+body.theme-light .modal.aa-modal-has-uhead {
   border-color: color-mix(in srgb, var(--aa-uh-card-accent, #6d28d9) 28%, #cbd5e1);
   box-shadow: 0 20px 52px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
@@ -7741,12 +7738,12 @@ body.theme-light .aa-cart-drawer-head {
 }
 
 /* Shared WCAG 2.1 AA :focus-visible Keyboard Focus Ring Across All Precision-Instrument Surfaces */
-body :is(.aa-uhead, .aa-floating-suite-popover, .aa-pipe-modal, .aa-cart-drawer, .aa-cart-lightbox-modal, .modal:has(.aa-uhead), .vertical-tab-content:has(.aa-uhead), .view-content:has(.aa-uhead), .tzs-cc-root, .tpt-cc-root, .qs-root, .tct-view-root, .el-root, .cpa-view, .ao-view-root, .vfs-matrix-root) :is(button, button:not(.clickable-icon), [role="button"], a, summary, input[type="checkbox"]):focus-visible {
+body :is(.aa-uhead, .aa-floating-suite-popover, .aa-pipe-modal, .aa-cart-drawer, .aa-cart-lightbox-modal, .aa-modal-has-uhead, .aa-vtc-has-uhead, .aa-vc-has-uhead, .tzs-cc-root, .tpt-cc-root, .qs-root, .tct-view-root, .el-root, .cpa-view, .ao-view-root, .vfs-matrix-root) :is(button, button:not(.clickable-icon), [role="button"], a, summary, input[type="checkbox"]):focus-visible {
   outline: 2px solid var(--aa-uh-card-accent, var(--aa-uh-title-c, #a78bfa));
   outline-offset: 2px;
 }
 
-body.theme-light :is(.aa-uhead, .aa-floating-suite-popover, .aa-pipe-modal, .aa-cart-drawer, .aa-cart-lightbox-modal, .modal:has(.aa-uhead), .vertical-tab-content:has(.aa-uhead), .view-content:has(.aa-uhead), .tzs-cc-root, .tpt-cc-root, .qs-root, .tct-view-root, .el-root, .cpa-view, .ao-view-root, .vfs-matrix-root) :is(button, button:not(.clickable-icon), [role="button"], a, summary, input[type="checkbox"]):focus-visible {
+body.theme-light :is(.aa-uhead, .aa-floating-suite-popover, .aa-pipe-modal, .aa-cart-drawer, .aa-cart-lightbox-modal, .aa-modal-has-uhead, .aa-vtc-has-uhead, .aa-vc-has-uhead, .tzs-cc-root, .tpt-cc-root, .qs-root, .tct-view-root, .el-root, .cpa-view, .ao-view-root, .vfs-matrix-root) :is(button, button:not(.clickable-icon), [role="button"], a, summary, input[type="checkbox"]):focus-visible {
   outline-color: var(--aa-uh-title-c, #5b21b6);
 }
 
