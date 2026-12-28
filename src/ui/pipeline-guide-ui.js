@@ -1911,12 +1911,22 @@ function renderSuiteCompanionDock(host, app, opts) {
   return dock;
 }
 
-function installBarBelowTooltipGuard(barEl, hostDoc) {
+function installBarBelowTooltipGuard(barEl, hostDoc, cueEl) {
   if (!barEl || !hostDoc || !hostDoc.body || typeof MutationObserver !== "function") {
     return () => {};
   }
   const win = hostDoc.defaultView || (typeof window !== "undefined" ? window : null);
   let activeTipTarget = null;
+  let activeCueHovered = false;
+  try {
+    if (cueEl && typeof cueEl.matches === "function" && cueEl.matches(":hover")) {
+      activeCueHovered = true;
+    }
+  } catch (_) {}
+  const cueLabel =
+    cueEl && typeof cueEl.getAttribute === "function"
+      ? String(cueEl.getAttribute("aria-label") || "").trim()
+      : "";
   const resolveBarTipOwner = (node) => {
     if (!node || typeof barEl.contains !== "function" || !barEl.contains(node)) return null;
     let cur = node;
@@ -1929,13 +1939,43 @@ function installBarBelowTooltipGuard(barEl, hostDoc) {
     }
     return null;
   };
+  const isCueTipActive = (tipEl) => {
+    if (!cueEl || cueEl.isConnected === false) return false;
+    if (activeCueHovered || hostDoc.activeElement === cueEl) return true;
+    if (cueLabel && tipEl && String(tipEl.textContent || "").trim() === cueLabel) return true;
+    return false;
+  };
   const alignTooltipBelowBar = (tipEl) => {
     if (!tipEl || !barEl || barEl.isConnected === false || tipEl.isConnected === false) return;
+    if (typeof barEl.getBoundingClientRect !== "function" || typeof tipEl.getBoundingClientRect !== "function") return;
     const owner =
       (activeTipTarget && barEl.contains(activeTipTarget) ? activeTipTarget : null) ||
       resolveBarTipOwner(hostDoc.activeElement);
-    if (!owner) return;
-    if (typeof barEl.getBoundingClientRect !== "function" || typeof tipEl.getBoundingClientRect !== "function") return;
+    if (!owner) {
+      if (!isCueTipActive(tipEl) || typeof cueEl.getBoundingClientRect !== "function") return;
+      const cueRect = cueEl.getBoundingClientRect();
+      const barRect = barEl.getBoundingClientRect();
+      const tipRect = tipEl.getBoundingClientRect();
+      if (!cueRect || cueRect.height <= 0 || !tipRect || tipRect.height <= 0) return;
+      const aboveCueTop = Math.round(cueRect.top - tipRect.height - 6);
+      if (aboveCueTop >= 2) {
+        if (tipEl.classList) {
+          tipEl.classList.remove("mod-left", "mod-right");
+          tipEl.classList.add("mod-top");
+        }
+        if (tipEl.style && tipRect.bottom > cueRect.top - 2) {
+          tipEl.style.top = aboveCueTop + "px";
+        }
+      } else if (barRect && barRect.height > 0) {
+        if (tipEl.classList) {
+          tipEl.classList.remove("mod-top", "mod-left", "mod-right");
+        }
+        if (tipEl.style) {
+          tipEl.style.top = Math.round(barRect.bottom + 8) + "px";
+        }
+      }
+      return;
+    }
     const barRect = barEl.getBoundingClientRect();
     const tipRect = tipEl.getBoundingClientRect();
     if (!barRect || barRect.height <= 0 || !tipRect || tipRect.height <= 0) return;
@@ -1971,6 +2011,7 @@ function installBarBelowTooltipGuard(barEl, hostDoc) {
     const t = resolveBarTipOwner(ev && ev.target);
     if (t) {
       activeTipTarget = t;
+      activeCueHovered = false;
       setTimeout(sweepExisting, 0);
     }
   };
@@ -1983,8 +2024,20 @@ function installBarBelowTooltipGuard(barEl, hostDoc) {
       if (next) activeTipTarget = next;
     }
   };
+  const onCueOver = () => {
+    activeCueHovered = true;
+    activeTipTarget = null;
+    setTimeout(sweepExisting, 0);
+  };
+  const onCueOut = (ev) => {
+    const rel = ev && ev.relatedTarget;
+    if (!rel || !cueEl || (rel !== cueEl && !(typeof cueEl.contains === "function" && cueEl.contains(rel)))) {
+      activeCueHovered = false;
+    }
+  };
   const mo = new MutationObserver((muts) => {
-    if (!activeTipTarget && !resolveBarTipOwner(hostDoc.activeElement)) return;
+    const hasOwner = Boolean(activeTipTarget || resolveBarTipOwner(hostDoc.activeElement) || activeCueHovered || (cueEl && hostDoc.activeElement === cueEl) || cueLabel);
+    if (!hasOwner) return;
     for (let i = 0; i < muts.length; i++) {
       const added = muts[i].addedNodes;
       if (!added) continue;
@@ -2001,15 +2054,28 @@ function installBarBelowTooltipGuard(barEl, hostDoc) {
     barEl.addEventListener("focusin", onOver, true);
     barEl.addEventListener("mouseleave", onOut, false);
     barEl.addEventListener("focusout", onOut, true);
+    if (cueEl && typeof cueEl.addEventListener === "function") {
+      cueEl.addEventListener("mouseover", onCueOver, true);
+      cueEl.addEventListener("focusin", onCueOver, true);
+      cueEl.addEventListener("mouseleave", onCueOut, false);
+      cueEl.addEventListener("focusout", onCueOut, true);
+    }
     mo.observe(hostDoc.body, { childList: true });
   } catch (_) {}
   return () => {
     activeTipTarget = null;
+    activeCueHovered = false;
     try { mo.disconnect(); } catch (_) {}
     try { barEl.removeEventListener("mouseover", onOver, true); } catch (_) {}
     try { barEl.removeEventListener("focusin", onOver, true); } catch (_) {}
     try { barEl.removeEventListener("mouseleave", onOut, false); } catch (_) {}
     try { barEl.removeEventListener("focusout", onOut, true); } catch (_) {}
+    if (cueEl && typeof cueEl.removeEventListener === "function") {
+      try { cueEl.removeEventListener("mouseover", onCueOver, true); } catch (_) {}
+      try { cueEl.removeEventListener("focusin", onCueOver, true); } catch (_) {}
+      try { cueEl.removeEventListener("mouseleave", onCueOut, false); } catch (_) {}
+      try { cueEl.removeEventListener("focusout", onCueOut, true); } catch (_) {}
+    }
   };
 }
 
@@ -2751,7 +2817,7 @@ function renderUnifiedHeader(host, app, opts) {
       }
       pop.__aaOwnerRoot = rootEl;
       pop.__aaIsPinned = isPinned;
-      const cleanupPopBarTips = installBarBelowTooltipGuard(pop, hostDoc);
+      const cleanupPopBarTips = installBarBelowTooltipGuard(pop, hostDoc, cueEl);
 
       let dockHost = pop;
       if (isWorkspace) {
@@ -3110,6 +3176,8 @@ function renderUnifiedHeader(host, app, opts) {
           "aria-expanded": "false",
           "aria-pressed": "false",
           "aria-label": "Toggle Aporia Atelier companion apps",
+          "data-tooltip-position": "top",
+          "data-tooltip-delay": "160",
         },
       });
       attachFloatingSuitePopover({
@@ -3189,6 +3257,8 @@ function renderUnifiedHeader(host, app, opts) {
             "aria-expanded": "false",
             "aria-pressed": "false",
             "aria-label": "Toggle Aporia Atelier companion apps",
+            "data-tooltip-position": "top",
+            "data-tooltip-delay": "160",
           },
         });
         attachFloatingSuitePopover({
@@ -3727,6 +3797,7 @@ function renderUnifiedHeader(host, app, opts) {
             "aria-expanded": "false",
             "aria-pressed": "false",
             "aria-label": "Toggle Aporia Atelier companion apps",
+            "data-tooltip-position": "top",
             "data-tooltip-delay": "160",
           },
         });
@@ -10439,7 +10510,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 6;
+const RIBBON_CONSOLIDATOR_VERSION = 7;
 const APORIA_UNIFIED_ORB_TIP =
   "Aporia Atelier — Click for L0 → L5 Suite & Active Study menu · Shift+Click for Command Center";
 const APORIA_RIBBON_ORB_TIP =
