@@ -3611,7 +3611,14 @@ function renderUnifiedHeader(host, app, opts) {
       const dtype = hdrs && hdrs.length === 1 && typeof hdrs[0].getAttribute === "function"
         ? String(hdrs[0].getAttribute("data-type") || "")
         : "";
-      const isSolo = Boolean(hdrs && hdrs.length === 1 && APORIA_SOLO_SIDEBAR_TYPES.has(dtype));
+      const isTopSplitGroup = Boolean(
+        tabsNode.classList &&
+          typeof tabsNode.classList.contains === "function" &&
+          (tabsNode.classList.contains("mod-top") ||
+            tabsNode.classList.contains("mod-top-right-space") ||
+            tabsNode.classList.contains("mod-top-left-space"))
+      );
+      const isSolo = Boolean(!isTopSplitGroup && hdrs && hdrs.length === 1 && APORIA_SOLO_SIDEBAR_TYPES.has(dtype));
       toggleClassSafe(tabsNode, "aa-tabs-solo-aporia", isSolo);
       return isSolo;
     };
@@ -11113,7 +11120,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 13;
+const RIBBON_CONSOLIDATOR_VERSION = 14;
 const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
   "taxonomy-pdf-triage",
   "taxonomy-zotero-sync",

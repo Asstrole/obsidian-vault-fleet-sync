@@ -6636,8 +6636,8 @@ body.theme-light .aa-uhead.is-sidebar button.aa-uhead-stack-btn:not(.clickable-i
   color: var(--aa-uh-title-c, #1e1b4b);
 }
 
-/* Reclaim 40px empty Obsidian tab-header bar whenever ANY Aporia sidebar card is solo-stacked in its own split slot */
-body :is(.mod-right-split, .mod-left-split) .workspace-tabs.aa-tabs-solo-aporia > .workspace-tab-header-container {
+/* Reclaim 40px empty Obsidian tab-header bar on stacked lower solo Aporia sidebar cards (keeping .mod-top visible so top cards align with workspace tabs and clear frameless window controls) */
+body :is(.mod-right-split, .mod-left-split) .workspace-tabs.aa-tabs-solo-aporia:not(.mod-top):not(.mod-top-right-space):not(.mod-top-left-space) > .workspace-tab-header-container {
   display: none;
 }
 
