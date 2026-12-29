@@ -4495,12 +4495,16 @@ function isBlockedIrbFile(f) {
 }
 
 const UNIFIED_IRB_SCHEMA_RE =
-  /aporia-irb-shield-v1|peekRealNamesLocally|"schemaVersion"\s*:\s*"irb-key|"pseudonyms"\s*:\s*\[|"(?:real|realName|original)"\s*:\s*"[^"]+"\s*,\s*"(?:pseudonym|token|code)"\s*:/i;
+  /aporia-irb-shield-v1|peekRealNamesLocally|"schemaVersion"\s*:\s*"irb-key|"pseudonyms"\s*:\s*\[|"(?:realToPseudo|pseudoToReal)"\s*:\s*\{|"(?:real|realName|original)"\s*:\s*"[^"]+"\s*,\s*"(?:pseudonym|token|code)"\s*:/i;
 
-function containsIrbShieldSchemaText(bytes) {
+function containsIrbShieldSchemaText(bytesOrStr) {
   try {
-    if (!bytes || !bytes.length || typeof TextDecoder !== "function") return false;
-    const sample = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, Math.min(bytes.length, 32768)));
+    if (!bytesOrStr) return false;
+    if (typeof bytesOrStr === "string") {
+      return UNIFIED_IRB_SCHEMA_RE.test(bytesOrStr.slice(0, 32768));
+    }
+    if (!bytesOrStr.length || typeof bytesOrStr.subarray !== "function" || typeof TextDecoder !== "function") return false;
+    const sample = new TextDecoder("utf-8", { fatal: false }).decode(bytesOrStr.subarray(0, Math.min(bytesOrStr.length, 32768)));
     return UNIFIED_IRB_SCHEMA_RE.test(sample);
   } catch (_) {
     return false;
@@ -4599,6 +4603,9 @@ function getObsidianCaptureCartStore(app) {
   if (!store.items.__aaIsCartProxy) {
     store.items = wrapReactiveObsidianCartArray(store.items, store);
   }
+  if (!store.lastActiveCompartment) {
+    store.lastActiveCompartment = "snaps";
+  }
   try {
     const effApp = app || store._appRef;
     const orgPlug = effApp && effApp.plugins && effApp.plugins.plugins && effApp.plugins.plugins["atelier-organon"];
@@ -4613,7 +4620,482 @@ function getObsidianCaptureCartStore(app) {
       }
     }
   } catch (_) {}
+  ensureUniversalShareKitRegistryBridge(app || store._appRef);
   return store;
+}
+
+function getObsidianShareKitCartStore(app) {
+  const g = typeof window !== "undefined" ? window : globalThis;
+  const existing =
+    (app && app.__aporiaShareKitCartStore && Array.isArray(app.__aporiaShareKitCartStore.items) && app.__aporiaShareKitCartStore) ||
+    (g && g.__aporiaShareKitCartStore && Array.isArray(g.__aporiaShareKitCartStore.items) && g.__aporiaShareKitCartStore) ||
+    null;
+  const store = existing || {
+    items: [],
+  };
+  if (app && typeof app === "object") {
+    store._appRef = app;
+    app.__aporiaShareKitCartStore = store;
+  }
+  if (g && typeof g === "object") {
+    g.__aporiaShareKitCartStore = store;
+  }
+  store._notifyFn = () => notifyCaptureCartChanged(store._appRef || app);
+  if (!store.items.__aaIsCartProxy) {
+    store.items = wrapReactiveObsidianCartArray(store.items, store);
+  }
+  return store;
+}
+
+function pulseObsidianShareCartButtons(app) {
+  try {
+    const docs = collectWorkspaceOpenDocs(app, typeof document !== "undefined" ? document : null);
+    for (const d of docs) {
+      if (!d || typeof d.querySelectorAll !== "function") continue;
+      const w = d.defaultView || (typeof window !== "undefined" ? window : null);
+      const btns = d.querySelectorAll("button.aa-capture-cart-btn");
+      for (let i = 0; i < btns.length; i++) {
+        const b = btns[i];
+        if (!b || !b.classList) continue;
+        b.classList.remove("is-share-pulse");
+        void b.offsetWidth;
+        b.classList.add("is-share-pulse");
+        scheduleInWin(w, () => {
+          try { b.classList.remove("is-share-pulse"); } catch (_) {}
+        }, 720);
+      }
+    }
+  } catch (_) {}
+}
+
+function ensureUniversalShareKitRegistryBridge(app) {
+  try {
+    const g = typeof window !== "undefined" ? window : globalThis;
+    if (!g || typeof g !== "object") return;
+    if (!g.__researcherSuiteRegistry || typeof g.__researcherSuiteRegistry !== "object") return;
+    const reg = g.__researcherSuiteRegistry;
+    if (typeof reg.stageAssetsInShareKit !== "function") {
+      reg.stageAssetsInShareKit = (pathsOrEntries, opts) => stageUniversalShareKitAssets(app, pathsOrEntries, opts);
+      reg.stageAssetsInShareKit.__aaIsUniversalFallback = true;
+    }
+    reg.getUniversalShareKitCart = () => getObsidianShareKitCartStore(app).items.slice();
+    reg.stageUniversalShareKitAssets = (pathsOrEntries, opts) => stageUniversalShareKitAssets(app, pathsOrEntries, opts);
+    reg.unstageUniversalShareKitAssets = (idsOrPaths, opts) => unstageUniversalShareKitAssets(app, idsOrPaths, opts);
+    reg.clearUniversalShareKitCart = (opts) => clearUniversalShareKitCart(app, opts);
+  } catch (_) {}
+}
+
+async function hydrateObsidianShareKitItemContent(app, item) {
+  if (!item || typeof item !== "object") return "";
+  if (typeof item.content === "string" && item.content.length > 0) return item.content;
+  if (!item.path || !app || !app.vault || typeof app.vault.getAbstractFileByPath !== "function") return "";
+  try {
+    const af = app.vault.getAbstractFileByPath(item.path);
+    if (!af || af.children) return "";
+    const sz = (af.stat && af.stat.size) || 0;
+    if (sz > 0) item.sizeBytes = sz;
+    if (sz > 4 * 1024 * 1024) return "";
+    if (/\.(?:md|txt|qdc|json|csv|bib|svg|tex|qmd|typ|html?|xml|yaml|yml)$/i.test(af.name || item.path)) {
+      const readFn = typeof app.vault.cachedRead === "function" ? app.vault.cachedRead.bind(app.vault) : app.vault.read.bind(app.vault);
+      const txt = await readFn(af);
+      if (containsIrbShieldSchemaText(txt)) {
+        item._irbBlockedContent = true;
+        return "";
+      }
+      item.content = String(txt || "");
+      return item.content;
+    }
+  } catch (_) {}
+  return "";
+}
+
+async function stageUniversalShareKitAssets(app, entriesOrPaths, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const rawList = Array.isArray(entriesOrPaths) ? entriesOrPaths : [entriesOrPaths];
+  const shareStore = getObsidianShareKitCartStore(app);
+  const capStore = getObsidianCaptureCartStore(app);
+  const doc = (o.targetDoc && o.targetDoc.body) ? o.targetDoc : getDoc(o.sourceEl);
+
+  const stagedIds = [];
+  const stagedVaultPaths = [];
+  let blockedIrbCount = 0;
+
+  for (let i = 0; i < rawList.length; i++) {
+    const entry = rawList[i];
+    if (!entry) continue;
+    let id = "";
+    let relPath = "";
+    let fileName = "";
+    let title = "";
+    let ext = ".md";
+    let content = "";
+    let stageId = String(o.stageId || "").trim();
+    let sourceLabel = String(o.sourceLabel || "").trim();
+    let tags = [];
+    let sizeBytes = 0;
+
+    if (typeof entry === "string") {
+      relPath = entry.replace(/\\/g, "/").replace(/^\/+/, "").trim();
+      if (!relPath) continue;
+      if (pipeCore.isShareKitBlockedIrbPath(relPath)) {
+        blockedIrbCount++;
+        continue;
+      }
+      id = relPath;
+      fileName = relPath.split("/").pop() || relPath;
+      const dotIdx = fileName.lastIndexOf(".");
+      ext = dotIdx >= 0 ? fileName.slice(dotIdx).toLowerCase() : ".md";
+      title = fileName;
+      if (app && app.vault && typeof app.vault.getAbstractFileByPath === "function") {
+        const af = app.vault.getAbstractFileByPath(relPath);
+        if (af && af.stat && af.stat.size) sizeBytes = af.stat.size;
+      }
+    } else if (typeof entry === "object") {
+      relPath = String(entry.path || entry.filePath || "").replace(/\\/g, "/").replace(/^\/+/, "").trim();
+      fileName = String(entry.fileName || entry.filename || (relPath ? relPath.split("/").pop() : "") || entry.title || "deliverable.md").trim();
+      const checkTarget = relPath || fileName || String(entry.title || "");
+      if (pipeCore.isShareKitBlockedIrbPath(checkTarget)) {
+        blockedIrbCount++;
+        continue;
+      }
+      const rawText = typeof entry.content === "string"
+        ? entry.content
+        : (typeof entry.virtualTextContent === "string" ? entry.virtualTextContent : "");
+      if (rawText && containsIrbShieldSchemaText(rawText)) {
+        blockedIrbCount++;
+        continue;
+      }
+      content = rawText;
+      const dotIdx = fileName.lastIndexOf(".");
+      ext = String(entry.ext || (dotIdx >= 0 ? fileName.slice(dotIdx) : ".md")).toLowerCase();
+      if (!ext.startsWith(".")) ext = "." + ext;
+      if (!/\.[a-z0-9]+$/i.test(fileName)) fileName += ext;
+      title = String(entry.title || fileName).trim();
+      id = relPath || String(entry.id || ("virtual:" + fileName.replace(/[^a-zA-Z0-9._-]+/g, "_"))).trim();
+      stageId = String(entry.stageId || stageId || "").trim();
+      sourceLabel = String(entry.sourceLabel || entry.sourcePlugin || entry.collection || sourceLabel || "").trim();
+      tags = Array.isArray(entry.tags) ? entry.tags.slice() : [];
+      sizeBytes = Number(entry.sizeBytes) || (content ? content.length : 0);
+    }
+
+    if (!id) continue;
+    const existingIdx = shareStore.items.findIndex((x) => x && x.id === id);
+    const record = {
+      id,
+      path: relPath,
+      fileName,
+      title,
+      ext,
+      content,
+      sizeBytes,
+      stageId,
+      sourceLabel,
+      tags,
+      stagedAt: Date.now(),
+    };
+    if (existingIdx >= 0) {
+      const prev = shareStore.items[existingIdx];
+      if (!record.content && prev && prev.content) record.content = prev.content;
+      if (!record.sizeBytes && prev && prev.sizeBytes) record.sizeBytes = prev.sizeBytes;
+      shareStore.items.splice(existingIdx, 1, record);
+    } else {
+      shareStore.items.push(record);
+    }
+    stagedIds.push(id);
+    if (relPath) stagedVaultPaths.push(relPath);
+  }
+
+  if (blockedIrbCount > 0 && !o.silent) {
+    showWindowAwareNotice(doc, `🛡️ IRB Shield blocked ${blockedIrbCount} local-only / pseudonym-key file(s) from entering the Share Kit.`);
+  }
+  if (!stagedIds.length) {
+    return { ok: false, stagedPaths: [], totalStagedCount: shareStore.items.length };
+  }
+
+  capStore.lastActiveCompartment = "share";
+  notifyCaptureCartChanged(app);
+  if (!o.skipPulse) {
+    pulseObsidianShareCartButtons(app);
+  }
+
+  // Async content hydration + fail-closed inner IRB schema scan for vault paths
+  for (const id of stagedIds) {
+    const item = shareStore.items.find((x) => x && x.id === id);
+    if (item && item.path && !item.content) {
+      void hydrateObsidianShareKitItemContent(app, item).then(() => {
+        if (item._irbBlockedContent) {
+          void unstageUniversalShareKitAssets(app, [item.id], { silent: true });
+          showWindowAwareNotice(doc, `🛡️ IRB Shield removed "${item.fileName}" — detected restricted pseudonym schema inside file.`);
+          return;
+        }
+        notifyCaptureCartChanged(app);
+      });
+    }
+  }
+
+  // Forward-sync to Taxonomy Triage Command Center when installed (re-entrancy guarded)
+  if (!o._fromTriageSync && stagedVaultPaths.length > 0 && app && app.plugins && app.plugins.plugins) {
+    const tpt = app.plugins.plugins["taxonomy-pdf-triage"];
+    if (tpt && !tpt._syncingUniversalShareCart) {
+      try {
+        tpt._syncingUniversalShareCart = true;
+        if (!tpt._sharedCartStagedAssetIds) tpt._sharedCartStagedAssetIds = new Set();
+        for (const p of stagedVaultPaths) tpt._sharedCartStagedAssetIds.add(p);
+        const leaves = app.workspace && typeof app.workspace.getLeavesOfType === "function"
+          ? (app.workspace.getLeavesOfType("taxonomy-command-center") || []).concat(app.workspace.getLeavesOfType("tpt-command-center") || [])
+          : [];
+        for (const lf of leaves) {
+          const v = lf && lf.view;
+          if (v && typeof v.stageAssets === "function") {
+            v.stageAssets(stagedVaultPaths, { skipUniversalSync: true });
+          }
+        }
+      } catch (_) {
+      } finally {
+        tpt._syncingUniversalShareCart = false;
+      }
+    }
+  }
+
+  const tptPlugin = app && app.plugins && app.plugins.plugins && app.plugins.plugins["taxonomy-pdf-triage"];
+  if ((o.openShareStudio || o.openShareKit) && tptPlugin && typeof tptPlugin.openCommandCenter === "function") {
+    await tptPlugin.openCommandCenter("share");
+  } else if (o.openCartDrawer || ((o.openDrawer || o.openShareStudio || o.openShareKit) && !tptPlugin)) {
+    openCaptureCartDrawer(app, { sourceEl: o.sourceEl, targetDoc: doc, initialCompartment: "share", toggle: false });
+  }
+
+  if (!o.silent) {
+    const names = stagedIds.map((s) => s.split("/").pop() || s);
+    const summary = names.length === 1 ? names[0] : `${names.length} deliverable(s)`;
+    const prefix = o.sourceLabel ? `${o.sourceLabel}: ` : "";
+    showWindowAwareNotice(doc, `🎁 ${prefix}Staged ${summary} in Share Kit (${shareStore.items.length} in 🛒 Cart).`);
+  }
+  return { ok: true, stagedPaths: stagedIds, totalStagedCount: shareStore.items.length };
+}
+
+function unstageUniversalShareKitAssets(app, idsOrPaths, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const rawList = Array.isArray(idsOrPaths) ? idsOrPaths : [idsOrPaths];
+  const targets = new Set(rawList.map((x) => String(x || "").replace(/\\/g, "/").replace(/^\/+/, "").trim()).filter(Boolean));
+  if (!targets.size) return;
+  const shareStore = getObsidianShareKitCartStore(app);
+  for (let i = shareStore.items.length - 1; i >= 0; i--) {
+    const it = shareStore.items[i];
+    if (it && (targets.has(it.id) || (it.path && targets.has(it.path)))) {
+      shareStore.items.splice(i, 1);
+    }
+  }
+  notifyCaptureCartChanged(app);
+
+  if (!o._fromTriageSync && app && app.plugins && app.plugins.plugins) {
+    const tpt = app.plugins.plugins["taxonomy-pdf-triage"];
+    if (tpt && !tpt._syncingUniversalShareCart) {
+      try {
+        tpt._syncingUniversalShareCart = true;
+        const arr = Array.from(targets);
+        if (tpt._sharedCartStagedAssetIds) {
+          for (const p of arr) tpt._sharedCartStagedAssetIds.delete(p);
+        }
+        const leaves = app.workspace && typeof app.workspace.getLeavesOfType === "function"
+          ? (app.workspace.getLeavesOfType("taxonomy-command-center") || []).concat(app.workspace.getLeavesOfType("tpt-command-center") || [])
+          : [];
+        for (const lf of leaves) {
+          const v = lf && lf.view;
+          if (v && typeof v.unstageAssets === "function") {
+            v.unstageAssets(arr, { skipUniversalSync: true });
+          }
+        }
+      } catch (_) {
+      } finally {
+        tpt._syncingUniversalShareCart = false;
+      }
+    }
+  }
+}
+
+function clearUniversalShareKitCart(app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const shareStore = getObsidianShareKitCartStore(app);
+  shareStore.items.splice(0, shareStore.items.length);
+  notifyCaptureCartChanged(app);
+
+  if (!o._fromTriageSync && app && app.plugins && app.plugins.plugins) {
+    const tpt = app.plugins.plugins["taxonomy-pdf-triage"];
+    if (tpt && !tpt._syncingUniversalShareCart) {
+      try {
+        tpt._syncingUniversalShareCart = true;
+        if (tpt._sharedCartStagedAssetIds) tpt._sharedCartStagedAssetIds.clear();
+        const leaves = app.workspace && typeof app.workspace.getLeavesOfType === "function"
+          ? (app.workspace.getLeavesOfType("taxonomy-command-center") || []).concat(app.workspace.getLeavesOfType("tpt-command-center") || [])
+          : [];
+        for (const lf of leaves) {
+          const v = lf && lf.view;
+          if (v && typeof v.clearStagedAssets === "function") {
+            v.clearStagedAssets({ skipUniversalSync: true });
+          }
+        }
+      } catch (_) {
+      } finally {
+        tpt._syncingUniversalShareCart = false;
+      }
+    }
+  }
+}
+
+function openShareKitItemLightbox(app, item, targetDoc) {
+  const d = (targetDoc && targetDoc.body) ? targetDoc : (typeof document !== "undefined" ? document : null);
+  if (!d || !d.body || !item) return null;
+  const win = d.defaultView || (typeof window !== "undefined" ? window : null);
+  const existing = typeof d.querySelector === "function" ? d.querySelector(".aa-cart-lightbox-backdrop") : null;
+  if (existing) {
+    if (typeof existing.__aaCloseLightbox === "function") existing.__aaCloseLightbox();
+    else if (existing.parentNode) existing.parentNode.removeChild(existing);
+  }
+  const backdrop = d.body.createDiv({ cls: "aa-cart-lightbox-backdrop" });
+  const modal = backdrop.createDiv({ cls: "aa-cart-lightbox-modal aa-share-lightbox-modal" });
+  const head = modal.createDiv({ cls: "aa-cart-lightbox-head" });
+  const stageMeta = pipeCore.inferShareKitStageMeta(item);
+  const titleWrap = head.createDiv({ cls: "aa-cart-lightbox-title" });
+  titleWrap.createSpan({ cls: "aa-share-stage-pill", text: stageMeta.stageCode, attr: { "data-aa-tone": stageMeta.tone } });
+  titleWrap.createSpan({ text: " " + (item.title || item.fileName || "Staged Deliverable") });
+  titleWrap.createSpan({ cls: "aa-cart-pill is-ok", text: "🛡️ IRB Cleared" });
+
+  const acts = head.createDiv({ cls: "aa-cart-lightbox-acts" });
+  const cpBtn = acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "📋 Copy Text" });
+  const dlBtn = acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "💾 Download" });
+  const closeBtn = acts.createEl("button", { type: "button", cls: "aa-cart-drawer-close", text: "×" });
+
+  const stage = modal.createDiv({ cls: "aa-cart-lightbox-stage aa-share-lightbox-stage" });
+  const renderPreview = (txt) => {
+    stage.empty();
+    const isSvg = (item.ext === ".svg" || /\.svg$/i.test(item.fileName || "")) && /<svg[\s>]/i.test(txt);
+    if (isSvg) {
+      const svgHost = stage.createDiv({ cls: "aa-share-svg-preview-full" });
+      appendSafeSvg(svgHost, txt);
+      return;
+    }
+    stage.createEl("pre", {
+      cls: "aa-share-lightbox-pre",
+      text: txt || "(Binary archive or empty file — click 💾 Download to save locally.)",
+    });
+  };
+
+  renderPreview(item.content || "Loading preview…");
+  if (!item.content && item.path) {
+    void hydrateObsidianShareKitItemContent(app, item).then((loaded) => {
+      if (backdrop.isConnected) renderPreview(loaded);
+    });
+  }
+
+  cpBtn.addEventListener("click", () => {
+    copyTextInHostWindow(item.content || item.path || item.title || "", d);
+    showWindowAwareNotice(d, `📋 Copied "${item.fileName || item.title}" to clipboard.`);
+  });
+  dlBtn.addEventListener("click", () => {
+    try {
+      const blob = new Blob([item.content || ""], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = d.createElement("a");
+      a.href = url;
+      a.download = item.fileName || "deliverable.md";
+      d.body.appendChild(a);
+      a.click();
+      d.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showWindowAwareNotice(d, `💾 Downloaded ${item.fileName || "deliverable.md"}`);
+    } catch (_) {}
+  });
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    if (win && typeof win.removeEventListener === "function") {
+      try { win.removeEventListener("keydown", onKey, true); } catch (_) {}
+      try { win.removeEventListener("pagehide", close, false); } catch (_) {}
+    }
+    if (backdrop.__aaCloseLightbox === close) backdrop.__aaCloseLightbox = null;
+    if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+  };
+  backdrop.__aaCloseLightbox = close;
+  const onKey = (ev) => {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+      close();
+    }
+  };
+  if (win && typeof win.addEventListener === "function") {
+    win.addEventListener("keydown", onKey, true);
+    win.addEventListener("pagehide", close, false);
+  }
+  closeBtn.addEventListener("click", close);
+  backdrop.addEventListener("click", (ev) => {
+    if (ev.target === backdrop) close();
+  });
+  return { close };
+}
+
+async function downloadObsidianShareKitZip(app, items, doc) {
+  const list = Array.isArray(items) ? items.slice() : [];
+  if (!list.length) return false;
+  const d = doc || (typeof document !== "undefined" ? document : null);
+  const zipEntries = [];
+  const safeManifestItems = [];
+
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    if (!it) continue;
+    if (pipeCore.isShareKitBlockedIrbPath(it.path || it.fileName || it.title)) continue;
+    let bytes = null;
+    let textContent = typeof it.content === "string" ? it.content : "";
+    if (!textContent && it.path && app && app.vault && typeof app.vault.getAbstractFileByPath === "function") {
+      const af = app.vault.getAbstractFileByPath(it.path);
+      if (af && !af.children) {
+        if (/\.(?:qdpx|zip|pdf|png|jpe?g|webp|apkg|docx)$/i.test(af.name || it.path) && typeof app.vault.readBinary === "function") {
+          try {
+            const ab = await app.vault.readBinary(af);
+            if (ab) bytes = new Uint8Array(ab);
+          } catch (_) {}
+        } else {
+          textContent = await hydrateObsidianShareKitItemContent(app, it);
+        }
+      }
+    }
+    if (textContent && containsIrbShieldSchemaText(textContent)) continue;
+    const entryName = pipeCore.sanitizeShareZipEntryName(it.fileName || it.path || it.title, safeManifestItems.length);
+    safeManifestItems.push(Object.assign({}, it, { content: textContent, sizeBytes: bytes ? bytes.length : textContent.length }));
+    zipEntries.push(bytes ? { name: entryName, bytes } : { name: entryName, content: textContent });
+  }
+
+  if (!zipEntries.length) {
+    showWindowAwareNotice(d, "🛡️ No IRB-cleared deliverables available to bundle.");
+    return false;
+  }
+  const stamp = new Date().toISOString().slice(0, 10);
+  const vaultName = (app && app.vault && typeof app.vault.getName === "function" && app.vault.getName()) || "Obsidian Vault";
+  const manifestMd = pipeCore.buildShareKitManifestMarkdown(safeManifestItems, {
+    dateISO: stamp,
+    hostLabel: `Aporia Atelier · Obsidian (${vaultName})`,
+  });
+  zipEntries.unshift({ name: "00_SHARE_KIT_MANIFEST.md", content: manifestMd });
+
+  const zipBytes = pipeCore.buildPureStoreZipBytes(zipEntries);
+  if (d && d.body && typeof Blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+    const blob = new Blob([zipBytes], { type: "application/zip" });
+    const url = URL.createObjectURL(blob);
+    const a = d.createElement("a");
+    a.href = url;
+    a.download = `Aporia_Colleague_Share_Kit_${stamp}.zip`;
+    d.body.appendChild(a);
+    a.click();
+    d.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showWindowAwareNotice(d, `📦 Downloaded Aporia_Colleague_Share_Kit_${stamp}.zip (${safeManifestItems.length} deliverable${safeManifestItems.length === 1 ? "" : "s"} + manifest).`);
+    return true;
+  }
+  return false;
 }
 
 function pruneStaleCaptureCartListeners(store) {
@@ -5937,6 +6419,13 @@ function openCaptureCartDrawer(app, opts) {
   }
 
   const store = getObsidianCaptureCartStore(app);
+  const shareStore = getObsidianShareKitCartStore(app);
+  let activeCompartment =
+    o.initialCompartment === "share" || o.initialCompartment === "snaps"
+      ? o.initialCompartment
+      : shareStore.items.length > 0 && (store.lastActiveCompartment === "share" || store.items.length === 0)
+      ? "share"
+      : "snaps";
   let editingId = null;
 
   const backdrop = doc.body.createDiv
@@ -6297,16 +6786,41 @@ function openCaptureCartDrawer(app, opts) {
     widthResizer.addEventListener("mousedown", startDrawerResize);
 
     // Header: Hero dynamic Cart SVG + Title + [⤢ Wide] [×]
-    const head = drawer.createDiv({ cls: "aa-cart-drawer-head" });
+    const shareItems = shareStore.items;
+    const isShareMode = activeCompartment === "share";
+    if (drawer.classList) {
+      drawer.classList.toggle("is-share-mode", isShareMode);
+      drawer.classList.toggle("is-snaps-mode", !isShareMode);
+    }
+    const head = drawer.createDiv({ cls: `aa-cart-drawer-head ${isShareMode ? "is-share-head" : "is-snaps-head"}` });
     const heroSvg = head.createDiv({ cls: "aa-cart-drawer-hero" });
-    appendSafeSvg(heroSvg, pipeCore.renderCaptureCartSkeuomorphSVG(items.length, { theme, variant: "hero" }));
+    appendSafeSvg(
+      heroSvg,
+      pipeCore.renderCaptureCartSkeuomorphSVG(isShareMode ? shareItems.length : items.length, {
+        theme,
+        variant: "hero",
+        compartment: isShareMode ? "share" : "snaps",
+        shareCount: shareItems.length,
+        snapCount: items.length,
+      })
+    );
 
     const titleCol = head.createDiv({ cls: "aa-cart-drawer-title-col" });
-    titleCol.createDiv({ cls: "aa-cart-drawer-kicker", text: "SUITE-WIDE VISUAL CAPTURE CART" });
-    titleCol.createDiv({ cls: "aa-cart-drawer-title", text: `Screen Capture Cart (${items.length}/${SHARED_MAX_CART_ITEMS})` });
+    titleCol.createDiv({
+      cls: `aa-cart-drawer-kicker ${isShareMode ? "is-share-kicker" : "is-snaps-kicker"}`,
+      text: isShareMode ? "SUITE-WIDE SCHOLARLY DELIVERABLE CART" : "SUITE-WIDE VISUAL DIAGNOSTIC CART",
+    });
+    titleCol.createDiv({
+      cls: "aa-cart-drawer-title",
+      text: isShareMode
+        ? `Colleague Share Kit (${shareItems.length})`
+        : `Diagnostic Snaps (${items.length}/${SHARED_MAX_CART_ITEMS})`,
+    });
     titleCol.createDiv({
       cls: "aa-cart-drawer-sub",
-      text: "Snap blurred UI screens, paste clipboard screenshots (Ctrl+V), redact locally, and send to GitHub.",
+      text: isShareMode
+        ? "Inspect staged reports, codebooks, graphs & briefs and bundle a local .zip for colleagues or advisors."
+        : "Snap blurred UI screens, paste clipboard screenshots (Ctrl+V), redact locally, and send to GitHub.",
     });
 
     const curWide = (store.drawerWidthPx || 440) >= 620;
@@ -6324,8 +6838,267 @@ function openCaptureCartDrawer(app, opts) {
     });
 
     const closeBtn = head.createEl("button", { type: "button", cls: "aa-cart-drawer-close", text: "×" });
-    closeBtn.setAttribute("aria-label", "Close Capture Cart drawer (Esc)");
+    closeBtn.setAttribute("aria-label", "Close Atelier Cart drawer (Esc)");
     closeBtn.addEventListener("click", close);
+
+    // 2-Compartment Mode Switcher + Explicit Egress Safety Strip
+    const modeWrap = drawer.createDiv({ cls: "aa-cart-mode-wrap" });
+    const modeTabs = modeWrap.createDiv({ cls: "aa-cart-mode-tabs", attr: { role: "tablist" } });
+    const shareTabBtn = modeTabs.createEl("button", {
+      type: "button",
+      cls: `aa-cart-mode-tab is-share-tab${isShareMode ? " is-active" : ""}`,
+      attr: { role: "tab", "aria-selected": isShareMode ? "true" : "false" },
+    });
+    shareTabBtn.createSpan({ cls: "aa-cart-mode-tab-lbl", text: "🎁 Colleague Share Kit" });
+    shareTabBtn.createSpan({ cls: "aa-cart-mode-tab-cnt", text: String(shareItems.length) });
+    shareTabBtn.addEventListener("click", () => {
+      activeCompartment = "share";
+      store.lastActiveCompartment = "share";
+      renderDrawer();
+    });
+
+    const snapsTabBtn = modeTabs.createEl("button", {
+      type: "button",
+      cls: `aa-cart-mode-tab is-snaps-tab${!isShareMode ? " is-active" : ""}`,
+      attr: { role: "tab", "aria-selected": !isShareMode ? "true" : "false" },
+    });
+    snapsTabBtn.createSpan({ cls: "aa-cart-mode-tab-lbl", text: "📸 Diagnostic Snaps" });
+    snapsTabBtn.createSpan({ cls: "aa-cart-mode-tab-cnt", text: String(items.length) });
+    snapsTabBtn.addEventListener("click", () => {
+      activeCompartment = "snaps";
+      store.lastActiveCompartment = "snaps";
+      renderDrawer();
+    });
+
+    modeWrap.createDiv({
+      cls: `aa-cart-egress-banner ${isShareMode ? "is-share" : "is-snaps"}`,
+      text: isShareMode
+        ? "🔒 LOCAL COLLEAGUE BUNDLE ONLY · NEVER UPLOADED TO GITHUB · IRB SHIELD ACTIVE"
+        : "🩺 PUBLIC GITHUB ISSUE SCREENSHOTS · PRIVACY VEIL & BLACKOUT BRUSH ACTIVE",
+    });
+
+    if (isShareMode) {
+      const shareTrack = drawer.createDiv({ cls: "aa-cart-action-track is-share-track" });
+      const activeVaultFile = app && app.workspace && typeof app.workspace.getActiveFile === "function"
+        ? app.workspace.getActiveFile()
+        : null;
+      const stageActiveBtn = shareTrack.createEl("button", {
+        type: "button",
+        cls: "aa-cart-primary-btn is-share-primary",
+        text: activeVaultFile ? `+ Stage Active (${activeVaultFile.name.slice(0, 22)}${activeVaultFile.name.length > 22 ? "…" : ""})` : "+ Stage Active Note",
+      });
+      stageActiveBtn.disabled = !activeVaultFile;
+      stageActiveBtn.addEventListener("click", async () => {
+        if (!activeVaultFile) return;
+        await stageUniversalShareKitAssets(app, [activeVaultFile.path], {
+          sourceEl: stageActiveBtn,
+          targetDoc: doc,
+        });
+        renderDrawer();
+      });
+
+      const shareFileInput = shareTrack.createEl("input", {
+        type: "file",
+        attr: { multiple: "true", accept: ".md,.txt,.qdc,.qdpx,.svg,.json,.csv,.bib,.tex,.qmd,.typ", style: "display:none;" },
+      });
+      shareFileInput.addEventListener("change", () => {
+        const files = Array.from(shareFileInput.files || []);
+        shareFileInput.value = "";
+        for (const f of files) {
+          if (!f || pipeCore.isShareKitBlockedIrbPath(f.name) || isBlockedIrbFile(f)) {
+            showWindowAwareNotice(doc, `🛡️ IRB Shield blocked "${(f && f.name) || "file"}".`);
+            continue;
+          }
+          if (typeof FileReader === "function") {
+            const rd = new FileReader();
+            rd.onload = () => {
+              const txt = String(rd.result || "");
+              if (containsIrbShieldSchemaText(txt)) {
+                showWindowAwareNotice(doc, `🛡️ IRB Shield blocked "${f.name}" — restricted pseudonym schema detected.`);
+                return;
+              }
+              void stageUniversalShareKitAssets(
+                app,
+                [{
+                  id: "attached:" + f.name,
+                  fileName: f.name,
+                  title: f.name,
+                  content: txt,
+                  sizeBytes: f.size || txt.length,
+                  sourceLabel: "Attached Deliverable",
+                }],
+                { targetDoc: doc }
+              );
+            };
+            rd.readAsText(f);
+          }
+        }
+      });
+      const attachDelivBtn = shareTrack.createEl("button", {
+        type: "button",
+        cls: "aa-cart-mini-btn",
+        text: "📂 Attach File",
+      });
+      attachDelivBtn.addEventListener("click", () => shareFileInput.click());
+
+      if (shareItems.length > 0) {
+        const clrShareBtn = shareTrack.createEl("button", {
+          type: "button",
+          cls: "aa-cart-mini-btn",
+          text: `🗑️ Clear (${shareItems.length})`,
+        });
+        clrShareBtn.addEventListener("click", () => {
+          clearUniversalShareKitCart(app);
+          renderDrawer();
+        });
+      }
+
+      const shareBody = drawer.createDiv({ cls: "aa-cart-drawer-body aa-share-drawer-body" });
+      if (shareItems.length === 0) {
+        const emptyCard = shareBody.createDiv({ cls: "aa-cart-empty aa-share-empty" });
+        emptyCard.createDiv({ cls: "aa-cart-empty-title", text: "No scholarly deliverables staged yet" });
+        emptyCard.createDiv({
+          cls: "aa-cart-empty-sub",
+          text: "Click 🎁 Share Kit inside Library Sentinel, Zotero Desk, Qualitative Studio, Research Radar, Constellation, Evidence Loom, Citation Provenance, or Atelier Organon (or click + Stage Active Note above) to collect research outputs here for visual inspection and instant .zip export.",
+        });
+      } else {
+        shareItems.forEach((sItem, sIdx) => {
+          const stageMeta = pipeCore.inferShareKitStageMeta(sItem);
+          const previewMeta = pipeCore.summarizeShareKitItemVisualPreview(sItem, sItem.content);
+          const card = shareBody.createDiv({ cls: "aa-share-card" });
+
+          const topRow = card.createDiv({ cls: "aa-share-card-top" });
+          const pills = topRow.createDiv({ cls: "aa-share-card-pills" });
+          pills.createSpan({
+            cls: "aa-share-stage-pill",
+            text: stageMeta.stageCode,
+            attr: { "data-aa-tone": stageMeta.tone },
+          });
+          pills.createSpan({ cls: "aa-share-ext-pill", text: previewMeta.badge });
+          pills.createSpan({ cls: "aa-cart-pill is-ok", text: "🛡️ IRB Cleared" });
+          const bytes = sItem.sizeBytes || (sItem.content ? sItem.content.length : 0);
+          if (bytes > 0) {
+            pills.createSpan({
+              cls: "aa-share-size-lbl",
+              text: `${Math.max(0.1, Math.round((bytes / 1024) * 10) / 10)} KB`,
+            });
+          }
+
+          const ordCluster = topRow.createDiv({ cls: "aa-share-card-ord" });
+          if (shareItems.length > 1) {
+            const upB = ordCluster.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "▲" });
+            upB.disabled = sIdx === 0;
+            upB.addEventListener("click", () => {
+              if (sIdx <= 0) return;
+              const [moved] = shareItems.splice(sIdx, 1);
+              shareItems.splice(sIdx - 1, 0, moved);
+              renderDrawer();
+            });
+            const dnB = ordCluster.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "▼" });
+            dnB.disabled = sIdx === shareItems.length - 1;
+            dnB.addEventListener("click", () => {
+              if (sIdx >= shareItems.length - 1) return;
+              const [moved] = shareItems.splice(sIdx, 1);
+              shareItems.splice(sIdx + 1, 0, moved);
+              renderDrawer();
+            });
+          }
+          const rmB = ordCluster.createEl("button", { type: "button", cls: "aa-cart-item-rm", text: "×" });
+          rmB.setAttribute("aria-label", `Remove ${sItem.fileName || sItem.title} from Share Kit`);
+          rmB.addEventListener("click", () => {
+            unstageUniversalShareKitAssets(app, [sItem.id]);
+            renderDrawer();
+          });
+
+          card.createDiv({ cls: "aa-share-card-title", text: sItem.title || sItem.fileName || sItem.id });
+          if (sItem.path && sItem.path !== sItem.title) {
+            card.createDiv({ cls: "aa-share-card-path", text: sItem.path });
+          } else if (sItem.sourceLabel) {
+            card.createDiv({ cls: "aa-share-card-path", text: sItem.sourceLabel });
+          }
+
+          if (previewMeta.kind === "svg" && sItem.content && /<svg[\s>]/i.test(sItem.content)) {
+            const svgThumb = card.createDiv({ cls: "aa-share-svg-thumb" });
+            appendSafeSvg(svgThumb, sItem.content);
+            svgThumb.addEventListener("click", () => openShareKitItemLightbox(app, sItem, doc));
+          } else {
+            card.createDiv({ cls: "aa-share-card-snippet", text: previewMeta.snippet });
+          }
+
+          const cardActs = card.createDiv({ cls: "aa-share-card-acts" });
+          const peekBtn = cardActs.createEl("button", { type: "button", cls: "aa-cart-mini-btn is-smart", text: "👁️ Visual Peek" });
+          peekBtn.addEventListener("click", () => openShareKitItemLightbox(app, sItem, doc));
+
+          if (sItem.path && app && app.vault && typeof app.vault.getAbstractFileByPath === "function") {
+            const af = app.vault.getAbstractFileByPath(sItem.path);
+            if (af && !af.children) {
+              const openVaultBtn = cardActs.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "↗ Open File" });
+              openVaultBtn.addEventListener("click", () => {
+                try {
+                  const leaf = app.workspace.getLeaf("tab");
+                  if (leaf && typeof leaf.openFile === "function") void leaf.openFile(af);
+                } catch (_) {}
+              });
+            }
+          }
+
+          const cpItemBtn = cardActs.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "📋 Copy" });
+          cpItemBtn.addEventListener("click", async () => {
+            const txt = sItem.content || (await hydrateObsidianShareKitItemContent(app, sItem)) || sItem.path || sItem.title;
+            copyTextInHostWindow(txt, doc);
+            showWindowAwareNotice(doc, `📋 Copied "${sItem.fileName || sItem.title}".`);
+          });
+        });
+      }
+
+      const shareFoot = drawer.createDiv({ cls: "aa-cart-drawer-foot is-share-foot" });
+      shareFoot.createDiv({
+        cls: "aa-cart-foot-kicker is-share-foot-kicker",
+        text: "EXPORT COLLEAGUE & ADVISOR SHARE KIT (LOCAL ONLY)",
+      });
+      const shareCheckoutRow = shareFoot.createDiv({ cls: "aa-cart-checkout-row" });
+      const zipBtn = shareCheckoutRow.createEl("button", {
+        type: "button",
+        cls: "aa-cart-checkout-btn is-share-checkout-primary",
+        text: `📦 Download Share Kit (.zip${shareItems.length ? " · " + shareItems.length : ""})`,
+      });
+      zipBtn.disabled = shareItems.length === 0;
+      zipBtn.addEventListener("click", () => {
+        void downloadObsidianShareKitZip(app, shareItems, doc);
+      });
+
+      const cpCombinedBtn = shareCheckoutRow.createEl("button", {
+        type: "button",
+        cls: "aa-cart-checkout-btn",
+        text: "📋 Copy Combined (.md)",
+      });
+      cpCombinedBtn.disabled = shareItems.length === 0;
+      cpCombinedBtn.addEventListener("click", async () => {
+        for (const it of shareItems) {
+          if (it && it.path && !it.content) await hydrateObsidianShareKitItemContent(app, it);
+        }
+        const combined = pipeCore.buildShareKitCombinedMarkdown(shareItems, {
+          hostLabel: "Aporia Atelier · Obsidian",
+        });
+        copyTextInHostWindow(combined, doc);
+        showWindowAwareNotice(doc, `📋 Copied combined Share Kit Markdown (${shareItems.length} deliverable${shareItems.length === 1 ? "" : "s"}).`);
+      });
+
+      const tptPlug = app && app.plugins && app.plugins.plugins && app.plugins.plugins["taxonomy-pdf-triage"];
+      if (tptPlug && typeof tptPlug.openCommandCenter === "function") {
+        const studioRow = shareFoot.createDiv({ cls: "aa-cart-dl-row" });
+        const openStudioBtn = studioRow.createEl("button", {
+          type: "button",
+          cls: "aa-cart-mini-btn",
+          text: "↗ Open Full Share Kit & Coder-Diff Studio (Command Center)",
+        });
+        openStudioBtn.addEventListener("click", () => {
+          close();
+          void tptPlug.openCommandCenter("share");
+        });
+      }
+      return;
+    }
 
     // Edge-accented Action Track
     const actTrack = drawer.createDiv({ cls: "aa-cart-action-track" });
@@ -6734,15 +7507,22 @@ function appendCaptureCartButton(parent, app, opts) {
 
   const paint = () => {
     const liveStore = getObsidianCaptureCartStore(app);
+    const liveShareStore = getObsidianShareKitCartStore(app);
     if (typeof btn.empty === "function") {
       btn.empty();
     } else {
       while (btn.firstChild && typeof btn.removeChild === "function") btn.removeChild(btn.firstChild);
     }
-    const n = liveStore.items.length;
+    const snapN = liveStore.items.length;
+    const shareN = liveShareStore.items.length;
+    const n = snapN + shareN;
     if (btn.classList) {
       if (n > 0 && typeof btn.classList.add === "function") btn.classList.add("has-items");
       else if (n === 0 && typeof btn.classList.remove === "function") btn.classList.remove("has-items");
+      if (typeof btn.classList.toggle === "function") {
+        btn.classList.toggle("has-share-items", shareN > 0);
+        btn.classList.toggle("has-snap-items", snapN > 0);
+      }
     }
     const theme = getTheme(btn);
     appendSafeSvg(
@@ -6750,9 +7530,11 @@ function appendCaptureCartButton(parent, app, opts) {
       pipeCore.renderCaptureCartSkeuomorphSVG(n, {
         theme,
         variant: o.compact ? "compact" : "button",
+        shareCount: shareN,
+        snapCount: snapN,
       })
     );
-    const tip = `Organon Capture Cart (${n}/${SHARED_MAX_CART_ITEMS}) — Click to inspect screenshots · Shift+Click or Right-Click to snap blurred screen now`;
+    const tip = `Atelier Cart — 🎁 ${shareN} Share Kit · 📸 Diagnostic Snaps (${snapN}/12) — Click to inspect Share Kit or Snaps · Shift+Click to snap blurred screen now`;
     btn.setAttribute("aria-label", tip);
     btn.setAttribute("data-tooltip-position", o.tooltipPos || "bottom");
     btn.setAttribute("data-tooltip-delay", "160");
@@ -11122,7 +11904,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 14;
+const RIBBON_CONSOLIDATOR_VERSION = 15;
 const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
   "taxonomy-pdf-triage",
   "taxonomy-zotero-sync",
@@ -12980,6 +13762,12 @@ module.exports = {
   openSuiteComponentPickerModal,
   renderTargetComponentTriggerButton,
   getObsidianCaptureCartStore,
+  getObsidianShareKitCartStore,
+  stageUniversalShareKitAssets,
+  unstageUniversalShareKitAssets,
+  clearUniversalShareKitCart,
+  openShareKitItemLightbox,
+  downloadObsidianShareKitZip,
   notifyCaptureCartChanged,
   triggerSuiteWideBlurredSnap,
   readCartImageFromClipboard,

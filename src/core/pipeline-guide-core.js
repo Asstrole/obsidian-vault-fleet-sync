@@ -3500,48 +3500,76 @@
    */
   function renderCaptureCartSkeuomorphSVG(count, opts) {
     const o = opts && typeof opts === "object" ? opts : {};
-    const n = Math.max(0, Math.floor(Number(count) || 0));
+    const shareCount = Math.max(0, Math.floor(Number(o.shareCount) || 0));
+    const snapCount = Math.max(0, Math.floor(Number(o.snapCount) || 0));
+    const hasExplicitSplit = o.shareCount !== undefined || o.snapCount !== undefined;
+    const n = hasExplicitSplit
+      ? Math.max(0, shareCount + snapCount)
+      : Math.max(0, Math.floor(Number(count) || 0));
     const isLight = o.theme === "light";
     const variant = o.variant === "hero" ? "hero" : o.variant === "compact" ? "compact" : "button";
+    const mode = o.compartment === "share"
+      ? "share"
+      : o.compartment === "snaps"
+      ? "snaps"
+      : shareCount > 0 && snapCount > 0
+      ? "both"
+      : shareCount > 0
+      ? "share"
+      : "snaps";
 
-    const wire = n > 0 ? (isLight ? "#047857" : "#34d399") : (isLight ? "#475569" : "#94a3b8");
-    const wireSub = isLight ? "#64748b" : "#64748b";
-    const rimHi = isLight ? "#4f46e5" : "#818cf8";
+    const isShareTone = mode === "share" || mode === "both";
+    const wire = n > 0
+      ? (isShareTone ? (isLight ? "#047857" : "#34d399") : (isLight ? "#6d28d9" : "#a78bfa"))
+      : (isLight ? "#475569" : "#94a3b8");
+    const wireSub = "#64748b";
+    const rimHi = mode === "both"
+      ? (isLight ? "#0284c7" : "#38bdf8")
+      : isShareTone
+      ? (isLight ? "#0d9488" : "#2dd4bf")
+      : (isLight ? "#4f46e5" : "#818cf8");
     const basketFill = n > 0
-      ? (isLight ? "rgba(16, 185, 129, 0.12)" : "rgba(16, 185, 129, 0.16)")
+      ? (isShareTone
+          ? (isLight ? "rgba(16, 185, 129, 0.13)" : "rgba(16, 185, 129, 0.17)")
+          : (isLight ? "rgba(124, 58, 237, 0.11)" : "rgba(139, 92, 246, 0.17)"))
       : (isLight ? "rgba(148, 163, 184, 0.10)" : "rgba(30, 41, 59, 0.55)");
     const cardBg = isLight ? "#ffffff" : "#0f172a";
     const wheelFill = isLight ? "#334155" : "#cbd5e1";
 
     if (variant === "hero") {
+      const heroN = o.compartment === "share" && o.shareCount !== undefined
+        ? shareCount
+        : o.compartment === "snaps" && o.snapCount !== undefined
+        ? snapCount
+        : n;
       const cards = [];
-      if (n === 0) {
+      if (heroN === 0) {
         cards.push(
           `<rect x="27" y="13" width="24" height="15" rx="2.5" fill="none" stroke="${wireSub}" stroke-width="1.1" stroke-dasharray="2.4 2" opacity="0.65"/>`,
           `<circle cx="39" cy="20.5" r="2.3" fill="none" stroke="${wireSub}" stroke-width="1.1" opacity="0.65"/>`
         );
       }
-      if (n >= 1) {
+      if (heroN >= 1) {
         cards.push(
           `<g transform="translate(23,12) rotate(-9 10 8)">`,
-          `<rect x="0" y="0" width="21" height="15" rx="2.4" fill="${cardBg}" stroke="#38bdf8" stroke-width="1.35"/>`,
-          `<rect x="2.2" y="2.2" width="16.6" height="3" rx="1" fill="#38bdf8" opacity="0.85"/>`,
+          `<rect x="0" y="0" width="21" height="15" rx="2.4" fill="${cardBg}" stroke="${isShareTone ? "#14b8a6" : "#38bdf8"}" stroke-width="1.35"/>`,
+          `<rect x="2.2" y="2.2" width="16.6" height="3" rx="1" fill="${isShareTone ? "#14b8a6" : "#38bdf8"}" opacity="0.85"/>`,
           `<rect x="2.2" y="6.8" width="11" height="2" rx="0.8" fill="#94a3b8" opacity="0.75"/>`,
           `<rect x="2.2" y="10.2" width="14" height="2" rx="0.8" fill="#34d399" opacity="0.8"/>`,
           `</g>`
         );
       }
-      if (n >= 2) {
+      if (heroN >= 2) {
         cards.push(
           `<g transform="translate(33,9) rotate(7 10 8)">`,
-          `<rect x="0" y="0" width="21" height="15" rx="2.4" fill="${cardBg}" stroke="#a78bfa" stroke-width="1.35"/>`,
-          `<rect x="2.2" y="2.2" width="16.6" height="3" rx="1" fill="#a78bfa" opacity="0.88"/>`,
-          `<circle cx="5.5" cy="9.5" r="2.1" fill="#fb923c"/>`,
+          `<rect x="0" y="0" width="21" height="15" rx="2.4" fill="${cardBg}" stroke="${isShareTone ? "#38bdf8" : "#a78bfa"}" stroke-width="1.35"/>`,
+          `<rect x="2.2" y="2.2" width="16.6" height="3" rx="1" fill="${isShareTone ? "#38bdf8" : "#a78bfa"}" opacity="0.88"/>`,
+          `<circle cx="5.5" cy="9.5" r="2.1" fill="${isShareTone ? "#10b981" : "#fb923c"}"/>`,
           `<rect x="9.2" y="8.4" width="9" height="2.2" rx="0.9" fill="#94a3b8" opacity="0.8"/>`,
           `</g>`
         );
       }
-      if (n >= 3) {
+      if (heroN >= 3) {
         cards.push(
           `<g transform="translate(27,5) rotate(-2 11 8)">`,
           `<rect x="0" y="0" width="22" height="15.5" rx="2.5" fill="${cardBg}" stroke="#10b981" stroke-width="1.45"/>`,
@@ -3551,7 +3579,7 @@
           `</g>`
         );
       }
-      if (n >= 5) {
+      if (heroN >= 5) {
         cards.push(
           `<g transform="translate(37,3) rotate(12 9 7)">`,
           `<rect x="0" y="0" width="19" height="13.5" rx="2.2" fill="${cardBg}" stroke="#f59e0b" stroke-width="1.35"/>`,
@@ -3560,10 +3588,15 @@
           `</g>`
         );
       }
-      const badgeBg = n > 0 ? "#059669" : (isLight ? "#e2e8f0" : "#1e293b");
-      const badgeFg = n > 0 ? "#ffffff" : (isLight ? "#475569" : "#94a3b8");
+      const badgeBg = heroN > 0
+        ? (isShareTone ? "#059669" : "#7c3aed")
+        : (isLight ? "#e2e8f0" : "#1e293b");
+      const badgeStroke = heroN > 0
+        ? (isShareTone ? "#34d399" : "#c4b5fd")
+        : wireSub;
+      const badgeFg = heroN > 0 ? "#ffffff" : (isLight ? "#475569" : "#94a3b8");
       return [
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 48" width="76" height="48" role="img" aria-label="Organon Capture Cart (${n} item${n === 1 ? "" : "s"})">`,
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 48" width="76" height="48" role="img" aria-label="Atelier Cart (${heroN} item${heroN === 1 ? "" : "s"})">`,
         `<rect x="0.75" y="0.75" width="74.5" height="46.5" rx="10" fill="${isLight ? "#f8fafc" : "#0b111c"}" stroke="${isLight ? "#cbd5e1" : "#1e3a4c"}" stroke-width="1.2"/>`,
         ...cards,
         `<path d="M9 13 H16.5 L21.5 33.5 H55.5 L60.5 18.5 H18.2" fill="${basketFill}" stroke="${wire}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
@@ -3575,31 +3608,31 @@
         `<path d="M21.5 33.5 L19.8 37.2 H54.5" fill="none" stroke="${rimHi}" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>`,
         `<circle cx="25" cy="41" r="3.1" fill="${wheelFill}" stroke="${wire}" stroke-width="1.2"/>`,
         `<circle cx="50" cy="41" r="3.1" fill="${wheelFill}" stroke="${wire}" stroke-width="1.2"/>`,
-        `<rect x="53" y="4.5" width="18.5" height="14" rx="7" fill="${badgeBg}" stroke="${n > 0 ? "#34d399" : wireSub}" stroke-width="1"/>`,
-        `<text x="62.25" y="14.5" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="9.5" font-weight="800" fill="${badgeFg}">${n}</text>`,
+        `<rect x="53" y="4.5" width="18.5" height="14" rx="7" fill="${badgeBg}" stroke="${badgeStroke}" stroke-width="1"/>`,
+        `<text x="62.25" y="14.5" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="9.5" font-weight="800" fill="${badgeFg}">${heroN}</text>`,
         `</svg>`,
       ].join("");
     }
 
-    // Compact / Button header widget — shows mini screenshots visibly stacking inside basket + count badge
+    // Compact / Button header widget — shows mini cards visibly stacking inside basket + count badge
     const w = variant === "compact" ? 36 : 44;
     const h = variant === "compact" ? 20 : 22;
     const miniCards = [];
     if (n >= 1) {
       miniCards.push(
         `<g transform="translate(9.5,2.6) rotate(-8 5 4)">`,
-        `<rect x="0" y="0" width="9.8" height="7.4" rx="1.3" fill="${cardBg}" stroke="#38bdf8" stroke-width="1.1"/>`,
-        `<rect x="1.2" y="1.2" width="7.4" height="1.7" rx="0.5" fill="#38bdf8"/>`,
-        `<rect x="1.2" y="4.1" width="5.4" height="1.2" rx="0.5" fill="#34d399"/>`,
+        `<rect x="0" y="0" width="9.8" height="7.4" rx="1.3" fill="${cardBg}" stroke="${isShareTone ? "#14b8a6" : "#a78bfa"}" stroke-width="1.1"/>`,
+        `<rect x="1.2" y="1.2" width="7.4" height="1.7" rx="0.5" fill="${isShareTone ? "#14b8a6" : "#a78bfa"}"/>`,
+        `<rect x="1.2" y="4.1" width="5.4" height="1.2" rx="0.5" fill="${isShareTone ? "#38bdf8" : "#f59e0b"}"/>`,
         `</g>`
       );
     }
     if (n >= 2) {
       miniCards.push(
         `<g transform="translate(15.2,1.8) rotate(8 5 4)">`,
-        `<rect x="0" y="0" width="9.8" height="7.4" rx="1.3" fill="${cardBg}" stroke="#a78bfa" stroke-width="1.1"/>`,
-        `<rect x="1.2" y="1.2" width="7.4" height="1.7" rx="0.5" fill="#a78bfa"/>`,
-        `<rect x="1.2" y="4.1" width="5.8" height="1.2" rx="0.5" fill="#fb923c"/>`,
+        `<rect x="0" y="0" width="9.8" height="7.4" rx="1.3" fill="${cardBg}" stroke="${mode === "both" ? "#a78bfa" : isShareTone ? "#38bdf8" : "#fb923c"}" stroke-width="1.1"/>`,
+        `<rect x="1.2" y="1.2" width="7.4" height="1.7" rx="0.5" fill="${mode === "both" ? "#a78bfa" : isShareTone ? "#38bdf8" : "#fb923c"}"/>`,
+        `<rect x="1.2" y="4.1" width="5.8" height="1.2" rx="0.5" fill="#34d399"/>`,
         `</g>`
       );
     }
@@ -3615,8 +3648,11 @@
     const badgeX = variant === "compact" ? 23.5 : 27.5;
     const badgeW = variant === "compact" ? 11.5 : 15;
     const badgeBg = n > 0
-      ? (isLight ? "#047857" : "#059669")
+      ? (isShareTone ? (isLight ? "#047857" : "#059669") : (isLight ? "#6d28d9" : "#7c3aed"))
       : (isLight ? "rgba(100,116,139,0.16)" : "rgba(148,163,184,0.16)");
+    const badgeStroke = n > 0
+      ? (mode === "both" ? "#c4b5fd" : isShareTone ? "#34d399" : "#c4b5fd")
+      : "none";
     const badgeFg = n > 0 ? "#ffffff" : (isLight ? "#475569" : "#94a3b8");
     return [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">`,
@@ -3625,10 +3661,303 @@
       `<line x1="7.8" y1="11.6" x2="23.8" y2="11.6" stroke="${wire}" stroke-width="0.9" stroke-opacity="0.6"/>`,
       `<circle cx="10.2" cy="18.3" r="1.75" fill="${wheelFill}" stroke="${wire}" stroke-width="0.9"/>`,
       `<circle cx="20.8" cy="18.3" r="1.75" fill="${wheelFill}" stroke="${wire}" stroke-width="0.9"/>`,
-      `<rect x="${badgeX}" y="3.5" width="${badgeW}" height="13.5" rx="6.5" fill="${badgeBg}" stroke="${n > 0 ? "#34d399" : "none"}" stroke-width="0.8"/>`,
+      `<rect x="${badgeX}" y="3.5" width="${badgeW}" height="13.5" rx="6.5" fill="${badgeBg}" stroke="${badgeStroke}" stroke-width="0.8"/>`,
       `<text x="${badgeX + badgeW / 2}" y="13.2" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="8.8" font-weight="800" fill="${badgeFg}">${n}</text>`,
       `</svg>`,
     ].join("");
+  }
+
+  // ── Universal Share Kit Cart Pure-JS Helpers (IRB Fail-Closed + Pure-JS ZIP) ──
+
+  const SHARE_KIT_IRB_BLOCK_PATH_RE =
+    /(?:^|[\\/._-])(?:irb[_-]?local[_-]?only|bug[_-]?feature[_-]?requests|pseudonym(?:s|[_-]?map|[_-]?key)?|participant[_-]?(?:master[_-]?)?(?:key|roster|map)|consent[_-]?(?:key|log|roster)|deident(?:ification)?[_-]?map|master[_-]?(?:key|roster)|private[_-]?accounts|credentials|id_rsa)(?:$|[\\/._-])|\.(?:key|pem|p12|pfx|env)$/i;
+
+  function isShareKitBlockedIrbPath(rawPath) {
+    const s = String(rawPath || "").trim();
+    if (!s) return false;
+    return SHARE_KIT_IRB_BLOCK_PATH_RE.test(s);
+  }
+
+  function inferShareKitStageMeta(entry) {
+    const e = entry && typeof entry === "object" ? entry : {};
+    const hint = [
+      e.stageId || "",
+      e.sourceLabel || "",
+      e.collection || "",
+      e.path || "",
+      e.fileName || "",
+      e.title || "",
+      Array.isArray(e.tags) ? e.tags.join(" ") : "",
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    if (/\bl1\.5\b|qualitative|caqdas|refi-qda|\.qdpx\b|\.qdc\b|_qda_/i.test(hint)) {
+      return { stageCode: "L1.5", label: "L1.5 · Qualitative Studio", tone: "qual" };
+    }
+    if (/\bl3\.5\b|evidence[-_\s]?loom|_manuscripts|rebuttal|manuscript/i.test(hint)) {
+      return { stageCode: "L3.5", label: "L3.5 · Evidence Loom", tone: "loom" };
+    }
+    if (/\bl0\b|sentinel|hygiene|frontier|zotero[-_\s]?desk|_literature_notes/i.test(hint)) {
+      return { stageCode: "L0", label: "L0 · Library & Sentinel", tone: "sentinel" };
+    }
+    if (/\bl1\b|notetaker|note-taker|digest|tag[-_\s]?tree/i.test(hint)) {
+      return { stageCode: "L1", label: "L1 · Note-Taker", tone: "notetaker" };
+    }
+    if (/\bl3\b|constellation|_constellation_exports|epistemic[-_\s]?graph|\.base\b/i.test(hint)) {
+      return { stageCode: "L3", label: "L3 · Constellation", tone: "constellation" };
+    }
+    if (/\bl4\b|provenance|_provenance_reports|retraction|quote[-_\s]?audit/i.test(hint)) {
+      return { stageCode: "L4", label: "L4 · Citation Provenance", tone: "provenance" };
+    }
+    if (/\bl5\b|organon|chronicle|blueprint|fleet/i.test(hint)) {
+      return { stageCode: "L5", label: "L5 · Atelier Organon", tone: "organon" };
+    }
+    return { stageCode: "L2", label: "L2 · Triage & Visual Book", tone: "triage" };
+  }
+
+  function summarizeShareKitItemVisualPreview(item, rawText) {
+    const it = item && typeof item === "object" ? item : {};
+    const text = typeof rawText === "string" ? rawText : String(it.content || "");
+    const fn = String(it.fileName || it.path || it.title || "").toLowerCase();
+    const ext = String(it.ext || (fn.includes(".") ? "." + fn.split(".").pop() : ".md")).toLowerCase();
+
+    if (ext === ".svg" || /\.svg$/i.test(fn)) {
+      const hasSvg = /<svg[\s>]/i.test(text);
+      return {
+        kind: "svg",
+        badge: "SVG DIAGRAM",
+        snippet: hasSvg ? "Vector diagram ready for inline visual preview." : "Vector graphic staged for export.",
+      };
+    }
+    if (/\.excalidraw(?:\.md)?$/i.test(fn)) {
+      const elemMatches = text.match(/"type"\s*:\s*"(?:rectangle|ellipse|diamond|arrow|text|frame)"/g);
+      const count = elemMatches ? elemMatches.length : 0;
+      return {
+        kind: "excalidraw",
+        badge: "VISUAL BOOK",
+        snippet: count > 0
+          ? `Excalidraw Visual Book board (${count} canvas element${count === 1 ? "" : "s"}).`
+          : "Excalidraw Visual Book board staged for colleague review.",
+      };
+    }
+    if (ext === ".qdc" || /\.qdc$/i.test(fn)) {
+      const codeHits = text.match(/<Code\b/gi);
+      const nCodes = codeHits ? codeHits.length : 0;
+      return {
+        kind: "qdc",
+        badge: "REFI-QDA .QDC",
+        snippet: nCodes > 0
+          ? `REFI-QDA Qualitative Codebook XML (${nCodes} code definition${nCodes === 1 ? "" : "s"}).`
+          : "REFI-QDA Qualitative Codebook XML exchange schema.",
+      };
+    }
+    if (ext === ".qdpx" || /\.qdpx$/i.test(fn)) {
+      return {
+        kind: "qdpx",
+        badge: "REFI-QDA .QDPX",
+        snippet: "REFI-QDA Project Exchange archive staged for peer qualitative audit.",
+      };
+    }
+    const cleanSnippet = text
+      .replace(/^---[\s\S]*?---\s*/, "")
+      .replace(/[#>*_`~]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 210);
+    return {
+      kind: "text",
+      badge: ext.replace(/^\./, "").toUpperCase() || "MD",
+      snippet: cleanSnippet || "Scholarly deliverable staged for local colleague bundle.",
+    };
+  }
+
+  function sanitizeShareZipEntryName(rawName, index) {
+    const base = String(rawName || `deliverable_${index + 1}.md`)
+      .replace(/\\/g, "/")
+      .split("/")
+      .pop()
+      .replace(/[\x00-\x1f<>:"/\\|?*]+/g, "_")
+      .replace(/^\.+/, "")
+      .trim() || `deliverable_${index + 1}.md`;
+    const prefix = String(index + 1).padStart(2, "0") + "_";
+    return /^\d{2}_/.test(base) ? base : prefix + base;
+  }
+
+  function buildShareKitManifestMarkdown(items, opts) {
+    const list = Array.isArray(items) ? items : [];
+    const o = opts && typeof opts === "object" ? opts : {};
+    const stamp = o.dateISO || new Date().toISOString().slice(0, 10);
+    const hostLabel = String(o.hostLabel || "Aporia Atelier Research Suite");
+    const lines = [
+      "# Aporia Atelier — Colleague Share Kit Manifest",
+      "",
+      `- **Generated:** ${stamp}`,
+      `- **Host Workspace:** ${hostLabel}`,
+      `- **Staged Deliverables:** ${list.length}`,
+      "- **Privacy & Egress Attestation:** Local scholarly Share Kit bundle (zero GitHub upload; IRB Local-Only & pseudonym-key schemas excluded).",
+      "",
+      "| # | Stage | Deliverable | File | Size |",
+      "| :-: | :--- | :--- | :--- | ---: |",
+    ];
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i] || {};
+      const stage = inferShareKitStageMeta(it);
+      const zipName = sanitizeShareZipEntryName(it.fileName || it.path || it.title, i);
+      const bytes = typeof it.sizeBytes === "number" && it.sizeBytes > 0
+        ? it.sizeBytes
+        : (typeof it.content === "string" ? it.content.length : 0);
+      const kb = bytes > 0 ? `${Math.max(0.1, Math.round((bytes / 1024) * 10) / 10)} KB` : "—";
+      const safeTitle = String(it.title || zipName).replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ").trim();
+      lines.push(`| ${i + 1} | ${stage.stageCode} | ${safeTitle} | \`${zipName}\` | ${kb} |`);
+    }
+    lines.push("");
+    return lines.join("\n");
+  }
+
+  function buildShareKitCombinedMarkdown(items, opts) {
+    const list = Array.isArray(items) ? items : [];
+    const chunks = [buildShareKitManifestMarkdown(list, opts)];
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i] || {};
+      const stage = inferShareKitStageMeta(it);
+      const title = String(it.title || it.fileName || it.path || `Deliverable ${i + 1}`).trim();
+      const text = typeof it.content === "string" ? it.content.trim() : "";
+      chunks.push(`---\n\n## [${stage.stageCode}] ${title}\n`);
+      if (text && !/^data:/i.test(text)) {
+        chunks.push(text + "\n");
+      } else {
+        chunks.push(`_Binary or uncached file asset (\`${it.fileName || it.path || title}\`) — use Download Share Kit (.zip) to include full file._\n`);
+      }
+    }
+    return chunks.join("\n");
+  }
+
+  let _crc32Table = null;
+  function computeZipCrc32(bytes) {
+    if (!_crc32Table) {
+      _crc32Table = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) {
+          c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        _crc32Table[n] = c >>> 0;
+      }
+    }
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) {
+      crc = _crc32Table[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function encodeUtf8BytesPure(str) {
+    const s = String(str == null ? "" : str);
+    if (typeof TextEncoder === "function") {
+      return new TextEncoder().encode(s);
+    }
+    const encoded = unescape(encodeURIComponent(s));
+    const arr = new Uint8Array(encoded.length);
+    for (let i = 0; i < encoded.length; i++) arr[i] = encoded.charCodeAt(i);
+    return arr;
+  }
+
+  function buildPureStoreZipBytes(entries) {
+    const list = Array.isArray(entries) ? entries : [];
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    const writeU16 = (buf, pos, val) => {
+      buf[pos] = val & 0xff;
+      buf[pos + 1] = (val >>> 8) & 0xff;
+    };
+    const writeU32 = (buf, pos, val) => {
+      buf[pos] = val & 0xff;
+      buf[pos + 1] = (val >>> 8) & 0xff;
+      buf[pos + 2] = (val >>> 16) & 0xff;
+      buf[pos + 3] = (val >>> 24) & 0xff;
+    };
+
+    for (let i = 0; i < list.length; i++) {
+      const ent = list[i];
+      if (!ent) continue;
+      const safeName = String(ent.name || `file_${i + 1}.txt`)
+        .replace(/\\/g, "/")
+        .replace(/^\/+/, "")
+        .replace(/\.\.+/g, "_")
+        .replace(/[\x00-\x1f]+/g, "_");
+      const nameBytes = encodeUtf8BytesPure(safeName);
+      const dataBytes = ent.bytes instanceof Uint8Array
+        ? ent.bytes
+        : encodeUtf8BytesPure(ent.content != null ? ent.content : "");
+      const crc = computeZipCrc32(dataBytes);
+      const size = dataBytes.length;
+
+      const lfh = new Uint8Array(30 + nameBytes.length);
+      writeU32(lfh, 0, 0x04034b50);
+      writeU16(lfh, 4, 20);
+      writeU16(lfh, 6, 0x0800); // UTF-8 filename flag
+      writeU16(lfh, 8, 0);      // STORE (no compression)
+      writeU16(lfh, 10, 0);
+      writeU16(lfh, 12, 0x599d); // 2026-12-29 DOS date
+      writeU32(lfh, 14, crc);
+      writeU32(lfh, 18, size);
+      writeU32(lfh, 22, size);
+      writeU16(lfh, 26, nameBytes.length);
+      writeU16(lfh, 28, 0);
+      lfh.set(nameBytes, 30);
+
+      const cdfh = new Uint8Array(46 + nameBytes.length);
+      writeU32(cdfh, 0, 0x02014b50);
+      writeU16(cdfh, 4, 20);
+      writeU16(cdfh, 6, 20);
+      writeU16(cdfh, 8, 0x0800);
+      writeU16(cdfh, 10, 0);
+      writeU16(cdfh, 12, 0);
+      writeU16(cdfh, 14, 0x599d);
+      writeU32(cdfh, 16, crc);
+      writeU32(cdfh, 20, size);
+      writeU32(cdfh, 24, size);
+      writeU16(cdfh, 28, nameBytes.length);
+      writeU16(cdfh, 30, 0);
+      writeU16(cdfh, 32, 0);
+      writeU16(cdfh, 34, 0);
+      writeU16(cdfh, 36, 0);
+      writeU32(cdfh, 38, 0);
+      writeU32(cdfh, 42, offset);
+      cdfh.set(nameBytes, 46);
+
+      localParts.push(lfh, dataBytes);
+      centralParts.push(cdfh);
+      offset += lfh.length + size;
+    }
+
+    let centralSize = 0;
+    for (let i = 0; i < centralParts.length; i++) centralSize += centralParts[i].length;
+    const eocd = new Uint8Array(22);
+    writeU32(eocd, 0, 0x06054b50);
+    writeU16(eocd, 4, 0);
+    writeU16(eocd, 6, 0);
+    writeU16(eocd, 8, centralParts.length);
+    writeU16(eocd, 10, centralParts.length);
+    writeU32(eocd, 12, centralSize);
+    writeU32(eocd, 16, offset);
+    writeU16(eocd, 20, 0);
+
+    const out = new Uint8Array(offset + centralSize + 22);
+    let pos = 0;
+    for (let i = 0; i < localParts.length; i++) {
+      out.set(localParts[i], pos);
+      pos += localParts[i].length;
+    }
+    for (let i = 0; i < centralParts.length; i++) {
+      out.set(centralParts[i], pos);
+      pos += centralParts[i].length;
+    }
+    out.set(eocd, pos);
+    return out;
   }
 
   /**
@@ -10598,6 +10927,13 @@
     resolveComponentVisualSpec,
     renderComponentLevelIconSVG,
     renderCaptureCartSkeuomorphSVG,
+    isShareKitBlockedIrbPath,
+    inferShareKitStageMeta,
+    summarizeShareKitItemVisualPreview,
+    sanitizeShareZipEntryName,
+    buildShareKitManifestMarkdown,
+    buildShareKitCombinedMarkdown,
+    buildPureStoreZipBytes,
     detectSmartBlackoutRegions,
     // Study Chronicle Core Engine (L0 -> L5)
     CHRONICLE_SCHEMA,
