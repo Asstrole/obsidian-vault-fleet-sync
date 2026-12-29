@@ -201,6 +201,7 @@ export interface UnifiedPathChipOptions {
   tip?: string;
   tooltipPos?: string;
   extraClass?: string;
+  fallbackToRoot?: boolean;
   onClick?: (ev: MouseEvent, chipEl: HTMLButtonElement) => void;
 }
 

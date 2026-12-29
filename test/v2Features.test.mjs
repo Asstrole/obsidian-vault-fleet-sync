@@ -1213,3 +1213,123 @@ test("W2-FA-75: pre-release compareVersions, atomicWriteFile temp cleanup, and r
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
 });
+
+test("unified header path-chip revealVaultPathInExplorer re-triggers flash-circle beacon on every repeat click", async () => {
+  const { createRequire } = await import("node:module");
+  const req = createRequire(import.meta.url);
+  const pipeUi = req("../src/ui/pipeline-guide-ui.js");
+
+  const bodyChildren = [];
+  const makeEl = (rectObj) => {
+    const classes = new Set();
+    const props = new Map();
+    const kids = [];
+    const el = {
+      isConnected: true,
+      offsetWidth: 32,
+      parentNode: null,
+      ownerDocument: null,
+      className: "",
+      style: {
+        setProperty(k, v) { props.set(k, String(v)); },
+        getPropertyValue(k) { return props.get(k) || ""; },
+      },
+      classList: {
+        add(c) { classes.add(c); },
+        remove(c) { classes.delete(c); },
+        contains(c) { return classes.has(c); },
+      },
+      setAttribute() {},
+      getAttribute() { return null; },
+      appendChild(ch) { ch.parentNode = el; kids.push(ch); return ch; },
+      removeChild(ch) {
+        const i = kids.indexOf(ch);
+        if (i >= 0) kids.splice(i, 1);
+        ch.parentNode = null;
+        return ch;
+      },
+      getBoundingClientRect() { return rectObj || { left: 40, top: 14, width: 28, height: 28 }; },
+      scrollIntoView() {},
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      closest(sel) { return sel === ".aa-uhead" ? uheadEl : null; },
+    };
+    return el;
+  };
+
+  const uheadEl = makeEl({ left: 300, top: 12, width: 640, height: 50 });
+  uheadEl.style.setProperty("--aa-uh-title-c", "#a78bfa");
+  const chipEl = makeEl({ left: 360, top: 40, width: 120, height: 20 });
+  const tabHeaderEl = makeEl({ left: 50, top: 10, width: 28, height: 28 });
+  const containerEl = makeEl({ left: 0, top: 42, width: 240, height: 600 });
+
+  const doc = {
+    body: {
+      classList: { contains: () => false },
+      appendChild(ch) { ch.parentNode = doc.body; bodyChildren.push(ch); return ch; },
+      removeChild(ch) {
+        const i = bodyChildren.indexOf(ch);
+        if (i >= 0) bodyChildren.splice(i, 1);
+        ch.parentNode = null;
+        return ch;
+      },
+      querySelectorAll(sel) {
+        return sel.includes("aa-explorer-flash-beacon")
+          ? bodyChildren.filter((c) => String(c.className || "").includes("aa-explorer-flash-beacon"))
+          : [];
+      },
+    },
+    defaultView: {
+      innerWidth: 1920,
+      innerHeight: 1080,
+      focus() {},
+      getComputedStyle(t) {
+        return { getPropertyValue: (k) => (t && t.style ? t.style.getPropertyValue(k) : "") };
+      },
+    },
+    createElement() {
+      const n = makeEl();
+      n.ownerDocument = doc;
+      return n;
+    },
+    querySelectorAll(sel) { return doc.body.querySelectorAll(sel); },
+    querySelector() { return null; },
+  };
+  uheadEl.ownerDocument = doc;
+  chipEl.ownerDocument = doc;
+  tabHeaderEl.ownerDocument = doc;
+  containerEl.ownerDocument = doc;
+
+  const feLeaf = {
+    tabHeaderEl,
+    view: { containerEl, fileItems: {}, revealInFolder() {} },
+  };
+  const app = {
+    vault: {
+      getName: () => "Dev",
+      getRoot: () => ({ path: "/" }),
+      getAbstractFileByPath: () => null,
+    },
+    workspace: {
+      leftSplit: { collapsed: false },
+      getLeavesOfType: (t) => (t === "file-explorer" ? [feLeaf] : []),
+      revealLeaf: async () => {},
+    },
+  };
+
+  try {
+    await pipeUi.revealVaultPathInExplorer(app, "/", chipEl, { label: "Dev/.obsidian" });
+    const b1 = doc.querySelectorAll(".aa-explorer-flash-beacon")[0];
+    assert.ok(b1, "First click must mount flash-circle beacon");
+    assert.equal(b1.style.getPropertyValue("--aa-exp-x"), "64px");
+    assert.equal(b1.style.getPropertyValue("--aa-exp-y"), "24px");
+
+    await pipeUi.revealVaultPathInExplorer(app, "/", chipEl, { label: "Dev/.obsidian" });
+    const b2 = doc.querySelectorAll(".aa-explorer-flash-beacon")[0];
+    assert.ok(b2, "Second click must mount flash-circle beacon again");
+    assert.notEqual(b2, b1, "Second click must replace beacon with a fresh animated element");
+    assert.equal(doc.querySelectorAll(".aa-explorer-flash-beacon").length, 1);
+  } finally {
+    if (typeof doc.__aaExplorerFlashCleanup === "function") doc.__aaExplorerFlashCleanup();
+  }
+});

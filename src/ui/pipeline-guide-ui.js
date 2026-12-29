@@ -2216,6 +2216,251 @@ function isLeafInCenterRoot(host, app, leafView) {
   return Boolean(host && typeof host.closest === "function" && host.closest(".workspace-split.mod-root"));
 }
 
+function getVisibleExplorerRect(el) {
+  if (!el || typeof el.getBoundingClientRect !== "function") return null;
+  if (el.isConnected === false) return null;
+  try {
+    const r = el.getBoundingClientRect();
+    if (!r || !(r.width > 0) || !(r.height > 0)) return null;
+    return r;
+  } catch (_) {
+    return null;
+  }
+}
+
+function restartTransientClass(el, cls) {
+  if (!el || !cls) return;
+  try {
+    if (el.classList && typeof el.classList.remove === "function") {
+      el.classList.remove(cls);
+      void el.offsetWidth;
+      el.classList.add(cls);
+    } else if (typeof el.removeClass === "function" && typeof el.addClass === "function") {
+      el.removeClass(cls);
+      void el.offsetWidth;
+      el.addClass(cls);
+    }
+  } catch (_) {}
+}
+
+function resolveExplorerSpotlightAccent(sourceEl) {
+  try {
+    const toneHost =
+      sourceEl && typeof sourceEl.closest === "function"
+        ? sourceEl.closest(".aa-uhead") || sourceEl
+        : sourceEl;
+    const toneDoc = getDoc(toneHost);
+    const win = (toneDoc && toneDoc.defaultView) || resolveHostWin(toneDoc);
+    const gcs =
+      (win && typeof win.getComputedStyle === "function" && win.getComputedStyle.bind(win)) ||
+      (typeof getComputedStyle === "function" ? getComputedStyle : null);
+    if (toneHost && gcs) {
+      const val = String(gcs(toneHost).getPropertyValue("--aa-uh-title-c") || "").trim();
+      if (val) return val;
+    }
+  } catch (_) {}
+  return "var(--color-accent, #a78bfa)";
+}
+
+function findExplorerRowElement(feLeaf, target, lookupPath) {
+  if (!feLeaf || !feLeaf.view || !target) return null;
+  const tPath = String(target.path || lookupPath || "").trim();
+  if (!tPath || tPath === "/") return null;
+  const view = feLeaf.view;
+  const fileItems = view.fileItems && typeof view.fileItems === "object" ? view.fileItems : null;
+  const item = fileItems ? fileItems[tPath] || (lookupPath ? fileItems[lookupPath] : null) : null;
+  let candidate = item ? item.selfEl || item.titleEl || item.el || null : null;
+  if (!candidate && view.containerEl && typeof view.containerEl.querySelectorAll === "function") {
+    const nodes = view.containerEl.querySelectorAll(
+      ".nav-folder-title[data-path], .nav-file-title[data-path], .tree-item-self[data-path], [data-path]"
+    );
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (n && typeof n.getAttribute === "function" && n.getAttribute("data-path") === tPath) {
+        candidate = n;
+        break;
+      }
+    }
+  }
+  return candidate || null;
+}
+
+function findExplorerTabElement(feLeaf, feDoc) {
+  if (!feLeaf) return { tabHeaderEl: null, iconAnchorEl: null };
+  const tabHeaderEl =
+    feLeaf.tabHeaderEl ||
+    (feDoc && typeof feDoc.querySelector === "function"
+      ? feDoc.querySelector(
+          '.mod-left-split .workspace-tab-header[data-type="file-explorer"], .workspace-tab-header[data-type="file-explorer"]'
+        )
+      : null);
+  let iconAnchorEl = feLeaf.tabHeaderInnerIconEl || null;
+  if (!getVisibleExplorerRect(iconAnchorEl) && tabHeaderEl && typeof tabHeaderEl.querySelector === "function") {
+    iconAnchorEl =
+      tabHeaderEl.querySelector(".workspace-tab-header-inner-icon, .workspace-tab-header-inner") || tabHeaderEl;
+  }
+  if (!getVisibleExplorerRect(iconAnchorEl) && getVisibleExplorerRect(tabHeaderEl)) {
+    iconAnchorEl = tabHeaderEl;
+  }
+  return { tabHeaderEl, iconAnchorEl };
+}
+
+function triggerExplorerRevealSpotlight(feLeaf, target, sourceEl, lookupPath) {
+  if (!feLeaf || !feLeaf.view) return false;
+  const feContainer = feLeaf.view.containerEl || null;
+  const feDoc = getDoc(feContainer || sourceEl);
+  if (!feDoc || !feDoc.body || typeof feDoc.createElement !== "function") return false;
+
+  if (feDoc.__aaExplorerFlashCleanup && typeof feDoc.__aaExplorerFlashCleanup === "function") {
+    try { feDoc.__aaExplorerFlashCleanup(); } catch (_) {}
+  }
+  if (typeof feDoc.querySelectorAll === "function") {
+    const stale = feDoc.querySelectorAll(".aa-explorer-flash-beacon");
+    for (let i = 0; i < stale.length; i++) {
+      const s = stale[i];
+      if (s && s.parentNode) s.parentNode.removeChild(s);
+    }
+  }
+
+  const accent = resolveExplorerSpotlightAccent(sourceEl);
+  const rowEl = findExplorerRowElement(feLeaf, target, lookupPath);
+  if (rowEl && typeof rowEl.scrollIntoView === "function") {
+    try {
+      rowEl.scrollIntoView({ block: "nearest" });
+    } catch (_) {
+      try { rowEl.scrollIntoView(); } catch (__) {}
+    }
+  }
+
+  const rowRect = getVisibleExplorerRect(rowEl);
+  const { tabHeaderEl, iconAnchorEl } = findExplorerTabElement(feLeaf, feDoc);
+  const tabIconRect = getVisibleExplorerRect(iconAnchorEl);
+
+  let rootFallbackEl = null;
+  if (!rowRect) {
+    const drawerHost =
+      feContainer && typeof feContainer.closest === "function"
+        ? feContainer.closest(".workspace-split, .workspace-drawer") || feContainer
+        : feContainer;
+    if (drawerHost && typeof drawerHost.querySelector === "function") {
+      rootFallbackEl =
+        drawerHost.querySelector(".workspace-drawer-vault-switcher") ||
+        (feContainer && typeof feContainer.querySelector === "function"
+          ? feContainer.querySelector(".nav-header")
+          : null);
+    }
+  }
+  const rootFallbackRect = getVisibleExplorerRect(rootFallbackEl);
+  const containerRect = getVisibleExplorerRect(feContainer);
+
+  let cx = null;
+  let cy = null;
+  if (rowRect) {
+    const innerIcon =
+      typeof rowEl.querySelector === "function"
+        ? rowEl.querySelector(
+            ".tree-item-icon, .nav-folder-collapse-indicator, .tree-item-inner, .nav-file-title-content, .nav-folder-title-content"
+          )
+        : null;
+    const innerRect = getVisibleExplorerRect(innerIcon);
+    if (innerRect) {
+      const isTextSpan =
+        innerIcon.classList &&
+        (innerIcon.classList.contains("tree-item-inner") ||
+          innerIcon.classList.contains("nav-file-title-content") ||
+          innerIcon.classList.contains("nav-folder-title-content"));
+      cx = isTextSpan
+        ? innerRect.left + Math.min(12, innerRect.width * 0.5)
+        : innerRect.left + innerRect.width * 0.5;
+      cy = rowRect.top + rowRect.height * 0.5;
+    } else {
+      cx = rowRect.left + Math.min(22, Math.max(12, rowRect.width * 0.16));
+      cy = rowRect.top + rowRect.height * 0.5;
+    }
+  } else if (tabIconRect) {
+    cx = tabIconRect.left + tabIconRect.width * 0.5;
+    cy = tabIconRect.top + tabIconRect.height * 0.5;
+  } else if (rootFallbackRect) {
+    cx = rootFallbackRect.left + Math.min(24, rootFallbackRect.width * 0.5);
+    cy = rootFallbackRect.top + rootFallbackRect.height * 0.5;
+  } else if (containerRect) {
+    cx = containerRect.left + Math.min(28, containerRect.width * 0.5);
+    cy = containerRect.top + Math.min(24, containerRect.height * 0.5);
+  }
+
+  const flashedTargets = [];
+  if (rowEl && rowRect) {
+    setCssVar(rowEl, "--aa-exp-accent", accent);
+    restartTransientClass(rowEl, "is-flashing");
+    restartTransientClass(rowEl, "aa-explorer-row-flash");
+    flashedTargets.push([rowEl, ["is-flashing", "aa-explorer-row-flash"]]);
+  }
+  if (tabHeaderEl && getVisibleExplorerRect(tabHeaderEl)) {
+    setCssVar(tabHeaderEl, "--aa-exp-accent", accent);
+    restartTransientClass(tabHeaderEl, "is-flashing");
+    restartTransientClass(tabHeaderEl, "aa-explorer-tab-flash");
+    flashedTargets.push([tabHeaderEl, ["is-flashing", "aa-explorer-tab-flash"]]);
+  } else if (!rowRect && rootFallbackEl && rootFallbackRect) {
+    setCssVar(rootFallbackEl, "--aa-exp-accent", accent);
+    restartTransientClass(rootFallbackEl, "aa-explorer-row-flash");
+    flashedTargets.push([rootFallbackEl, ["aa-explorer-row-flash"]]);
+  }
+
+  let beaconEl = null;
+  if (cx !== null && cy !== null && Number.isFinite(cx) && Number.isFinite(cy)) {
+    const win = feDoc.defaultView || resolveHostWin(feDoc);
+    const vw = win && Number.isFinite(win.innerWidth) && win.innerWidth > 0 ? win.innerWidth : 4096;
+    const vh = win && Number.isFinite(win.innerHeight) && win.innerHeight > 0 ? win.innerHeight : 4096;
+    const clampedX = Math.max(4, Math.min(vw - 4, Math.round(cx)));
+    const clampedY = Math.max(4, Math.min(vh - 4, Math.round(cy)));
+
+    beaconEl = feDoc.createElement("div");
+    beaconEl.className = "aa-explorer-flash-beacon";
+    beaconEl.setAttribute("aria-hidden", "true");
+    setCssVar(beaconEl, "--aa-exp-x", `${clampedX}px`);
+    setCssVar(beaconEl, "--aa-exp-y", `${clampedY}px`);
+    setCssVar(beaconEl, "--aa-exp-accent", accent);
+    const ringOuter = feDoc.createElement("span");
+    ringOuter.className = "aa-explorer-flash-ring is-outer";
+    const ringInner = feDoc.createElement("span");
+    ringInner.className = "aa-explorer-flash-ring is-inner";
+    beaconEl.appendChild(ringOuter);
+    beaconEl.appendChild(ringInner);
+    feDoc.body.appendChild(beaconEl);
+  }
+
+  let cleaned = false;
+  let timerId = null;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (timerId !== null) {
+      try { clearTimeout(timerId); } catch (_) {}
+      timerId = null;
+    }
+    if (beaconEl && beaconEl.parentNode) {
+      try { beaconEl.parentNode.removeChild(beaconEl); } catch (_) {}
+    }
+    for (let i = 0; i < flashedTargets.length; i++) {
+      const [el, classes] = flashedTargets[i];
+      if (!el) continue;
+      for (let j = 0; j < classes.length; j++) {
+        const c = classes[j];
+        try {
+          if (el.classList && typeof el.classList.remove === "function") el.classList.remove(c);
+          else if (typeof el.removeClass === "function") el.removeClass(c);
+        } catch (_) {}
+      }
+    }
+    if (feDoc.__aaExplorerFlashCleanup === cleanup) {
+      delete feDoc.__aaExplorerFlashCleanup;
+    }
+  };
+  feDoc.__aaExplorerFlashCleanup = cleanup;
+  timerId = setTimeout(cleanup, 1150);
+  return Boolean(beaconEl || flashedTargets.length > 0);
+}
+
 async function revealVaultPathInExplorer(app, rawPath, sourceEl, opts) {
   const o = opts && typeof opts === "object" ? opts : {};
   const hostDoc = getDoc(sourceEl);
@@ -2235,11 +2480,25 @@ async function revealVaultPathInExplorer(app, rawPath, sourceEl, opts) {
       ? (typeof app.vault.getRoot === "function" ? app.vault.getRoot() : null)
       : (typeof app.vault.getAbstractFileByPath === "function" ? app.vault.getAbstractFileByPath(lookupPath) : null);
     let fellBackToParent = false;
-    if (!target && lookupPath.includes("/") && typeof app.vault.getAbstractFileByPath === "function") {
-      const parentPath = lookupPath.slice(0, lookupPath.lastIndexOf("/"));
-      if (parentPath) {
-        target = app.vault.getAbstractFileByPath(parentPath);
-        if (target) fellBackToParent = true;
+    let fellBackToRoot = false;
+    if (!target && lookupPath && lookupPath !== "/" && typeof app.vault.getAbstractFileByPath === "function") {
+      let cursor = lookupPath;
+      while (!target && cursor.includes("/")) {
+        cursor = cursor.slice(0, cursor.lastIndexOf("/"));
+        if (cursor) {
+          target = app.vault.getAbstractFileByPath(cursor);
+          if (target) fellBackToParent = true;
+        }
+      }
+      if (
+        !target &&
+        o.fallbackToRoot !== false &&
+        !/^[a-z][a-z0-9+.-]*:/i.test(lookupPath) &&
+        !lookupPath.startsWith("~") &&
+        typeof app.vault.getRoot === "function"
+      ) {
+        target = app.vault.getRoot();
+        if (target) fellBackToRoot = true;
       }
     }
     const ws = app.workspace;
@@ -2250,6 +2509,10 @@ async function revealVaultPathInExplorer(app, rawPath, sourceEl, opts) {
         feLeaf = typeof ws.getLeavesOfType === "function" ? (ws.getLeavesOfType("file-explorer") || [])[0] : null;
       }
       if (feLeaf) {
+        const wasExplorerHidden = Boolean(
+          (ws.leftSplit && ws.leftSplit.collapsed) ||
+            !getVisibleExplorerRect(feLeaf.view && feLeaf.view.containerEl)
+        );
         if (typeof ws.revealLeaf === "function") {
           await ws.revealLeaf(feLeaf);
         }
@@ -2261,12 +2524,39 @@ async function revealVaultPathInExplorer(app, rawPath, sourceEl, opts) {
               feDoc.defaultView.focus();
             }
           } catch (_) {}
-          showWindowAwareNotice(
-            hostDoc,
-            fellBackToParent
-              ? `Revealed parent folder ${target.path} in File Explorer.`
-              : `Revealed ${target.path || cleanRaw} in File Explorer.`
-          );
+          const feAnchorDoc = getDoc((feLeaf.view && feLeaf.view.containerEl) || sourceEl);
+          const runSpotlight = () => {
+            triggerExplorerRevealSpotlight(feLeaf, target, sourceEl, lookupPath);
+          };
+          if (wasExplorerHidden) {
+            scheduleInWin(feAnchorDoc, () => rafInWin(feAnchorDoc, runSpotlight), 210);
+          } else {
+            const winRef = (feAnchorDoc && feAnchorDoc.defaultView) || resolveHostWin(feAnchorDoc);
+            if (winRef && typeof winRef.requestAnimationFrame === "function") {
+              winRef.requestAnimationFrame(runSpotlight);
+            } else {
+              runSpotlight();
+            }
+          }
+          const vaultName =
+            app && app.vault && typeof app.vault.getName === "function" ? String(app.vault.getName() || "").trim() : "";
+          const shownLabel =
+            target.path === "/" || !target.path
+              ? vaultName || String(o.label || cleanRaw || "vault root")
+              : target.path;
+          const noticeMsg = fellBackToRoot
+            ? `Revealed ${vaultName || "vault root"} in File Explorer (${lookupPath} not created yet).`
+            : fellBackToParent
+            ? `Revealed parent folder ${target.path} in File Explorer.`
+            : `Revealed ${shownLabel} in File Explorer.`;
+          const nowTs = Date.now();
+          const lastReveal = hostDoc && hostDoc.__aaLastExplorerRevealNotice;
+          if (!lastReveal || lastReveal.msg !== noticeMsg || nowTs - lastReveal.ts > 2200) {
+            if (hostDoc) {
+              hostDoc.__aaLastExplorerRevealNotice = { msg: noticeMsg, ts: nowTs };
+            }
+            showWindowAwareNotice(hostDoc, noticeMsg);
+          }
           return true;
         }
       }
@@ -3916,10 +4206,13 @@ function teardownFloatingSuiteDocks(app) {
       if (d.__aaActiveFloatingSuiteDock && typeof d.__aaActiveFloatingSuiteDock.destroyPop === "function") {
         d.__aaActiveFloatingSuiteDock.destroyPop({ keepPinned: true });
       }
+      if (typeof d.__aaExplorerFlashCleanup === "function") {
+        d.__aaExplorerFlashCleanup();
+      }
     } catch (_) {}
     try {
       if (d.body && typeof d.body.querySelectorAll === "function") {
-        d.body.querySelectorAll(".aa-floating-suite-popover, .tzs-floating-suite-popover").forEach((el) => {
+        d.body.querySelectorAll(".aa-floating-suite-popover, .tzs-floating-suite-popover, .aa-explorer-flash-beacon").forEach((el) => {
           if (el && el.parentNode) el.parentNode.removeChild(el);
         });
       }
@@ -12390,6 +12683,7 @@ module.exports = {
   renderUnifiedHeader,
   appendUnifiedPathChip,
   revealVaultPathInExplorer,
+  triggerExplorerRevealSpotlight,
   teardownFloatingSuiteDocks,
   teardownSuiteWorkspaceHistoryIfEmpty,
   openSuiteDoctorOrFallback,
