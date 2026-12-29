@@ -32,7 +32,7 @@ Every push and pull request on `main` executes `.github/workflows/ci.yml` on a c
 
 ## 2. Pre-Release Cross-Suite Integration Checks
 
-In addition to each repository's standalone CI workflow, tagged releases across the 16-repository **Aporia Atelier** suite are checked locally against five cross-repository release gates prior to packaging:
+In addition to each repository's standalone CI workflow, tagged releases across the 18-repository **Aporia Atelier** suite are checked locally against five cross-repository release gates prior to packaging:
 
 1. **Manifest, Checksum & Secret/PII Preflight:** Verifies version alignment across `manifest.json` / `package.json` / `versions.json` / `pyproject.toml` / Zotero `update.json` (`SHA-512` `.xpi` match), XML/SVG validity, and zero personal paths or secrets across working trees.
 2. **Solo Cold-Start Isolation:** Loads each plugin standalone in an empty vault or empty Zotero profile (including mobile-sandbox static/runtime checks for plugins with `isDesktopOnly: false`) to ensure zero hard dependencies on companion plugins.

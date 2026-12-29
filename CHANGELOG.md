@@ -3,6 +3,10 @@
 All notable changes to Vault Fleet Sync are documented here.
 
 
+## [2.0.4] - 2026-12-29
+
+- Consolidated Hotkey matrix rows with compact clickable owner/type chips and single-line row actions, added 2-line stacked matrix pills (`12 objective(s) / 0 pack(s)` and `vX.Y.Z / (drift)`), expanded Suite Companion Catalog to all `8 Zotero .xpi` add-ons (`zotero-qualitative-studio` & `zotero-evidence-loom`), and synced `.mod-top` sidebar clearance.
+
 ## [2.0.3] - 2026-12-29
 
 - Host-window focus activation when launching Vault Fleet Sync (`L5`) or YAML Property Map from Zotero Desktop.

@@ -4230,8 +4230,10 @@ export class FleetMatrixView extends ItemView {
     const zoteroRepos = [
       { layer: "L0", name: "Library Sentinel for Zotero", slug: "Asstrole/zotero-library-sentinel" },
       { layer: "L1", name: "Taxonomy Note-Taker for Zotero", slug: "Asstrole/zotero-taxonomy-notetaker" },
+      { layer: "L1.5", name: "Qualitative Studio for Zotero", slug: "Asstrole/zotero-qualitative-studio" },
       { layer: "L2", name: "Taxonomy Triage for Zotero", slug: "Asstrole/zotero-taxonomy-triage" },
       { layer: "L3", name: "Taxonomy Constellation for Zotero", slug: "Asstrole/zotero-taxonomy-constellation" },
+      { layer: "L3.5", name: "Evidence Loom for Zotero", slug: "Asstrole/zotero-evidence-loom" },
       { layer: "L4", name: "Citation Provenance for Zotero", slug: "Asstrole/zotero-citation-provenance" },
       { layer: "L5", name: "Atelier Organon for Zotero", slug: "Asstrole/zotero-atelier-organon" },
     ];
@@ -4263,7 +4265,7 @@ export class FleetMatrixView extends ItemView {
     });
     sumRight.createSpan({
       cls: "vfs-catalog-stat-pill is-zotero",
-      text: "6 Zotero .xpi",
+      text: `${zoteroRepos.length} Zotero .xpi`,
     });
     sumRight.createSpan({
       cls: "vfs-catalog-stat-pill is-mcp",

@@ -23,7 +23,7 @@ npm test
 - Keep all filesystem writes atomic (temporary staging + rename) and covered by pre-write rollback snapshot tests in `test/syncEngine.test.mjs`.
 - Preserve strict per-vault isolation for `_Study_Chronicles/` (`isolateStudyChroniclesPerVault: true`), `_IRB_Key_Local_Only/`, and `data.json` secrets, and keep `vault-fleet-secrets.json` (`0600`, AES-256-GCM / OS keychain) strictly outside all vault folders.
 - Avoid `!important` in `styles.css`; scope selectors under `.vfs-matrix-root` or `.modal.vfs-modal-wide`.
-- **Shared Module Byte-Parity (`cmp -s`):** Shared pure-JS cores and cross-app `pipeline-guide-*` modules across the 16-repository Aporia Atelier suite must remain byte-identical across every consuming repository and pass all unit tests + Zero-PII checks before opening a pull request.
+- **Shared Module Byte-Parity (`cmp -s`):** Shared pure-JS cores and cross-app `pipeline-guide-*` modules across the 18-repository Aporia Atelier suite must remain byte-identical across every consuming repository and pass all unit tests + Zero-PII checks before opening a pull request.
 
 ## Pull Requests
 
