@@ -3616,9 +3616,12 @@ function renderUnifiedHeader(host, app, opts) {
       return isSolo;
     };
 
+    const customCollapseHandler = typeof o.onCustomCollapseToggle === "function" ? o.onCustomCollapseToggle : null;
+    const isCustomCollapsed = () => Boolean(o.customCollapsed);
+
     if (rollupKey) {
       let userToggledRollup = false;
-      let sidebarCollapsed = isSidebarRollupCollapsed(app, rollupKey);
+      let sidebarCollapsed = customCollapseHandler ? false : isSidebarRollupCollapsed(app, rollupKey);
       let lastTabsEl = null;
 
       const syncTabsCollapsedClasses = (tabsNode) => {
@@ -3783,6 +3786,28 @@ function renderUnifiedHeader(host, app, opts) {
           return;
         }
 
+        if (customCollapseHandler) {
+          const cCol = isCustomCollapsed();
+          toggleClassSafe(rootEl, "is-sidebar-collapsed", false);
+          toggleClassSafe(host, "aa-card-sidebar-collapsed", false);
+          if (leafContentEl) toggleClassSafe(leafContentEl, "aa-leaf-sidebar-collapsed", false);
+          if (tabsEl) syncTabsCollapsedClasses(tabsEl);
+          if (twirlBtnEl) {
+            if (twirlBtnEl.style && twirlBtnEl.style.display !== "") twirlBtnEl.style.display = "";
+            toggleClassSafe(twirlBtnEl, "is-collapsed", cCol);
+            setAttrSafeIfChanged(twirlBtnEl, "aria-expanded", cCol ? "false" : "true");
+            setAttrSafeIfChanged(
+              twirlBtnEl,
+              "aria-label",
+              cCol
+                ? (o.customExpandTip || "Expand sidebar card")
+                : (o.customCollapseTip || "Collapse sidebar card to icon strip")
+            );
+          }
+          syncTitleCollapsedAffordance(cCol);
+          return;
+        }
+
         if (twirlBtnEl) {
           if (twirlBtnEl.style && twirlBtnEl.style.display !== "") twirlBtnEl.style.display = "";
           toggleClassSafe(twirlBtnEl, "is-collapsed", sidebarCollapsed);
@@ -3943,6 +3968,10 @@ function renderUnifiedHeader(host, app, opts) {
           ev.preventDefault();
           ev.stopPropagation();
         }
+        if (customCollapseHandler) {
+          customCollapseHandler(ev || null, isCustomCollapsed());
+          return;
+        }
         userToggledRollup = true;
         setCollapsedState(!sidebarCollapsed, true);
       };
@@ -3957,7 +3986,7 @@ function renderUnifiedHeader(host, app, opts) {
       }
       if (titleEl && typeof titleEl.addEventListener === "function") {
         titleEl.addEventListener("click", (ev) => {
-          if (sidebarCollapsed) {
+          if (customCollapseHandler ? isCustomCollapsed() : sidebarCollapsed) {
             toggleSidebarRollup(ev);
           }
         });
@@ -3993,18 +4022,24 @@ function renderUnifiedHeader(host, app, opts) {
           }
           openSidebarHeaderContextMenu(app, resolvedLeafView, rootEl, ev, {
             title: String(o.title || "Sidebar Card"),
-            isCollapsed: () => Boolean(sidebarCollapsed),
-            setCollapsed: (next) => rootEl.__aaSetSidebarCollapsed(next, true),
+            isCollapsed: () => (customCollapseHandler ? isCustomCollapsed() : Boolean(sidebarCollapsed)),
+            setCollapsed: (next) => {
+              if (customCollapseHandler) {
+                if (Boolean(next) !== isCustomCollapsed()) customCollapseHandler(null, isCustomCollapsed());
+                return;
+              }
+              rootEl.__aaSetSidebarCollapsed(next, true);
+            },
             syncUi: syncSidebarRollupMetrics,
           });
         });
       }
 
       syncSidebarRollupMetrics();
-      if (sidebarCollapsed) {
+      if (sidebarCollapsed && !customCollapseHandler) {
         rafInWin(host, () => syncSidebarRollupMetrics());
       }
-      if (!app || !app.__aporiaUiPrefs) {
+      if (!customCollapseHandler && (!app || !app.__aporiaUiPrefs)) {
         void ensureAporiaUiPrefsLoaded(app).then(() => {
           if (userToggledRollup || !rootEl || rootEl.isConnected === false) return;
           const diskCollapsed = isSidebarRollupCollapsed(app, rollupKey);
@@ -4104,8 +4139,14 @@ function renderUnifiedHeader(host, app, opts) {
         });
         appendSafeSvg(twirlBtnEl, renderSidebarTwirlChevronSvg(11));
         twirlBtnEl.addEventListener("click", (ev) => {
+          if (isLeafInCenterRoot(host, app, resolvedLeafView)) return;
+          if (customCollapseHandler) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            customCollapseHandler(ev, isCustomCollapsed());
+            return;
+          }
           if (typeof rootEl.__aaSetSidebarCollapsed === "function" && typeof rootEl.__aaIsSidebarCollapsed === "function") {
-            if (isLeafInCenterRoot(host, app, resolvedLeafView)) return;
             ev.preventDefault();
             ev.stopPropagation();
             rootEl.__aaSetSidebarCollapsed(!rootEl.__aaIsSidebarCollapsed(), true);
@@ -10012,18 +10053,32 @@ function toggleOrPrepareRightSidebarCompanion(app, itemDef, ev) {
   }
 
   // If Zotero Inspector is currently holding rightSplit in 44px vertical rail mode and the user clicked a sibling companion,
-  // restore rightSplit to full width and tuck Zotero Inspector to its compact header bar so the clicked companion slides open cleanly.
+  // restore rightSplit to full width and transition Zotero Inspector cleanly into its Horizontal Icon Strip (preserving its button bar!)
+  // so the clicked companion slides open directly below the Inspector button bar.
   if (targetKey !== "zotero-inspector") {
     const inspLeaves = ws.getLeavesOfType("taxonomy-zotero-sync-inspector") || [];
     for (let i = 0; i < inspLeaves.length; i++) {
       const il = inspLeaves[i];
       if (il && il.view && il.view.dockedCollapseMode === "rail" && resolveSidebarSplitForLeaf(app, il) === rightSplit) {
-        if (typeof il.view.expandFromDockedRail === "function") {
-          void il.view.expandFromDockedRail();
-        }
         const iUhead = findLeafSidebarUheadEl(il);
         if (iUhead && typeof iUhead.__aaSetSidebarCollapsed === "function") {
-          iUhead.__aaSetSidebarCollapsed(true, true);
+          iUhead.__aaSetSidebarCollapsed(false, false);
+        }
+        if (typeof il.view.collapseToDockedRail === "function") {
+          il.view.collapseToDockedRail(true);
+          const remeasureStrip = () => {
+            if (!il.view || il.view.dockedCollapseMode !== "strip") return;
+            const cEl = il.view.containerEl;
+            const tEl = cEl && typeof cEl.closest === "function" ? cEl.closest(".workspace-tabs") : null;
+            const hEl = cEl && typeof cEl.querySelector === "function" ? cEl.querySelector(".tzs-insp-horiz-icon-strip") : null;
+            if (tEl && hEl && typeof il.view.syncHorizStripTabsHeight === "function") {
+              il.view.syncHorizStripTabsHeight(tEl, hEl);
+            }
+          };
+          scheduleInWin(il.view.containerEl, remeasureStrip, 42);
+          scheduleInWin(il.view.containerEl, remeasureStrip, 160);
+        } else if (typeof il.view.expandFromDockedRail === "function") {
+          void il.view.expandFromDockedRail();
         }
       }
     }
@@ -11015,7 +11070,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 11;
+const RIBBON_CONSOLIDATOR_VERSION = 12;
 const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
   "taxonomy-pdf-triage",
   "taxonomy-zotero-sync",
