@@ -10378,18 +10378,26 @@ function finalizeOpenedSidebarLeaf(app, leaf, preState, opts) {
   const winH = (typeof window !== "undefined" && window.innerHeight) ? window.innerHeight : 900;
   const forceTab = Boolean(o.forceTab);
   const forceStack = Boolean(o.forceStack) && !isMobileSidebarRuntime();
+  const isZoteroInspector =
+    Boolean(o.pinTop) || getLeafViewTypeSafe(leaf) === "taxonomy-zotero-sync-inspector";
+
   if (forceTab) {
-    return mergeSidebarLeafIntoTabGroup(app, leaf, splitRoot);
+    const merged = mergeSidebarLeafIntoTabGroup(app, leaf, splitRoot);
+    if (isZoteroInspector) moveSidebarGroupToSplitIndex(app, merged, 0);
+    return merged;
   }
   if (isMobileSidebarRuntime() || (winH < 640 && !forceStack)) {
+    if (isZoteroInspector) moveSidebarGroupToSplitIndex(app, leaf, 0);
     return leaf;
   }
   if (getSidebarLaunchMode(app) === "tabs" && !forceStack) {
+    if (isZoteroInspector) moveSidebarGroupToSplitIndex(app, leaf, 0);
     return leaf;
   }
 
   const parentTabs = leaf.parent;
   if (!parentTabs || !Array.isArray(parentTabs.children) || parentTabs.children.length <= 1) {
+    if (isZoteroInspector) moveSidebarGroupToSplitIndex(app, leaf, 0);
     applyCalmAutoTwirlIfCramped(app, splitRoot, [leaf]);
     return leaf;
   }
@@ -10401,16 +10409,23 @@ function finalizeOpenedSidebarLeaf(app, leaf, preState, opts) {
   const displacedAporiaSibling = Boolean(
     prevInSameGroup && prevInSameGroup !== leaf && isAporiaRightSidebarLeaf(prevInSameGroup)
   );
+  const displacedAnySiblingForInsp = Boolean(
+    isZoteroInspector && parentTabs.children.some((c) => c && c !== leaf)
+  );
 
-  if (forceStack || displacedAporiaSibling) {
+  if (forceStack || displacedAporiaSibling || displacedAnySiblingForInsp) {
     const stackedLeaf = popSidebarLeafToVerticalStack(app, leaf, splitRoot, {
       restorePrevLeaf: prevInSameGroup && prevInSameGroup !== leaf ? prevInSameGroup : null,
     });
+    if (isZoteroInspector) {
+      moveSidebarGroupToSplitIndex(app, stackedLeaf, 0);
+    }
     const keepOpen = [stackedLeaf];
     if (displacedAporiaSibling && prevInSameGroup) keepOpen.push(prevInSameGroup);
     applyCalmAutoTwirlIfCramped(app, splitRoot, keepOpen);
     return stackedLeaf;
   }
+  if (isZoteroInspector) moveSidebarGroupToSplitIndex(app, leaf, 0);
   return leaf;
 }
 
@@ -10482,7 +10497,7 @@ function openCompanionSidebarLaunchMenu(app, item, btn, ev, dockOpts, plugins, c
   return showTrackedWorkspaceMenu(app, menu, btn, ev, { doc, useEventPosition: true });
 }
 
-function moveSidebarGroupInSplit(app, leaf, delta) {
+function moveSidebarGroupToSplitIndex(app, leaf, targetIndex) {
   const ws = app && app.workspace;
   if (!ws || !leaf || !leaf.parent) return false;
   const splitRoot = resolveSidebarSplitForLeaf(app, leaf);
@@ -10490,13 +10505,13 @@ function moveSidebarGroupInSplit(app, leaf, delta) {
   const group = leaf.parent;
   const idx = splitRoot.children.indexOf(group);
   if (idx < 0) return false;
-  const nextIdx = idx + (delta < 0 ? -1 : 1);
-  if (nextIdx < 0 || nextIdx >= splitRoot.children.length) return false;
+  const clampedIdx = Math.max(0, Math.min(splitRoot.children.length - 1, Number(targetIndex) || 0));
+  if (clampedIdx === idx) return false;
   if (typeof splitRoot.removeChild !== "function" || typeof splitRoot.insertChild !== "function") return false;
   if (app) app.__aaReparentingSidebarLeafDepth = (app.__aaReparentingSidebarLeafDepth || 0) + 1;
   try {
     splitRoot.removeChild(group);
-    splitRoot.insertChild(nextIdx, group);
+    splitRoot.insertChild(clampedIdx, group);
   } finally {
     if (app) app.__aaReparentingSidebarLeafDepth = Math.max(0, (app.__aaReparentingSidebarLeafDepth || 1) - 1);
   }
@@ -10510,6 +10525,16 @@ function moveSidebarGroupInSplit(app, leaf, delta) {
     try { ws.requestSaveLayout(); } catch (_) {}
   }
   return true;
+}
+
+function moveSidebarGroupInSplit(app, leaf, delta) {
+  const splitRoot = resolveSidebarSplitForLeaf(app, leaf);
+  if (!splitRoot || !leaf || !leaf.parent || !Array.isArray(splitRoot.children)) return false;
+  const idx = splitRoot.children.indexOf(leaf.parent);
+  if (idx < 0) return false;
+  const nextIdx = idx + (delta < 0 ? -1 : 1);
+  if (nextIdx < 0 || nextIdx >= splitRoot.children.length) return false;
+  return moveSidebarGroupToSplitIndex(app, leaf, nextIdx);
 }
 
 function ensureSidebarDividerPullToExpand(app, doc) {
@@ -10629,6 +10654,14 @@ function openSidebarHeaderContextMenu(app, leafView, headerEl, ev, ctrl) {
       const curGroupIdx = groups.indexOf(leaf.parent);
       if (curGroupIdx > 0) {
         menu.addItem((mi) => {
+          mi.setTitle("Move Card to Top of Sidebar");
+          if (typeof mi.setIcon === "function") mi.setIcon("arrow-up-to-line");
+          mi.onClick(() => {
+            moveSidebarGroupToSplitIndex(app, leaf, 0);
+            if (ctrl && typeof ctrl.syncUi === "function") ctrl.syncUi();
+          });
+        });
+        menu.addItem((mi) => {
           mi.setTitle("Move Card Up in Sidebar");
           if (typeof mi.setIcon === "function") mi.setIcon("arrow-up");
           mi.onClick(() => {
@@ -10646,6 +10679,16 @@ function openSidebarHeaderContextMenu(app, leafView, headerEl, ev, ctrl) {
             if (ctrl && typeof ctrl.syncUi === "function") ctrl.syncUi();
           });
         });
+        if (groups.length > 2 && curGroupIdx < groups.length - 1) {
+          menu.addItem((mi) => {
+            mi.setTitle("Move Card to Bottom of Sidebar");
+            if (typeof mi.setIcon === "function") mi.setIcon("arrow-down-to-line");
+            mi.onClick(() => {
+              moveSidebarGroupToSplitIndex(app, leaf, groups.length - 1);
+              if (ctrl && typeof ctrl.syncUi === "function") ctrl.syncUi();
+            });
+          });
+        }
       }
       menu.addItem((mi) => {
         mi.setTitle("Merge All Sidebar Cards into Tabs");
@@ -11070,7 +11113,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 12;
+const RIBBON_CONSOLIDATOR_VERSION = 13;
 const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
   "taxonomy-pdf-triage",
   "taxonomy-zotero-sync",
@@ -12918,6 +12961,8 @@ module.exports = {
   finalizeSidebarCompanionPlacement,
   forceExpandRightSidebarLeaf,
   toggleOrPrepareRightSidebarCompanion,
+  moveSidebarGroupInSplit,
+  moveSidebarGroupToSplitIndex,
   renderYamlSchemaBentoSVG,
   AporiaPipelineGuideModal,
   AporiaStudioGuideModal,
