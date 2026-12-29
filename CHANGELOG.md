@@ -3,6 +3,10 @@
 All notable changes to Vault Fleet Sync are documented here.
 
 
+## [2.0.2] - 2026-12-29
+
+- Direct 1-click Zotero Desktop → Vault Fleet Sync (`L5` Multi-Vault Matrix) & YAML Property Map deep-link protocol bridge (`obsidian://aporia-atelier?target=vault-fleet-sync`).
+
 ## [2.0.1] - 2026-12-28
 
 - Locked-in-view Violet horizontal scrollbar, Tier-1 `28x28` Aporia Orb & unified L0-L5 Orb menu, `[?]` modal help parity, zero-`:has()` shared header CSS deduplication, and 160 ms fast tooltips.

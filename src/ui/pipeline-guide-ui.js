@@ -10515,7 +10515,18 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 7;
+const RIBBON_CONSOLIDATOR_VERSION = 8;
+const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
+  "taxonomy-pdf-triage",
+  "taxonomy-zotero-sync",
+  "qualitative-studio",
+  "evidence-loom",
+  "taxonomy-constellation",
+  "taxonomy-notetaker",
+  "citation-provenance",
+  "atelier-organon",
+  "vault-fleet-sync",
+];
 const APORIA_UNIFIED_ORB_TIP =
   "Aporia Atelier — Click for L0 → L5 Suite & Active Study menu · Shift+Click for Command Center";
 const APORIA_RIBBON_ORB_TIP =
@@ -11516,6 +11527,199 @@ function bindFastSuiteTooltipsInDoc(doc) {
   };
 }
 
+function findVaultLiteratureNoteByZoteroRef(app, params) {
+  if (!app || !app.vault || typeof app.vault.getMarkdownFiles !== "function") return null;
+  const p = params && typeof params === "object" ? params : {};
+  const rawKey = String(p.key || p.itemKey || "").trim().toUpperCase();
+  const rawCite = String(p.citekey || p.citationKey || "").trim().replace(/^@+/, "").toLowerCase();
+  if (!rawKey && !rawCite) return null;
+  const files = app.vault.getMarkdownFiles() || [];
+  const mc = app.metadataCache;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    if (!f || !f.path || /\.excalidraw\.md$/i.test(f.path)) continue;
+    const cache = mc && typeof mc.getFileCache === "function" ? mc.getFileCache(f) : null;
+    const fm = cache && cache.frontmatter ? cache.frontmatter : null;
+    if (fm) {
+      if (rawKey) {
+        const kCand = String(fm["zotero-key"] || fm.zotero_key || fm.zoteroKey || fm.itemKey || fm.aporia_zotero_key || "").trim().toUpperCase();
+        if (kCand && kCand === rawKey) return f;
+      }
+      if (rawCite) {
+        const cCand = String(fm.citekey || fm["citation-key"] || fm.citation_key || fm.aporia_citekey || "").trim().replace(/^@+/, "").toLowerCase();
+        if (cCand && cCand === rawCite) return f;
+      }
+    }
+    if (rawCite) {
+      const base = String(f.basename || "").trim().replace(/^@+/, "").toLowerCase();
+      if (base === rawCite) return f;
+    }
+  }
+  return null;
+}
+
+async function handleSuiteObsidianProtocolAction(app, rawParams) {
+  if (!app || !app.workspace) return false;
+  const p = rawParams && typeof rawParams === "object" ? rawParams : {};
+  const rawTarget = String(p.target || p.app || p.stage || p.action || "").trim().toLowerCase();
+  if (!rawTarget) return false;
+
+  try {
+    if (typeof window !== "undefined" && window && typeof window.focus === "function") {
+      window.focus();
+    }
+  } catch (_) {}
+
+  const plugins = (app.plugins && app.plugins.plugins) || {};
+  const rawKey = String(p.key || p.itemKey || "").trim().toUpperCase();
+  const rawLibId = String(p.libraryID || p.groupID || "").trim();
+  const rawCite = String(p.citekey || "").trim().replace(/^@+/, "");
+  const tabHint = String(p.tab || "").trim().toLowerCase();
+  const hostDoc = (typeof activeDocument !== "undefined" && activeDocument) || (typeof document !== "undefined" ? document : null);
+
+  if (rawTarget === "open-lit-note" || rawTarget === "lit-note") {
+    const noteFile = findVaultLiteratureNoteByZoteroRef(app, p);
+    if (noteFile && typeof app.workspace.getLeaf === "function") {
+      await app.workspace.getLeaf("tab").openFile(noteFile);
+      showWindowAwareNotice(hostDoc, "Opened Literature Note: " + noteFile.basename, 2800);
+      return true;
+    }
+    const tzs = plugins["taxonomy-zotero-sync"];
+    if (tzs) {
+      if (rawKey && tzs.browserState) {
+        const scope = rawLibId && rawLibId !== "0" && rawLibId !== "1" ? "groups/" + rawLibId : "users/0";
+        tzs.browserState.selectedItemId = scope + ":" + rawKey;
+      }
+      if (typeof tzs.openCommandCenter === "function") await tzs.openCommandCenter("sync");
+      if (typeof tzs.refreshWorkspaceViews === "function") tzs.refreshWorkspaceViews();
+      if (typeof tzs.refreshInspectorViews === "function") tzs.refreshInspectorViews();
+      showWindowAwareNotice(hostDoc, "No vault Literature Note found yet — opened item in Zotero Desk.", 3200);
+      return true;
+    }
+    showWindowAwareNotice(hostDoc, "No vault Literature Note found for " + (rawCite ? "@" + rawCite : rawKey || "item") + ".", 3200);
+    return false;
+  }
+
+  if (rawTarget === "yaml-schema" || rawTarget === "frontmatter-map" || rawTarget === "yaml") {
+    openFrontmatterSchemaModal(app, { targetDoc: hostDoc });
+    return true;
+  }
+
+  if (rawTarget === "suite-doctor" || rawTarget === "doctor") {
+    openSuiteDoctorOrFallback(app, { targetDoc: hostDoc });
+    return true;
+  }
+
+  if (rawTarget === "study-chronicle" || rawTarget === "chronicle") {
+    const tpt = plugins["taxonomy-pdf-triage"];
+    if (tpt && typeof tpt.activateCommandCenterView === "function") {
+      await tpt.activateCommandCenterView("chronicle");
+    } else {
+      openPipelineGuideModal(app, "l2", null, "chronicle");
+    }
+    return true;
+  }
+
+  if (rawTarget === "pipeline-guide" || rawTarget === "guide") {
+    openPipelineGuideModal(app, String(p.stageId || "l0"), null, String(p.page || "overview"));
+    return true;
+  }
+
+  if (rawTarget === "zotero-desk" && plugins["taxonomy-zotero-sync"]) {
+    const tzs = plugins["taxonomy-zotero-sync"];
+    if (rawKey && tzs.browserState) {
+      const scope = rawLibId && rawLibId !== "0" && rawLibId !== "1" ? "groups/" + rawLibId : "users/0";
+      tzs.browserState.selectedItemId = scope + ":" + rawKey;
+    }
+    if (typeof tzs.openCommandCenter === "function") {
+      await tzs.openCommandCenter(tabHint || "sync");
+    }
+    if (rawKey) {
+      if (typeof tzs.refreshWorkspaceViews === "function") tzs.refreshWorkspaceViews();
+      if (typeof tzs.refreshInspectorViews === "function") tzs.refreshInspectorViews();
+    }
+    return true;
+  }
+
+  if (rawTarget === "qualitative-studio") {
+    const qs = plugins["qualitative-studio"];
+    if (qs && typeof qs.activateView === "function") {
+      await qs.activateView(tabHint || undefined);
+      if (rawCite) {
+        showWindowAwareNotice(hostDoc, "Qualitative Studio ready · @" + rawCite, 2600);
+      }
+      return true;
+    }
+    openStudioGuideModal(app, "qualitative-studio", null);
+    return true;
+  }
+
+  if (rawTarget === "evidence-loom") {
+    const el = plugins["evidence-loom"];
+    if (el && typeof el.activateView === "function") {
+      await el.activateView();
+      if (rawCite) {
+        showWindowAwareNotice(hostDoc, "Evidence Loom ready · @" + rawCite, 2600);
+      }
+      return true;
+    }
+    openStudioGuideModal(app, "evidence-loom", null);
+    return true;
+  }
+
+  const aliasId = rawTarget === "taxonomy-triage" ? "taxonomy-triage-studio" : rawTarget;
+  const specs = getSuiteOrbPipelineSpecs();
+  const matched = specs.find((s) => s.id === aliasId);
+  if (matched) {
+    if (rawTarget === "command-center" && tabHint && plugins["taxonomy-pdf-triage"] && typeof plugins["taxonomy-pdf-triage"].activateCommandCenterView === "function") {
+      await plugins["taxonomy-pdf-triage"].activateCommandCenterView(tabHint);
+      return true;
+    }
+    launchSuiteOrbPipelineSpec(app, matched, null, null);
+    return true;
+  }
+
+  return false;
+}
+
+function ensureSuiteObsidianProtocolBridge(app) {
+  if (!app || !app.plugins || !app.plugins.plugins) return false;
+  app.__aaProtocolRouterDispatch = (params) => {
+    void handleSuiteObsidianProtocolAction(app, params);
+  };
+  const plugins = app.plugins.plugins;
+  const curOwner = app.__aaProtocolRouterOwnerId;
+  if (curOwner && plugins[curOwner] && Number(app.__aaProtocolRouterVer || 0) >= RIBBON_CONSOLIDATOR_VERSION) {
+    return true;
+  }
+  for (let i = 0; i < APORIA_PROTOCOL_OWNER_PLUGIN_IDS.length; i++) {
+    const pid = APORIA_PROTOCOL_OWNER_PLUGIN_IDS[i];
+    const inst = plugins[pid];
+    if (!inst || typeof inst.registerObsidianProtocolHandler !== "function") continue;
+    try {
+      inst.registerObsidianProtocolHandler("aporia-atelier", (params) => {
+        if (typeof app.__aaProtocolRouterDispatch === "function") {
+          app.__aaProtocolRouterDispatch(params);
+        }
+      });
+      app.__aaProtocolRouterOwnerId = pid;
+      app.__aaProtocolRouterVer = RIBBON_CONSOLIDATOR_VERSION;
+      if (typeof inst.register === "function") {
+        inst.register(() => {
+          if (app.__aaProtocolRouterOwnerId === pid) {
+            delete app.__aaProtocolRouterOwnerId;
+            setTimeout(() => {
+              try { ensureSuiteObsidianProtocolBridge(app); } catch (_) {}
+            }, 25);
+          }
+        });
+      }
+      return true;
+    } catch (_) {}
+  }
+  return false;
+}
+
 function ensureSuiteRibbonConsolidator(app, ownerId) {
   if (!app || !app.workspace) return null;
   const key = String(ownerId || "suite");
@@ -11656,6 +11860,7 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
 
   const syncAll = () => {
     if (ctrl.disposed) return;
+    ensureSuiteObsidianProtocolBridge(app);
     for (const [el, mo] of Array.from(observers.entries())) {
       if (!el || el.isConnected === false) {
         try { mo.disconnect(); } catch (_) {}
@@ -12121,6 +12326,9 @@ module.exports = {
   saveFrontmatterPropertyMapToVault,
   ensureSuiteRibbonConsolidator,
   teardownSuiteRibbonConsolidator,
+  ensureSuiteObsidianProtocolBridge,
+  handleSuiteObsidianProtocolAction,
+  findVaultLiteratureNoteByZoteroRef,
   setSuiteRibbonMode,
   isSuiteRibbonConsolidatedActive,
   openAporiaSuiteOrbMenu,
