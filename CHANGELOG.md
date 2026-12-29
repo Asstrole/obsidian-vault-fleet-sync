@@ -3,6 +3,10 @@
 All notable changes to Vault Fleet Sync are documented here.
 
 
+## [2.0.3] - 2026-12-29
+
+- Host-window focus activation when launching Vault Fleet Sync (`L5`) or YAML Property Map from Zotero Desktop.
+
 ## [2.0.2] - 2026-12-29
 
 - Direct 1-click Zotero Desktop → Vault Fleet Sync (`L5` Multi-Vault Matrix) & YAML Property Map deep-link protocol bridge (`obsidian://aporia-atelier?target=vault-fleet-sync`).

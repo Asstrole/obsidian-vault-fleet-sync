@@ -10515,7 +10515,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 8;
+const RIBBON_CONSOLIDATOR_VERSION = 9;
 const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
   "taxonomy-pdf-triage",
   "taxonomy-zotero-sync",
@@ -11565,6 +11565,9 @@ async function handleSuiteObsidianProtocolAction(app, rawParams) {
   if (!rawTarget) return false;
 
   try {
+    if (typeof activeWindow !== "undefined" && activeWindow && typeof activeWindow.focus === "function") {
+      activeWindow.focus();
+    }
     if (typeof window !== "undefined" && window && typeof window.focus === "function") {
       window.focus();
     }
