@@ -1818,14 +1818,15 @@ export class FleetMatrixView extends ItemView {
           })();
         });
       } else if (inst.codeHash !== row.bestCodeHash) {
-        const label =
+        const subLabel =
           inst.version !== row.bestVersion
-            ? `↻ v${inst.version} → v${row.bestVersion}`
-            : `↻ v${inst.version} (drift)`;
+            ? `→ v${row.bestVersion}`
+            : "(drift)";
         const btn = td.createEl("button", {
-          cls: "vfs-cell-pill is-outdated",
-          text: label,
+          cls: "vfs-cell-pill is-outdated is-stacked",
         });
+        btn.createSpan({ cls: "vfs-cell-pill-top", text: `↻ v${inst.version}` });
+        btn.createSpan({ cls: "vfs-cell-pill-sub", text: subLabel });
         setTip(
           btn,
           `${v.config.name} has v${inst.version} (${inst.enabled ? "on" : "off"}). Click to update to v${row.bestVersion}, or right-click to toggle on/off.`
@@ -1849,9 +1850,14 @@ export class FleetMatrixView extends ItemView {
         });
       } else {
         const btn = td.createEl("button", {
-          cls: `vfs-cell-pill ${inst.enabled ? "is-ok" : "is-disabled"}`,
-          text: inst.enabled ? `✓ v${inst.version}` : `◐ v${inst.version} off`,
+          cls: `vfs-cell-pill ${inst.enabled ? "is-ok" : "is-disabled is-stacked"}`,
         });
+        if (inst.enabled) {
+          btn.setText(`✓ v${inst.version}`);
+        } else {
+          btn.createSpan({ cls: "vfs-cell-pill-top", text: `◐ v${inst.version}` });
+          btn.createSpan({ cls: "vfs-cell-pill-sub", text: "(off)" });
+        }
         setTip(
           btn,
           inst.enabled
@@ -2259,9 +2265,10 @@ export class FleetMatrixView extends ItemView {
             });
           } else if (inst.hash !== s.bestHash) {
             const btn = td.createEl("button", {
-              cls: "vfs-cell-pill is-outdated",
-              text: `↻ Drift (${inst.hash.slice(0, 6)})`,
+              cls: "vfs-cell-pill is-outdated is-stacked",
             });
+            btn.createSpan({ cls: "vfs-cell-pill-top", text: "↻ Drift" });
+            btn.createSpan({ cls: "vfs-cell-pill-sub", text: `(${inst.hash.slice(0, 6)})` });
             setTip(
               btn,
               `${v.config.name} has a different copy of ${s.name}.css. Click to replace it with the newest copy from ${this.vaultLabel(snapshot, s.bestVaultPath)}.`
@@ -2625,14 +2632,15 @@ export class FleetMatrixView extends ItemView {
               })();
             });
           } else if (inst.hash !== t.bestHash) {
-            const label =
+            const subLabel =
               inst.version !== t.bestVersion
-                ? `↻ v${inst.version} → v${t.bestVersion}`
-                : `↻ v${inst.version} (drift)`;
+                ? `→ v${t.bestVersion}`
+                : "(drift)";
             const btn = td.createEl("button", {
-              cls: "vfs-cell-pill is-outdated",
-              text: label,
+              cls: "vfs-cell-pill is-outdated is-stacked",
             });
+            btn.createSpan({ cls: "vfs-cell-pill-top", text: `↻ v${inst.version}` });
+            btn.createSpan({ cls: "vfs-cell-pill-sub", text: subLabel });
             setTip(
               btn,
               `${v.config.name} has v${inst.version}. Click to replace it with the newest copy, v${t.bestVersion} from ${this.vaultLabel(snapshot, t.bestVaultPath)}.`
@@ -2656,11 +2664,14 @@ export class FleetMatrixView extends ItemView {
             });
           } else {
             const btn = td.createEl("button", {
-              cls: `vfs-cell-pill ${inst.isActiveTheme ? "is-ok" : "is-disabled"}`,
-              text: inst.isActiveTheme
-                ? `✓ v${inst.version} (active)`
-                : `◐ v${inst.version}`,
+              cls: `vfs-cell-pill ${inst.isActiveTheme ? "is-ok is-stacked" : "is-disabled"}`,
             });
+            if (inst.isActiveTheme) {
+              btn.createSpan({ cls: "vfs-cell-pill-top", text: `✓ v${inst.version}` });
+              btn.createSpan({ cls: "vfs-cell-pill-sub", text: "(active)" });
+            } else {
+              btn.setText(`◐ v${inst.version}`);
+            }
             setTip(
               btn,
               inst.isActiveTheme
@@ -3218,13 +3229,15 @@ export class FleetMatrixView extends ItemView {
     const srcBindings = cellBindings(row.byVault[sourcePath]);
     const targetColumns = vaultColumns.filter((v) => v.config.path !== sourcePath);
 
-    // Command cell
+    // Command cell (compact owner pill + full raw commandId on hover / click-to-copy)
     const meta = tr.createEl("td", { cls: "vfs-meta-cell" });
-    const titleLine = meta.createDiv({ cls: "vfs-plugin-title-line" });
-    titleLine.createSpan({
-      cls: "vfs-plugin-name",
-      text: this.resolveCommandName(row.commandId),
+    const titleLine = meta.createDiv({ cls: "vfs-plugin-title-line is-hotkey-title-line" });
+    const resolvedCmdName = this.resolveCommandName(row.commandId);
+    const cmdTitleSpan = titleLine.createSpan({
+      cls: "vfs-plugin-name is-hotkey-cmd-name",
+      text: resolvedCmdName,
     });
+    setTip(cmdTitleSpan, `${resolvedCmdName}\nID: ${row.commandId}`, "top");
     if (row.hasConflict) {
       const dot = titleLine.createSpan({ cls: "vfs-dot-drift is-conflict" });
       setTip(dot, "Conflicting bindings across vaults");
@@ -3233,18 +3246,44 @@ export class FleetMatrixView extends ItemView {
       setTip(dot, "Missing in one or more vaults");
     }
     const idLine = meta.createDiv({ cls: "vfs-hotkey-id-line" });
-    idLine.createSpan({ cls: "vfs-hotkey-cmd-id", text: row.commandId });
-
-    if (isTemplaterTemplateCommand(row.commandId)) {
-      const badge = idLine.createSpan({
-        cls: "vfs-hotkey-badge",
-        text: "Template path",
-      });
-      setTip(
-        badge,
-        "Templater template hotkey: the template file must exist at the same path in every vault that receives this binding."
-      );
+    const isTplCmd = isTemplaterTemplateCommand(row.commandId);
+    const rawPrefix = row.ownerPluginId || (row.commandId.includes(":") ? row.commandId.split(":")[0] : "");
+    let ownerLabel = "Core";
+    if (isTplCmd) {
+      ownerLabel = "Templater · Template";
+    } else if (rawPrefix && rawPrefix !== "app" && rawPrefix !== "editor" && rawPrefix !== "workspace" && rawPrefix !== "markdown" && rawPrefix !== "file-explorer") {
+      const matchedPlug = snapshot.plugins.find((p) => p.id === rawPrefix);
+      const cleanName = matchedPlug?.name
+        ? matchedPlug.name.replace(/\s*\([^)]*\)\s*/g, "").trim()
+        : rawPrefix
+            .replace(/^obsidian-/, "")
+            .replace(/-obsidian$/, "")
+            .split("-")
+            .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ""))
+            .join(" ");
+      ownerLabel = cleanName.length > 20 ? `${cleanName.slice(0, 19)}…` : cleanName;
     }
+    const ownerChip = idLine.createEl("button", {
+      type: "button",
+      cls: isTplCmd ? "vfs-hotkey-owner-chip is-template" : "vfs-hotkey-owner-chip",
+      text: ownerLabel,
+    });
+    setTip(
+      ownerChip,
+      isTplCmd
+        ? `ID: ${row.commandId}\nTemplater template hotkey — keep template file at the same vault path. Click to copy ID.`
+        : `Command ID: ${row.commandId} · Click to copy ID`,
+      "top"
+    );
+    ownerChip.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      void navigator.clipboard?.writeText(row.commandId).then(
+        () => new Notice(`Copied command ID: ${row.commandId}`),
+        () => new Notice(row.commandId)
+      );
+    });
+
     if (row.ownerPluginId) {
       const missingIn = vaultColumns.filter(
         (v) => row.byVault[v.config.path] && !row.byVault[v.config.path].pluginInstalled
@@ -3252,7 +3291,7 @@ export class FleetMatrixView extends ItemView {
       if (missingIn.length > 0) {
         const badge = idLine.createSpan({
           cls: "vfs-hotkey-badge",
-          text: `Plugin missing in ${missingIn.length}`,
+          text: `Missing (${missingIn.length})`,
         });
         setTip(
           badge,
@@ -3263,9 +3302,9 @@ export class FleetMatrixView extends ItemView {
       }
     }
 
-    // Row actions
+    // Row actions (single-line compact horizontal bar)
     const actTd = tr.createEl("td", { cls: "vfs-actions-cell" });
-    const hkActStack = actTd.createDiv({ cls: "vfs-actions-stack is-compact-stack" });
+    const hkActRow = actTd.createDiv({ cls: "vfs-actions-inline-row" });
     const missingTargets =
       srcBindings === null
         ? []
@@ -3278,11 +3317,11 @@ export class FleetMatrixView extends ItemView {
             return tgt !== null && !bindingsEqual(srcBindings, tgt);
           });
 
-    const pushBtn = hkActStack.createEl("button", {
-      cls: "vfs-mini-btn is-row-primary",
+    const pushBtn = hkActRow.createEl("button", {
+      cls: "vfs-mini-btn",
       text: "Push →",
     });
-    const actWrap = hkActStack.createDiv({ cls: "vfs-actions-subrow" });
+    const actWrap = hkActRow;
     pushBtn.disabled = srcBindings === null || missingTargets.length === 0;
     setTip(
       pushBtn,
@@ -4562,7 +4601,17 @@ export class FleetMatrixView extends ItemView {
         if (v.config.isolatedVault) {
           td.createSpan({ cls: "vfs-isolated-badge", text: "Isolated" });
         } else if (st?.present) {
-          td.createSpan({ cls: "vfs-cell-pill is-ok", text: st.summary });
+          const summaryParts = String(st.summary || "")
+            .split(" · ")
+            .map((seg) => seg.trim())
+            .filter(Boolean);
+          if (summaryParts.length >= 2) {
+            const pill = td.createSpan({ cls: "vfs-cell-pill is-ok is-stacked" });
+            pill.createSpan({ cls: "vfs-cell-pill-top", text: summaryParts[0] });
+            pill.createSpan({ cls: "vfs-cell-pill-sub", text: summaryParts.slice(1).join(" · ") });
+          } else {
+            td.createSpan({ cls: "vfs-cell-pill is-ok", text: st.summary });
+          }
         } else {
           td.createSpan({ cls: "vfs-muted", text: "Not set" });
         }
