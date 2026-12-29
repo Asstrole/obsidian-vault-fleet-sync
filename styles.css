@@ -6672,7 +6672,9 @@ body .mod-right-split > .workspace-tabs.aa-tabs-sidebar-collapsed.aa-tabs-has-st
   box-sizing: border-box;
 }
 
-body .aa-uhead.is-sidebar .aa-uhead-title.is-collapsed-expand-cue {
+body .aa-uhead.is-sidebar .aa-uhead-title.is-collapsed-expand-cue,
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar.is-sidebar-collapsed,
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar .aa-uhead-bento {
   cursor: pointer;
 }
 

@@ -1875,6 +1875,12 @@ function renderSuiteCompanionDock(host, app, opts) {
     btn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
+      if (isRightSideTarget) {
+        const tog = toggleOrPrepareRightSidebarCompanion(app, item, ev);
+        if (tog && tog.action === "collapsed") {
+          return;
+        }
+      }
       const preState = isRightSideTarget ? captureSidebarStackPreState(app) : null;
       let res;
       let handledByHook = false;
@@ -1900,6 +1906,7 @@ function renderSuiteCompanionDock(host, app, opts) {
           if (isRightSideTarget) {
             finalizeSidebarCompanionPlacement(app, item, ev, preState);
             scheduleInWin(btn, () => finalizeSidebarCompanionPlacement(app, item, ev, preState), 36);
+            scheduleInWin(btn, () => finalizeSidebarCompanionPlacement(app, item, ev, preState), 140);
           }
           focusTargetWindow(item, btn);
         })
@@ -3580,20 +3587,6 @@ function renderUnifiedHeader(host, app, opts) {
     let twirlBtnEl = null;
     let stackBtnEl = null;
 
-    if (o.floatingDock !== false && subrowEl && rollupKey) {
-      twirlBtnEl = subrowEl.createEl("button", {
-        type: "button",
-        cls: "aa-uhead-twirl-btn",
-        attr: {
-          "aria-expanded": "true",
-          "aria-label": "Collapse sidebar card to header bar",
-          "data-tooltip-position": "bottom",
-          "data-tooltip-delay": "160",
-        },
-      });
-      appendSafeSvg(twirlBtnEl, renderSidebarTwirlChevronSvg(11));
-    }
-
     const APORIA_SOLO_SIDEBAR_TYPES = new Set([
       "taxonomy-zotero-sync-sentinel",
       "taxonomy-zotero-sync-sentinel-sidebar",
@@ -3957,11 +3950,32 @@ function renderUnifiedHeader(host, app, opts) {
       if (twirlBtnEl) {
         twirlBtnEl.addEventListener("click", toggleSidebarRollup);
       }
+      if (logoHostEl && typeof logoHostEl.addEventListener === "function") {
+        logoHostEl.addEventListener("click", (ev) => {
+          toggleSidebarRollup(ev);
+        });
+      }
       if (titleEl && typeof titleEl.addEventListener === "function") {
         titleEl.addEventListener("click", (ev) => {
           if (sidebarCollapsed) {
             toggleSidebarRollup(ev);
           }
+        });
+      }
+      if (typeof rootEl.addEventListener === "function") {
+        rootEl.addEventListener("click", (ev) => {
+          if (!sidebarCollapsed) return;
+          const t = ev && ev.target;
+          if (
+            t &&
+            typeof t.closest === "function" &&
+            t.closest(
+              "button, a, input, select, textarea, .aa-stage-pill, .aa-uhead-twirl-btn, .aa-uhead-stack-btn, .aa-uhead-apps-cue, .aa-capture-cart-btn, .aa-doctor-icon-btn, .aa-guide-icon-btn"
+            )
+          ) {
+            return;
+          }
+          toggleSidebarRollup(ev);
         });
       }
       ensureSidebarDividerPullToExpand(app, getDoc(host));
@@ -4076,11 +4090,35 @@ function renderUnifiedHeader(host, app, opts) {
             rafInWin(host, () => syncSidebarRollupFn());
           }
         });
-        if (typeof syncSidebarRollupFn === "function") {
-          syncSidebarRollupFn();
-        }
       }
-      if (o.showDock !== false) {
+      if (o.floatingDock !== false && subrowEl && rollupKey && !inCenterRoot) {
+        twirlBtnEl = subrowEl.createEl("button", {
+          type: "button",
+          cls: "aa-uhead-twirl-btn",
+          attr: {
+            "aria-expanded": "true",
+            "aria-label": "Collapse sidebar card to header bar",
+            "data-tooltip-position": "bottom",
+            "data-tooltip-delay": "160",
+          },
+        });
+        appendSafeSvg(twirlBtnEl, renderSidebarTwirlChevronSvg(11));
+        twirlBtnEl.addEventListener("click", (ev) => {
+          if (typeof rootEl.__aaSetSidebarCollapsed === "function" && typeof rootEl.__aaIsSidebarCollapsed === "function") {
+            if (isLeafInCenterRoot(host, app, resolvedLeafView)) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            rootEl.__aaSetSidebarCollapsed(!rootEl.__aaIsSidebarCollapsed(), true);
+          }
+        });
+      }
+      if (typeof syncSidebarRollupFn === "function") {
+        syncSidebarRollupFn();
+      }
+      const showSidebarAppsCue = inCenterRoot
+        ? o.showDock !== false
+        : Boolean(o.showSidebarAppsCue === true);
+      if (showSidebarAppsCue) {
         appsCueEl = subrowEl.createEl("button", {
           type: "button",
           cls: "aa-uhead-apps-cue",
@@ -9860,18 +9898,187 @@ function findLeafSidebarUheadEl(leaf) {
   return cEl.querySelector(".aa-uhead.is-sidebar");
 }
 
-function ensureLeafSidebarExpanded(app, leaf) {
+const RIGHT_SIDEBAR_TARGET_VIEW_TYPES = {
+  "library-sentinel": ["taxonomy-zotero-sync-sentinel", "taxonomy-zotero-sync-sentinel-sidebar"],
+  "zotero-inspector": ["taxonomy-zotero-sync-inspector"],
+  "research-radar": ["taxonomy-research-radar", "tpt-research-radar"],
+  "citation-provenance": ["citation-provenance-audit", "citation-provenance"],
+  "atelier-organon": ["atelier-organon-view", "atelier-organon-workbench", "atelier-organon"],
+};
+
+function clearAllRollupKeysForTarget(app, itemDef, leaf) {
+  if (!app) return;
+  const cur = app.__aporiaUiPrefs ? app.__aporiaUiPrefs : normalizeUiPrefs(null);
+  const nextMap = Object.assign({}, cur.collapsedSidebars || {});
+  let changed = false;
+  const candidates = [];
+  if (itemDef && itemDef.target) candidates.push(String(itemDef.target));
+  if (itemDef && itemDef.rightSidebarTarget) candidates.push(String(itemDef.rightSidebarTarget));
+  if (itemDef && Array.isArray(itemDef.viewTypes)) {
+    for (let i = 0; i < itemDef.viewTypes.length; i++) candidates.push(String(itemDef.viewTypes[i]));
+  }
+  const vt = getLeafViewTypeSafe(leaf);
+  if (vt) candidates.push(vt);
+  for (let i = 0; i < candidates.length; i++) {
+    const k = String(candidates[i] || "").trim().toLowerCase();
+    if (k && nextMap[k]) {
+      delete nextMap[k];
+      changed = true;
+    }
+  }
+  if (changed) {
+    void saveAporiaUiPrefsToVault(app, { collapsedSidebars: nextMap });
+  }
+}
+
+function forceExpandRightSidebarLeaf(app, leaf, itemDef) {
+  if (!leaf) return;
+  clearAllRollupKeysForTarget(app, itemDef || null, leaf);
+  if (leaf.view && leaf.view.dockedCollapseMode && typeof leaf.view.expandFromDockedRail === "function") {
+    void leaf.view.expandFromDockedRail();
+  }
   const uhead = findLeafSidebarUheadEl(leaf);
-  if (uhead && typeof uhead.__aaIsSidebarCollapsed === "function" && uhead.__aaIsSidebarCollapsed()) {
-    if (typeof uhead.__aaSetSidebarCollapsed === "function") {
+  if (uhead && typeof uhead.__aaSetSidebarCollapsed === "function") {
+    if (typeof uhead.__aaIsSidebarCollapsed !== "function" || uhead.__aaIsSidebarCollapsed()) {
       uhead.__aaSetSidebarCollapsed(false, true);
     }
-    return;
   }
-  const vt = getLeafViewTypeSafe(leaf).toLowerCase();
-  if (vt && isSidebarRollupCollapsed(app, vt)) {
-    void setSidebarRollupCollapsed(app, vt, false);
+  const cEl = leaf.view && leaf.view.containerEl;
+  if (cEl && typeof cEl.closest === "function") {
+    const leafContent = cEl.closest(".workspace-leaf-content") || (cEl.classList && cEl.classList.contains("workspace-leaf-content") ? cEl : null);
+    if (leafContent && leafContent.classList) {
+      leafContent.classList.remove("aa-leaf-sidebar-collapsed");
+    }
+    const cardHost = typeof cEl.querySelector === "function" ? cEl.querySelector(".aa-uhead-host-card.aa-card-sidebar-collapsed") : null;
+    if (cardHost && cardHost.classList) {
+      cardHost.classList.remove("aa-card-sidebar-collapsed");
+    }
+    if (uhead && uhead.classList) {
+      uhead.classList.remove("is-sidebar-collapsed");
+    }
+    const tabsEl = cEl.closest(".workspace-tabs");
+    if (tabsEl) {
+      if (tabsEl.classList) {
+        tabsEl.classList.remove("aa-tabs-sidebar-collapsed", "aa-tabs-has-status-pad", "tzs-tabs-insp-strip-collapsed");
+      }
+      if (tabsEl.style && typeof tabsEl.style.removeProperty === "function") {
+        try { tabsEl.style.removeProperty("--aa-collapsed-sidebar-h"); } catch (_) {}
+        try { tabsEl.style.removeProperty("--aa-collapsed-status-pad"); } catch (_) {}
+        try { tabsEl.style.removeProperty("--tzs-insp-strip-h"); } catch (_) {}
+      }
+    }
   }
+  const parentTabs = leaf.parent;
+  if (parentTabs && typeof parentTabs.setDimension === "function") {
+    const curDim = typeof parentTabs.dimension === "number" ? parentTabs.dimension : 33;
+    const tabsDom = cEl && typeof cEl.closest === "function" ? cEl.closest(".workspace-tabs") : null;
+    const tabsH = tabsDom && typeof tabsDom.getBoundingClientRect === "function" ? tabsDom.getBoundingClientRect().height : 300;
+    if (curDim < 20 || (tabsH > 0 && tabsH < 120)) {
+      const restored = Math.max(30, Math.min(54, Number(parentTabs.__aaPreCollapseDim) || 35));
+      try { parentTabs.setDimension(restored); } catch (_) {}
+      const sp = resolveSidebarSplitForLeaf(app, leaf);
+      if (sp && typeof sp.recomputeChildrenDimensions === "function") {
+        try { sp.recomputeChildrenDimensions(); } catch (_) {}
+      }
+      if (app && app.workspace && typeof app.workspace.requestResize === "function") {
+        try { app.workspace.requestResize(); } catch (_) {}
+      }
+    }
+  }
+}
+
+function ensureLeafSidebarExpanded(app, leaf) {
+  forceExpandRightSidebarLeaf(app, leaf, null);
+}
+
+function toggleOrPrepareRightSidebarCompanion(app, itemDef, ev) {
+  if (!app || !itemDef) return { action: "open", leaf: null };
+  if (ev && typeof ev === "object") {
+    if (ev.__aaCompanionToggleDone) return { action: "collapsed", leaf: null };
+    if (ev.__aaCompanionToggleChecked) return { action: "expand", leaf: null };
+  }
+  const hasModifier = Boolean(ev && (ev.altKey || ev.shiftKey || ev.ctrlKey || ev.metaKey));
+  const ws = app.workspace;
+  const rightSplit = ws && ws.rightSplit;
+  const targetKey = String(itemDef.target || itemDef.rightSidebarTarget || "").trim().toLowerCase();
+  const viewTypes = Array.isArray(itemDef.viewTypes) && itemDef.viewTypes.length
+    ? itemDef.viewTypes
+    : (RIGHT_SIDEBAR_TARGET_VIEW_TYPES[targetKey] || []);
+  const spec = { target: targetKey, viewTypes };
+
+  if (!ws || typeof ws.getLeavesOfType !== "function" || !rightSplit) {
+    clearAllRollupKeysForTarget(app, spec, null);
+    return { action: "open", leaf: null };
+  }
+
+  // If Zotero Inspector is currently holding rightSplit in 44px vertical rail mode and the user clicked a sibling companion,
+  // restore rightSplit to full width and tuck Zotero Inspector to its compact header bar so the clicked companion slides open cleanly.
+  if (targetKey !== "zotero-inspector") {
+    const inspLeaves = ws.getLeavesOfType("taxonomy-zotero-sync-inspector") || [];
+    for (let i = 0; i < inspLeaves.length; i++) {
+      const il = inspLeaves[i];
+      if (il && il.view && il.view.dockedCollapseMode === "rail" && resolveSidebarSplitForLeaf(app, il) === rightSplit) {
+        if (typeof il.view.expandFromDockedRail === "function") {
+          void il.view.expandFromDockedRail();
+        }
+        const iUhead = findLeafSidebarUheadEl(il);
+        if (iUhead && typeof iUhead.__aaSetSidebarCollapsed === "function") {
+          iUhead.__aaSetSidebarCollapsed(true, true);
+        }
+      }
+    }
+  }
+
+  if (rightSplit.collapsed) {
+    clearAllRollupKeysForTarget(app, spec, null);
+    if (ev && typeof ev === "object") ev.__aaCompanionToggleChecked = true;
+    return { action: "open", leaf: null };
+  }
+
+  let targetLeaf = null;
+  for (let i = 0; i < viewTypes.length; i++) {
+    const leaves = ws.getLeavesOfType(viewTypes[i]) || [];
+    const rightMatch = leaves.find((l) => resolveSidebarSplitForLeaf(app, l) === rightSplit);
+    if (rightMatch) {
+      targetLeaf = rightMatch;
+      break;
+    }
+  }
+
+  if (!targetLeaf) {
+    clearAllRollupKeysForTarget(app, spec, null);
+    if (ev && typeof ev === "object") ev.__aaCompanionToggleChecked = true;
+    return { action: "open", leaf: null };
+  }
+
+  const parentTabs = targetLeaf.parent;
+  const curIdx = parentTabs && typeof parentTabs.currentTab === "number" ? parentTabs.currentTab : 0;
+  const isActiveInGroup =
+    !parentTabs || !Array.isArray(parentTabs.children) || parentTabs.children[curIdx] === targetLeaf;
+
+  const uhead = findLeafSidebarUheadEl(targetLeaf);
+  const cEl = targetLeaf.view && targetLeaf.view.containerEl;
+  const tabsEl = cEl && typeof cEl.closest === "function" ? cEl.closest(".workspace-tabs") : null;
+  const tabsH = tabsEl && typeof tabsEl.getBoundingClientRect === "function" ? tabsEl.getBoundingClientRect().height : 300;
+  const isHeaderRolledUp = Boolean(
+    (uhead && typeof uhead.__aaIsSidebarCollapsed === "function" && uhead.__aaIsSidebarCollapsed()) ||
+      (uhead && uhead.classList && uhead.classList.contains("is-sidebar-collapsed")) ||
+      (tabsEl && tabsEl.classList && tabsEl.classList.contains("aa-tabs-sidebar-collapsed"))
+  );
+  const isInspRailOrStrip = Boolean(targetLeaf.view && targetLeaf.view.dockedCollapseMode);
+  const isSquished = Boolean(tabsEl && tabsH > 0 && tabsH < 120 && !isHeaderRolledUp);
+
+  if (!hasModifier && isActiveInGroup && !isHeaderRolledUp && !isInspRailOrStrip && !isSquished) {
+    if (uhead && typeof uhead.__aaSetSidebarCollapsed === "function") {
+      uhead.__aaSetSidebarCollapsed(true, true);
+      if (ev && typeof ev === "object") ev.__aaCompanionToggleDone = true;
+      return { action: "collapsed", leaf: targetLeaf };
+    }
+  }
+
+  forceExpandRightSidebarLeaf(app, targetLeaf, spec);
+  if (ev && typeof ev === "object") ev.__aaCompanionToggleChecked = true;
+  return { action: "expand", leaf: targetLeaf };
 }
 
 function captureSidebarStackPreState(app, explicitSplitRoot) {
@@ -10808,7 +11015,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 10;
+const RIBBON_CONSOLIDATOR_VERSION = 11;
 const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
   "taxonomy-pdf-triage",
   "taxonomy-zotero-sync",
@@ -11206,6 +11413,16 @@ function launchSuiteOrbPipelineSpec(app, spec, anchorEl, ev) {
   }
 
   const isRightSide = Boolean(spec.rightSidebarTarget);
+  if (isRightSide) {
+    const tog = toggleOrPrepareRightSidebarCompanion(
+      app,
+      { target: spec.rightSidebarTarget, viewTypes: spec.viewTypes || [] },
+      ev
+    );
+    if (tog && tog.action === "collapsed") {
+      return;
+    }
+  }
   const preState = isRightSide ? captureSidebarStackPreState(app) : null;
 
   let res;
@@ -11273,6 +11490,7 @@ function launchSuiteOrbPipelineSpec(app, spec, anchorEl, ev) {
         const itemDef = { target: spec.rightSidebarTarget, viewTypes: spec.viewTypes || [] };
         finalizeSidebarCompanionPlacement(app, itemDef, ev, preState);
         scheduleInWin(anchorEl, () => finalizeSidebarCompanionPlacement(app, itemDef, ev, preState), 36);
+        scheduleInWin(anchorEl, () => finalizeSidebarCompanionPlacement(app, itemDef, ev, preState), 140);
       } else if (Array.isArray(spec.viewTypes) && spec.viewTypes.length && app.workspace && typeof app.workspace.getLeavesOfType === "function") {
         for (let i = 0; i < spec.viewTypes.length; i++) {
           const leaves = app.workspace.getLeavesOfType(spec.viewTypes[i]) || [];
@@ -12643,6 +12861,8 @@ module.exports = {
   describeSidebarLeafStackState,
   finalizeOpenedSidebarLeaf,
   finalizeSidebarCompanionPlacement,
+  forceExpandRightSidebarLeaf,
+  toggleOrPrepareRightSidebarCompanion,
   renderYamlSchemaBentoSVG,
   AporiaPipelineGuideModal,
   AporiaStudioGuideModal,
