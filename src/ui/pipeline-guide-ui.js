@@ -139,8 +139,28 @@ async function copyTextInHostWindow(anchorEl, text) {
   const doc = (anchorEl && anchorEl.nodeType === 9) ? anchorEl : getDoc(anchorEl);
   const win = (doc && doc.defaultView) || (typeof window !== "undefined" ? window : null);
   try {
+    const nodeReq = getSafeDesktopRequire();
+    const elMod = nodeReq ? nodeReq("electron") : null;
+    if (elMod && elMod.clipboard && typeof elMod.clipboard.writeText === "function") {
+      elMod.clipboard.writeText(str);
+      if (typeof elMod.clipboard.readText === "function") {
+        if (elMod.clipboard.readText() === str) return true;
+      } else {
+        return true;
+      }
+    }
+  } catch (_) {}
+  try {
     if (win && win.navigator && win.navigator.clipboard && typeof win.navigator.clipboard.writeText === "function") {
       await win.navigator.clipboard.writeText(str);
+      try {
+        if (typeof win.navigator.clipboard.readText === "function") {
+          const probe = await win.navigator.clipboard.readText();
+          if (str && !probe) throw new Error("Empty clipboard after writeText");
+        }
+      } catch (verifyErr) {
+        if (verifyErr && /Empty clipboard/.test(String(verifyErr.message || ""))) throw verifyErr;
+      }
       return true;
     }
   } catch (_) {}
@@ -5112,11 +5132,28 @@ async function stageUniversalShareKitAssets(app, entriesOrPaths, opts) {
         const leaves = app.workspace && typeof app.workspace.getLeavesOfType === "function"
           ? (app.workspace.getLeavesOfType("taxonomy-command-center") || []).concat(app.workspace.getLeavesOfType("tpt-command-center") || [])
           : [];
+        const viewsNeedRescan = [];
         for (const lf of leaves) {
           const v = lf && lf.view;
           if (v && typeof v.stageAssets === "function") {
             v.stageAssets(forwardEntries, { skipUniversalSync: true });
+            if (
+              stagedVaultPaths.length > 0 &&
+              Array.isArray(v.researchAssets) &&
+              stagedVaultPaths.some((vp) => !v.researchAssets.some((ra) => ra && (ra.id === vp || ra.path === vp)))
+            ) {
+              viewsNeedRescan.push(v);
+            }
           }
+        }
+        if (viewsNeedRescan.length > 0) {
+          queueMicrotask(() => {
+            for (const v of viewsNeedRescan) {
+              if (v && typeof v.refreshDataAndRender === "function") {
+                void v.refreshDataAndRender({ rescanVault: true });
+              }
+            }
+          });
         }
       } catch (_) {
       } finally {
@@ -5216,6 +5253,159 @@ function clearUniversalShareKitCart(app, opts) {
   }
 }
 
+function appendInlineMarkdownTokensDom(doc, parent, rawLine) {
+  const txt = String(rawLine == null ? "" : rawLine);
+  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(txt)) !== null) {
+    if (m.index > last) {
+      parent.appendChild(doc.createTextNode(txt.slice(last, m.index)));
+    }
+    const tok = m[0];
+    if (tok.startsWith("**") && tok.endsWith("**")) {
+      const strong = doc.createElement("strong");
+      strong.textContent = tok.slice(2, -2);
+      parent.appendChild(strong);
+    } else if (tok.startsWith("`") && tok.endsWith("`")) {
+      const code = doc.createElement("code");
+      code.className = "aa-share-md-inline-code";
+      code.textContent = tok.slice(1, -1);
+      parent.appendChild(code);
+    }
+    last = m.index + tok.length;
+  }
+  if (last < txt.length) {
+    parent.appendChild(doc.createTextNode(txt.slice(last)));
+  }
+}
+
+function renderSafeMarkdownDeliverableDom(doc, host, mdText) {
+  const wrap = doc.createElement("div");
+  wrap.className = "aa-share-md-preview";
+  const lines = String(mdText == null ? "" : mdText).replace(/\r\n/g, "\n").split("\n");
+  let i = 0;
+  const splitPipeRow = (ln) => {
+    let s = String(ln || "").trim();
+    if (s.startsWith("|")) s = s.slice(1);
+    if (s.endsWith("|")) s = s.slice(0, -1);
+    return s.split("|").map((c) => c.trim());
+  };
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+    if (/^```/.test(trimmed)) {
+      const codeLines = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i].trim())) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) i++;
+      const pre = doc.createElement("pre");
+      pre.className = "aa-share-md-code";
+      pre.textContent = codeLines.join("\n");
+      wrap.appendChild(pre);
+      continue;
+    }
+    if (
+      trimmed.includes("|") &&
+      i + 1 < lines.length &&
+      /^\s*\|?\s*:?-{1,}:?(?:\s*\|\s*:?-{1,}:?)+\s*\|?\s*$/.test(lines[i + 1])
+    ) {
+      const headers = splitPipeRow(line);
+      i += 2;
+      const tblWrap = doc.createElement("div");
+      tblWrap.className = "aa-share-md-table-wrap";
+      const tbl = doc.createElement("table");
+      tbl.className = "aa-share-md-table";
+      const thead = doc.createElement("thead");
+      const trH = doc.createElement("tr");
+      for (const hCell of headers) {
+        const th = doc.createElement("th");
+        appendInlineMarkdownTokensDom(doc, th, hCell);
+        trH.appendChild(th);
+      }
+      thead.appendChild(trH);
+      tbl.appendChild(thead);
+      const tbody = doc.createElement("tbody");
+      while (i < lines.length && lines[i].trim().includes("|")) {
+        const cells = splitPipeRow(lines[i]);
+        const tr = doc.createElement("tr");
+        for (let ci = 0; ci < Math.max(headers.length, cells.length); ci++) {
+          const td = doc.createElement("td");
+          appendInlineMarkdownTokensDom(doc, td, cells[ci] || "");
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+        i++;
+      }
+      tbl.appendChild(tbody);
+      tblWrap.appendChild(tbl);
+      wrap.appendChild(tblWrap);
+      continue;
+    }
+    const hm = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+    if (hm) {
+      const tag = hm[1].length === 1 ? "h2" : hm[1].length === 2 ? "h3" : "h4";
+      const hEl = doc.createElement(tag);
+      hEl.className = "aa-share-md-h";
+      appendInlineMarkdownTokensDom(doc, hEl, hm[2]);
+      wrap.appendChild(hEl);
+      i++;
+      continue;
+    }
+    if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      const hr = doc.createElement("hr");
+      hr.className = "aa-share-md-hr";
+      wrap.appendChild(hr);
+      i++;
+      continue;
+    }
+    if (/^>\s?/.test(trimmed)) {
+      const bq = doc.createElement("blockquote");
+      bq.className = "aa-share-md-quote";
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        const p = doc.createElement("div");
+        appendInlineMarkdownTokensDom(doc, p, lines[i].trim().replace(/^>\s?/, ""));
+        bq.appendChild(p);
+        i++;
+      }
+      wrap.appendChild(bq);
+      continue;
+    }
+    if (/^(?:[-*+]|\d+\.)\s+/.test(trimmed)) {
+      const isOl = /^\d+\.\s+/.test(trimmed);
+      const listEl = doc.createElement(isOl ? "ol" : "ul");
+      listEl.className = "aa-share-md-list";
+      while (i < lines.length && (isOl ? /^\d+\.\s+/.test(lines[i].trim()) : /^[-*+]\s+/.test(lines[i].trim()))) {
+        const li = doc.createElement("li");
+        appendInlineMarkdownTokensDom(doc, li, lines[i].trim().replace(/^(?:[-*+]|\d+\.)\s+/, ""));
+        listEl.appendChild(li);
+        i++;
+      }
+      wrap.appendChild(listEl);
+      continue;
+    }
+    const p = doc.createElement("p");
+    p.className = "aa-share-md-p";
+    appendInlineMarkdownTokensDom(doc, p, trimmed);
+    wrap.appendChild(p);
+    i++;
+  }
+  host.appendChild(wrap);
+}
+
+function isLightBakedSvgContent(svgText) {
+  return /<rect\b[^>]*\b(?:width=["'](?:100%|[1-9]\d\d|\d{4,})["'][^>]*\bfill=["']#(?:fff(?:fff)?|f8fafc|f1f5f9)["']|\bfill=["']#(?:fff(?:fff)?|f8fafc|f1f5f9)["'][^>]*\bwidth=["'](?:100%|[1-9]\d\d|\d{4,})["'])/i.test(
+    String(svgText || "").slice(0, 1400)
+  );
+}
+
 function openShareKitItemLightbox(app, item, targetDoc) {
   const d = (targetDoc && targetDoc.body) ? targetDoc : (typeof document !== "undefined" ? document : null);
   if (!d || !d.body || !item) return null;
@@ -5232,15 +5422,26 @@ function openShareKitItemLightbox(app, item, targetDoc) {
   const titleWrap = head.createDiv({ cls: "aa-cart-lightbox-title" });
   titleWrap.createSpan({ cls: "aa-share-stage-pill", text: stageMeta.stageCode, attr: { "data-aa-tone": stageMeta.tone } });
   titleWrap.createSpan({ cls: "aa-share-lightbox-name", text: item.title || item.fileName || "Staged Deliverable" });
-  titleWrap.createSpan({ cls: "aa-cart-pill is-ok", text: "🛡️ IRB Cleared" });
+  const irbPill = titleWrap.createSpan({ cls: "aa-cart-pill is-ok", text: "🛡️ IRB Cleared" });
+
+  const isMarkdownItem =
+    item.ext === ".md" ||
+    /\.md$/i.test(String(item.fileName || item.path || "")) ||
+    /^00_Contents\.md$/i.test(String(item.fileName || ""));
+  let showRawMd = false;
+  let latestPreviewTxt = item.content || "Loading preview…";
 
   const acts = head.createDiv({ cls: "aa-cart-lightbox-acts" });
+  const rawToggleBtn = isMarkdownItem
+    ? acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "Raw .md" })
+    : null;
   const cpBtn = acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "📋 Copy Text" });
   const dlBtn = acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "💾 Download" });
   const closeBtn = acts.createEl("button", { type: "button", cls: "aa-cart-drawer-close", text: "×" });
 
   const stage = modal.createDiv({ cls: "aa-cart-lightbox-stage aa-share-lightbox-stage" });
   const renderPreview = (txt) => {
+    latestPreviewTxt = txt;
     stage.empty();
     const isSvg = (item.ext === ".svg" || /\.svg$/i.test(item.fileName || "")) && /<svg[\s>]/i.test(txt);
     if (isSvg) {
@@ -5248,18 +5449,35 @@ function openShareKitItemLightbox(app, item, targetDoc) {
       appendSafeSvg(svgHost, txt);
       return;
     }
+    if (isMarkdownItem && !showRawMd && txt && txt !== "Loading preview…" && !/^⛔/.test(txt)) {
+      renderSafeMarkdownDeliverableDom(d, stage, txt);
+      return;
+    }
     stage.createEl("pre", {
       cls: "aa-share-lightbox-pre",
       text: txt || "(Binary archive or empty file — click 💾 Download to save locally.)",
     });
   };
+  if (rawToggleBtn) {
+    rawToggleBtn.addEventListener("click", () => {
+      showRawMd = !showRawMd;
+      rawToggleBtn.textContent = showRawMd ? "Rendered" : "Raw .md";
+      rawToggleBtn.classList.toggle("is-active", showRawMd);
+      renderPreview(latestPreviewTxt);
+    });
+  }
 
-  renderPreview(item.content || "Loading preview…");
+  renderPreview(latestPreviewTxt);
   void loadObsidianIrbShieldFailClosed(app).then(async (irb) => {
     if (!backdrop.isConnected) return;
     if (irb.corruptError) {
+      irbPill.className = "aa-cart-pill is-warn";
+      irbPill.textContent = "⛔ Export Locked";
       renderPreview(`⛔ Fail-Closed IRB Shield Block: ${irb.corruptError}`);
       return;
+    }
+    if (irb.active && irb.store && Array.isArray(irb.store.entries) && irb.store.entries.length > 0) {
+      irbPill.textContent = `🛡️ Pseudonymized (${irb.store.entries.length})`;
     }
     const loaded = item.content
       ? scrubObsidianShareTextWithIrb(item.content, irb)
@@ -5277,8 +5495,13 @@ function openShareKitItemLightbox(app, item, targetDoc) {
       return;
     }
     const cleanTxt = scrubObsidianShareTextWithIrb(item.content || item.path || item.title || "", irb);
-    await copyTextInHostWindow(d, cleanTxt);
-    showWindowAwareNotice(d, `📋 Copied "${scrubObsidianShareTextWithIrb(item.fileName || item.title, irb)}" to clipboard.`);
+    const ok = await copyTextInHostWindow(d, cleanTxt);
+    showWindowAwareNotice(
+      d,
+      ok
+        ? `📋 Copied "${scrubObsidianShareTextWithIrb(item.fileName || item.title, irb)}" to clipboard.`
+        : "Clipboard unavailable in this window — click 💾 Download instead."
+    );
   });
   dlBtn.addEventListener("click", async () => {
     try {
@@ -5830,16 +6053,22 @@ async function triggerSuiteWideBlurredSnap(app, opts) {
     const orgPlug = app && app.plugins && app.plugins.plugins && app.plugins.plugins["atelier-organon"];
     if (orgReg && typeof orgReg.captureBlurredSnapshot === "function") {
       const entry = await orgReg.captureBlurredSnapshot(Object.assign({}, o, { targetDoc: doc }));
-      if (entry && (!Array.isArray(entry.smartHintRects) || !entry.smartHintRects.length) && smartHintRects.length) {
-        entry.smartHintRects = smartHintRects;
+      if (entry) {
+        store.lastActiveCompartment = "snaps";
+        if ((!Array.isArray(entry.smartHintRects) || !entry.smartHintRects.length) && smartHintRects.length) {
+          entry.smartHintRects = smartHintRects;
+        }
       }
       notifyCaptureCartChanged(app);
       return entry;
     }
     if (orgPlug && typeof orgPlug.captureBlurredSnapshot === "function") {
       const entry = await orgPlug.captureBlurredSnapshot(Object.assign({}, o, { targetDoc: doc }));
-      if (entry && (!Array.isArray(entry.smartHintRects) || !entry.smartHintRects.length) && smartHintRects.length) {
-        entry.smartHintRects = smartHintRects;
+      if (entry) {
+        store.lastActiveCompartment = "snaps";
+        if ((!Array.isArray(entry.smartHintRects) || !entry.smartHintRects.length) && smartHintRects.length) {
+          entry.smartHintRects = smartHintRects;
+        }
       }
       notifyCaptureCartChanged(app);
       return entry;
@@ -6775,6 +7004,9 @@ function openCaptureCartDrawer(app, opts) {
   backdrop.setAttribute("role", "dialog");
   backdrop.setAttribute("aria-modal", "true");
   backdrop.setAttribute("aria-label", "Organon Workflow Capture Cart");
+  if (doc.body && doc.body.classList && typeof doc.body.classList.add === "function") {
+    doc.body.classList.add("aa-cart-drawer-open");
+  }
 
   const drawer = backdrop.createDiv({ cls: "aa-cart-drawer" });
   let suppressNextStoreRender = false;
@@ -7030,6 +7262,11 @@ function openCaptureCartDrawer(app, opts) {
     if (backdrop.__aaCloseDrawer === close) backdrop.__aaCloseDrawer = null;
     if (doc && doc.__aaActiveCartDrawerClose === close) doc.__aaActiveCartDrawerClose = null;
     if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+    if (doc && doc.body && doc.body.classList && typeof doc.body.classList.remove === "function") {
+      if (!doc.querySelector || !doc.querySelector(".aa-cart-drawer-backdrop")) {
+        doc.body.classList.remove("aa-cart-drawer-open");
+      }
+    }
     if (_activeCartDrawerClose === close) _activeCartDrawerClose = null;
   };
   backdrop.__aaCloseDrawer = close;
@@ -7224,14 +7461,27 @@ function openCaptureCartDrawer(app, opts) {
       const activeVaultFile = app && app.workspace && typeof app.workspace.getActiveFile === "function"
         ? app.workspace.getActiveFile()
         : null;
+      const activeIrbBlocked = Boolean(
+        activeVaultFile &&
+        pipeCore &&
+        typeof pipeCore.isShareKitBlockedIrbPath === "function" &&
+        pipeCore.isShareKitBlockedIrbPath(activeVaultFile.path || activeVaultFile.name || "")
+      );
       const stageActiveBtn = shareTrack.createEl("button", {
         type: "button",
         cls: "aa-cart-primary-btn is-share-primary",
-        text: activeVaultFile ? `+ Stage Active (${activeVaultFile.name.slice(0, 20)}${activeVaultFile.name.length > 20 ? "…" : ""})` : "+ Stage Active Note",
+        text: activeIrbBlocked
+          ? "🛡️ IRB-Blocked Key File"
+          : activeVaultFile
+          ? `+ Stage Active (${activeVaultFile.name.slice(0, 20)}${activeVaultFile.name.length > 20 ? "…" : ""})`
+          : "+ Stage Active Note",
       });
-      stageActiveBtn.disabled = !activeVaultFile;
+      stageActiveBtn.disabled = !activeVaultFile || activeIrbBlocked;
+      if (activeIrbBlocked) {
+        stageActiveBtn.setAttribute("aria-label", "Local IRB pseudonym/roster key files are strictly blocked from entering the Share Kit");
+      }
       stageActiveBtn.addEventListener("click", async () => {
-        if (!activeVaultFile) return;
+        if (!activeVaultFile || activeIrbBlocked) return;
         await stageUniversalShareKitAssets(app, [activeVaultFile.path], {
           sourceEl: stageActiveBtn,
           targetDoc: doc,
@@ -7307,7 +7557,7 @@ function openCaptureCartDrawer(app, opts) {
               fileName: `${safeStudy}_Study_Chronicle.md`,
               title: `${chron.studyName || "Active Study"} — L0→L5 Study Chronicle`,
               ext: ".md",
-              stageId: "l3",
+              stageId: "l0_5",
               sourceLabel: "Study Chronicle (L0→L5)",
               content: md,
               sizeBytes: md.length,
@@ -7356,7 +7606,27 @@ function openCaptureCartDrawer(app, opts) {
           text: `🗑️ Clear (${shareItems.length})`,
         });
         clrShareBtn.addEventListener("click", () => {
+          shareStore._lastClearedItems = shareItems.map((it) => Object.assign({}, it));
+          shareStore._lastClearedAt = Date.now();
           clearUniversalShareKitCart(app);
+          showWindowAwareNotice(doc, `🗑️ Cleared ${shareStore._lastClearedItems.length} staged Share Kit item(s) — click ↩ Undo Clear in the drawer to restore.`);
+          renderDrawer();
+        });
+      } else if (
+        Array.isArray(shareStore._lastClearedItems) &&
+        shareStore._lastClearedItems.length > 0 &&
+        (!shareStore._lastClearedAt || Date.now() - shareStore._lastClearedAt < 120000)
+      ) {
+        const undoClrBtn = shareTrack.createEl("button", {
+          type: "button",
+          cls: "aa-cart-mini-btn is-smart",
+          text: `↩ Undo Clear (${shareStore._lastClearedItems.length})`,
+        });
+        undoClrBtn.addEventListener("click", async () => {
+          const snapshot = shareStore._lastClearedItems.slice();
+          shareStore._lastClearedItems = null;
+          await stageUniversalShareKitAssets(app, snapshot, { targetDoc: doc, silent: true });
+          showWindowAwareNotice(doc, `↩ Restored ${snapshot.length} Share Kit deliverable(s).`);
           renderDrawer();
         });
       }
@@ -7387,8 +7657,32 @@ function openCaptureCartDrawer(app, opts) {
         text: `${shareItems.length} STAGED · ${totalKbText} · ${litStageCount}/8 STAGES`,
       });
       const avShield = avTop.createSpan({ cls: "aa-share-avionics-shield" });
-      avShield.createSpan({ cls: "aa-share-led is-emerald" });
-      avShield.createSpan({ text: "IRB SHIELD ARMED" });
+      const avShieldLed = avShield.createSpan({ cls: "aa-share-led is-emerald" });
+      const avShieldTxt = avShield.createSpan({ text: "IRB SHIELD ARMED" });
+      const cardIrbPills = [];
+      void loadObsidianIrbShieldFailClosed(app).then((irb) => {
+        if (!drawer.isConnected) return;
+        if (irb && irb.corruptError) {
+          avShield.classList.add("is-corrupt");
+          avShield.classList.remove("is-active-map");
+          avShieldLed.className = "aa-share-led is-crimson";
+          avShieldTxt.textContent = "⛔ IRB KEY CORRUPT · EXPORT LOCKED";
+          for (const p of cardIrbPills) {
+            p.className = "aa-cart-pill is-warn";
+            p.textContent = "⛔ Export Locked";
+          }
+        } else if (irb && irb.active && irb.store && Array.isArray(irb.store.entries) && irb.store.entries.length > 0) {
+          const nTok = irb.store.entries.length;
+          avShield.classList.add("is-active-map");
+          avShield.classList.remove("is-corrupt");
+          avShieldLed.className = "aa-share-led is-amber";
+          avShieldTxt.textContent = `PSEUDONYM MAP ACTIVE · ${nTok} TOKEN${nTok === 1 ? "" : "S"}`;
+          for (const p of cardIrbPills) {
+            p.className = "aa-cart-pill is-ok";
+            p.textContent = "🛡️ Pseudonymized";
+          }
+        }
+      });
 
       const stageRail = avDeck.createDiv({ cls: "aa-share-stage-rail" });
       const stageLampSpecs = [
@@ -7496,7 +7790,7 @@ function openCaptureCartDrawer(app, opts) {
             attr: { "data-aa-tone": stageMeta.tone },
           });
           pills.createSpan({ cls: "aa-share-ext-pill", text: previewMeta.badge });
-          pills.createSpan({ cls: "aa-cart-pill is-ok", text: "🛡️ IRB Cleared" });
+          cardIrbPills.push(pills.createSpan({ cls: "aa-cart-pill is-ok", text: "🛡️ IRB Cleared" }));
           const bytes = sItem.sizeBytes || (sItem.content ? sItem.content.length : 0);
           if (bytes > 0) {
             pills.createSpan({
@@ -7539,7 +7833,9 @@ function openCaptureCartDrawer(app, opts) {
           }
 
           if (previewMeta.kind === "svg" && sItem.content && /<svg[\s>]/i.test(sItem.content)) {
-            const svgThumb = card.createDiv({ cls: "aa-share-svg-thumb" });
+            const svgThumb = card.createDiv({
+              cls: "aa-share-svg-thumb" + (isLightBakedSvgContent(sItem.content) ? " is-light-baked-svg" : ""),
+            });
             appendSafeSvg(svgThumb, sItem.content);
             svgThumb.addEventListener("click", () => openShareKitItemLightbox(app, sItem, doc));
           } else {
@@ -7572,8 +7868,13 @@ function openCaptureCartDrawer(app, opts) {
             }
             const rawTxt = sItem.content || (await hydrateObsidianShareKitItemContent(app, sItem, irb)) || sItem.path || sItem.title;
             const cleanTxt = scrubObsidianShareTextWithIrb(rawTxt, irb);
-            await copyTextInHostWindow(doc, cleanTxt);
-            showWindowAwareNotice(doc, `📋 Copied "${scrubObsidianShareTextWithIrb(sItem.fileName || sItem.title, irb)}".`);
+            const ok = await copyTextInHostWindow(doc, cleanTxt);
+            showWindowAwareNotice(
+              doc,
+              ok
+                ? `📋 Copied "${scrubObsidianShareTextWithIrb(sItem.fileName || sItem.title, irb)}".`
+                : "Clipboard unavailable — use 👁️ Visual Peek → 💾 Download or 📦 Download Share Kit (.zip)."
+            );
           });
         });
       }
@@ -7624,8 +7925,13 @@ function openCaptureCartDrawer(app, opts) {
           }),
           irb
         );
-        await copyTextInHostWindow(doc, combined);
-        showWindowAwareNotice(doc, `📋 Copied combined Share Kit Markdown (${cleanList.length} deliverable${cleanList.length === 1 ? "" : "s"}).`);
+        const ok = await copyTextInHostWindow(doc, combined);
+        showWindowAwareNotice(
+          doc,
+          ok
+            ? `📋 Copied combined Share Kit Markdown (${cleanList.length} deliverable${cleanList.length === 1 ? "" : "s"}).`
+            : "Clipboard unavailable in this session — use 📦 Download Share Kit (.zip) instead."
+        );
       });
 
       const tptPlug = app && app.plugins && app.plugins.plugins && app.plugins.plugins["taxonomy-pdf-triage"];
@@ -12639,7 +12945,7 @@ function getSuiteOrbPipelineSpecs() {
       tone: "l2",
       icon: "layout-dashboard",
       label: "Command Center",
-      role: "9-Tab Hub",
+      role: "8-Tab Hub + Share",
       pluginId: "taxonomy-pdf-triage",
       viewTypes: ["taxonomy-command-center", "tpt-command-center"],
     },
@@ -14645,7 +14951,32 @@ function openAporiaChartLightbox(app, opts) {
     zoomReadoutBtn.textContent = Math.round(scale * 100) + "%";
   };
 
+  let userAdjustedZoom = false;
+  const resetNative100 = () => {
+    userAdjustedZoom = true;
+    scale = 1;
+    tx = 0;
+    ty = 0;
+    applyTransform();
+  };
+
   const resetFit = () => {
+    userAdjustedZoom = false;
+    const vpRect = viewport.getBoundingClientRect();
+    const svgEl = canvasHost.querySelector("svg");
+    const sRect = svgEl ? svgEl.getBoundingClientRect() : null;
+    if (vpRect && vpRect.width > 120 && vpRect.height > 120 && sRect && sRect.width > 16 && sRect.height > 16) {
+      const baseW = sRect.width / Math.max(0.05, scale);
+      const baseH = sRect.height / Math.max(0.05, scale);
+      const availW = Math.max(120, vpRect.width - 44);
+      const availH = Math.max(120, vpRect.height - 44);
+      const fit = Math.max(0.35, Math.min(3.2, Math.min(availW / Math.max(1, baseW), availH / Math.max(1, baseH))));
+      scale = fit;
+      tx = -baseW * (fit - 1) / 2;
+      ty = -baseH * (fit - 1) / 2;
+      applyTransform();
+      return;
+    }
     scale = 1;
     tx = 0;
     ty = 0;
@@ -14662,7 +14993,10 @@ function openAporiaChartLightbox(app, opts) {
   };
 
   mountCurrentSvg(currentRawSvg);
-  applyTransform();
+  resetFit();
+  rafInWin(d, () => {
+    if (backdrop.isConnected && !userAdjustedZoom) resetFit();
+  });
 
   void loadObsidianIrbShieldFailClosed(app).then((irb) => {
     if (!backdrop.isConnected) return;
@@ -14673,9 +15007,11 @@ function openAporiaChartLightbox(app, opts) {
     }
     currentRawSvg = scrubObsidianShareTextWithIrb(currentRawSvg, irb);
     mountCurrentSvg(currentRawSvg);
+    if (!userAdjustedZoom) resetFit();
   });
 
   const zoomAt = (factor, focalClientX, focalClientY) => {
+    userAdjustedZoom = true;
     const nextScale = Math.max(0.35, Math.min(5.5, scale * factor));
     if (Math.abs(nextScale - scale) < 0.0005) return;
     const vpRect = viewport.getBoundingClientRect();
@@ -14692,7 +15028,10 @@ function openAporiaChartLightbox(app, opts) {
 
   zoomOutBtn.addEventListener("click", () => zoomAt(1 / 1.25));
   zoomInBtn.addEventListener("click", () => zoomAt(1.25));
-  zoomReadoutBtn.addEventListener("click", resetFit);
+  zoomReadoutBtn.addEventListener("click", () => {
+    if (Math.abs(scale - 1) > 0.01 || Math.hypot(tx, ty) > 1.5) resetNative100();
+    else resetFit();
+  });
   fitBtn.addEventListener("click", resetFit);
 
   viewport.addEventListener(
@@ -14767,8 +15106,12 @@ function openAporiaChartLightbox(app, opts) {
       return;
     }
     const clean = scrubObsidianShareTextWithIrb(currentRawSvg, irb);
-    await copyTextInHostWindow(d, clean);
-    showWindowAwareNotice(d, "📋 Copied vector SVG markup to clipboard.", 2600);
+    const ok = await copyTextInHostWindow(d, clean);
+    showWindowAwareNotice(
+      d,
+      ok ? "📋 Copied vector SVG markup to clipboard." : "Clipboard unavailable — click 💾 .svg to download.",
+      2600
+    );
   });
 
   saveSvgBtn.addEventListener("click", () => {
@@ -14857,7 +15200,7 @@ function enhanceAporiaChartStage(app, stageEl, opts) {
   const svgEl = stageEl.querySelector("svg");
   if (!isEligibleAnalyticalChartSvg(svgEl)) return null;
   const doc = stageEl.ownerDocument || (typeof document !== "undefined" ? document : null);
-  if (!doc) return null;
+  if (!doc || typeof doc.createElement !== "function" || !stageEl.classList || typeof stageEl.classList.add !== "function") return null;
   const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
 
   stageEl.classList.add("aa-chart-stage-enhanced");
@@ -14888,8 +15231,8 @@ function enhanceAporiaChartStage(app, stageEl, opts) {
   };
 
   const zoomInlineAt = (factor, focalClientX, focalClientY, snapToOne) => {
-    const nextScale = Math.max(0.65, Math.min(5.0, st.scale * factor));
-    if (snapToOne && nextScale <= 1.02 && factor < 1) {
+    const nextScale = Math.max(0.35, Math.min(5.5, st.scale * factor));
+    if (snapToOne && st.scale > 1.02 && nextScale <= 1.02 && factor < 1) {
       resetInlineZoom();
       return;
     }
@@ -14938,7 +15281,7 @@ function enhanceAporiaChartStage(app, stageEl, opts) {
       return b;
     };
 
-    mkBtn("", "−", "Zoom out inline (or Ctrl+Wheel)", () => zoomInlineAt(1 / 1.25, NaN, NaN, true));
+    mkBtn("", "−", "Zoom out inline (or Ctrl+Wheel)", () => zoomInlineAt(1 / 1.25, NaN, NaN, false));
     st.readoutBtn = mkBtn("is-readout", "100%", "Click to reset inline zoom & pan to 100%", () => resetInlineZoom());
     mkBtn("", "+", "Zoom in inline (then drag to pan)", () => zoomInlineAt(1.25, NaN, NaN, false));
 

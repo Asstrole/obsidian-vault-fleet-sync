@@ -118,7 +118,7 @@
       shortLabel: "L2 · TRIAGE",
       stepLabel: "L2 Triage",
       stageName: "AI First-Pass Triage & Study Artifacts",
-      tagline: "Verbatim-grounded multimodal & $0.00 offline triage, 9-tab Command Center, Study Chronicle, 6-folder Share Kits, and NotebookLM 350k packets.",
+      tagline: "Verbatim-grounded multimodal & $0.00 offline triage, 8-tab Command Center + Package & Share console, Study Chronicle, 6-bay Share Kits, and NotebookLM 350k packets.",
       colorDark: "#38bdf8",
       colorLight: "#0369a1",
       bgDark: "rgba(56, 189, 248, 0.14)",
@@ -130,12 +130,12 @@
       obsidianOpenCmd: "taxonomy-pdf-triage:open-command-center",
       zoteroPluginName: "Taxonomy Triage (Zotero)",
       receivesFrom: "PDFs, EPUBs, HTML, transcripts, and Research Objectives from L0 Library and L1 Coding.",
-      doesHere: "Run verbatim-verified AI or $0.00 deterministic offline 9-slot highlighting aligned with Research Objectives, track end-to-end L0–L5 Study Chronicles (9th tab), package privacy-scrubbed 6-folder Colleague Share Kits (/06_Study_Chronicle/), compile 350k NotebookLM packets, and export FSRS-4.5 Anki .apkg decks.",
-      handsOffTo: "Grounded 9-slot summaries, Research Radar cards, 6-folder Share Kits, and study packets feeding L3 Constellation and L3.5 Evidence Loom.",
+      doesHere: "Run verbatim-verified AI or $0.00 deterministic offline 9-slot highlighting aligned with Research Objectives, track end-to-end L0–L5 Study Chronicles, package privacy-scrubbed 6-bay Colleague Share Kits (/01_Codebook/ .. /06_Study_Chronicle/ + 00_Contents.md), compile 350k NotebookLM packets, and export FSRS-4.5 Anki .apkg decks.",
+      handsOffTo: "Grounded 9-slot summaries, Research Radar cards, 6-bay Share Kits, and study packets feeding L3 Constellation and L3.5 Evidence Loom.",
       workflows: [
         "Open Triage Studio (from Zotero Desk :23119 direct ZOTERO PDF collections, Zotero Desktop, or vault files) to choose a 1-Click Preset recipe (Minimal, Standard, Visual + Brief, Full & CAQDAS), switch to the $0.00 Deterministic Offline provider, or open the 5-tab ? Visual Studio Guide.",
-        "Launch the 9-tab Aporia Atelier Command Center to manage Palettes, Research Objectives, Assets, and the L0–L5 Study Chronicle ledger.",
-        "Package privacy-scrubbed 6-folder Colleague Share Kits (.zip with /01_Codebook/ .qdc & /06_Study_Chronicle/), compile 350k-word NotebookLM packets with [p. X | @citekey] anchors, or export FSRS-4.5 Anki .apkg decks.",
+        "Launch the 8-tab Aporia Atelier Command Center (+ global Package & Share console) to manage Palettes, Research Objectives, Assets, and the L0–L5 Study Chronicle ledger.",
+        "Package privacy-scrubbed 6-bay Colleague Share Kits (.zip with /01_Codebook/ .qdc, /06_Study_Chronicle/ & 00_Contents.md), compile 350k-word NotebookLM packets with [p. X | @citekey] anchors, or export FSRS-4.5 Anki .apkg decks.",
       ],
       methodsNote: "Candidate literature underwent human-in-the-loop first-pass screening in which extracted passages were verified character-for-character against source pagination and mapped to explicit analytical lenses.",
     },
@@ -3218,7 +3218,7 @@
       layer: "L2",
       stageId: "l2",
       pillLabel: "L2 · TRIAGE",
-      role: "Verbatim 9-slot triage, 9-tab Command Center, Share Kits & Study Chronicle",
+      role: "Verbatim 9-slot triage, 8-tab Command Center + Package & Share console & Study Chronicle",
       colorDark: "#38bdf8",
       colorLight: "#0369a1",
       bgDark: "rgba(56, 189, 248, 0.14)",
@@ -3681,6 +3681,19 @@
   function inferShareKitStageMeta(entry) {
     const e = entry && typeof entry === "object" ? entry : {};
     const explicit = String(e.stageId || "").trim().toLowerCase();
+    if (explicit === "kit" || explicit === "share-kit" || explicit === "share_kit") {
+      return { stageCode: "KIT", label: "KIT · Package & Share Guide", tone: "doctor" };
+    }
+    if (
+      explicit === "l0_5" ||
+      explicit === "l0-l5" ||
+      explicit === "l0–l5" ||
+      explicit === "l0l5" ||
+      explicit === "chronicle" ||
+      explicit === "study_chronicle"
+    ) {
+      return { stageCode: "L0–L5", label: "L0–L5 · Study Chronicle", tone: "organon" };
+    }
     if (explicit === "l0" || explicit === "l0-sentinel" || explicit === "l0_sentinel") {
       return { stageCode: "L0", label: "L0 · Library & Sentinel", tone: "sentinel" };
     }
@@ -3706,6 +3719,11 @@
       return { stageCode: "L5", label: "L5 · Atelier Organon", tone: "organon" };
     }
 
+    const fnLow = String(e.fileName || e.path || "").trim().toLowerCase();
+    if (/(?:^|[\\/])00_(?:contents|share_kit_manifest|start_here)\.md$/i.test(fnLow)) {
+      return { stageCode: "KIT", label: "KIT · Package & Share Guide", tone: "doctor" };
+    }
+
     const hint = [
       e.stageId || "",
       e.sourceLabel || "",
@@ -3718,13 +3736,19 @@
       .join(" ")
       .toLowerCase();
 
+    if (/study[-_\s]?chronicle|aa_chronicle|\bl0[–-]l5\b/i.test(hint)) {
+      return { stageCode: "L0–L5", label: "L0–L5 · Study Chronicle", tone: "organon" };
+    }
     if (/\bl1\.5\b|qualitative|caqdas|refi-qda|\.qdpx\b|\.qdc\b|_qda_/i.test(hint)) {
       return { stageCode: "L1.5", label: "L1.5 · Qualitative Studio", tone: "qual" };
     }
-    if (/\bl3\.5\b|evidence[-_\s]?loom|_manuscripts|rebuttal|manuscript/i.test(hint)) {
+    if (/\bl3\.5\b|evidence[-_\s]?loom|_manuscripts|rebuttal|manuscript|\bchained[\s_-]*l35\b|\.(?:docx|tex|qmd|typ)\b/i.test(hint)) {
       return { stageCode: "L3.5", label: "L3.5 · Evidence Loom", tone: "loom" };
     }
-    if (/\bl0\b|sentinel|hygiene|frontier|zotero[-_\s]?desk|_literature_notes/i.test(hint)) {
+    if (/\bl4\b|provenance|_provenance_reports|provenance[\s_-]+audits|tct_audit|retraction|quote[-_\s]?audit/i.test(hint)) {
+      return { stageCode: "L4", label: "L4 · Citation Provenance", tone: "provenance" };
+    }
+    if (/\bl0\b|sentinel|hygiene|frontier|zotero[-_\s]?desk|_literature_notes/i.test(hint) || /(?:^|[\\/])@[a-z0-9_.:-]+\.md$/i.test(fnLow)) {
       return { stageCode: "L0", label: "L0 · Library & Sentinel", tone: "sentinel" };
     }
     if (/\bl1\b|notetaker|note-taker|digest|tag[-_\s]?tree/i.test(hint)) {
@@ -3733,10 +3757,7 @@
     if (/\bl3\b|constellation|_constellation_exports|epistemic[-_\s]?graph|\.base\b/i.test(hint)) {
       return { stageCode: "L3", label: "L3 · Constellation", tone: "constellation" };
     }
-    if (/\bl4\b|provenance|_provenance_reports|retraction|quote[-_\s]?audit/i.test(hint)) {
-      return { stageCode: "L4", label: "L4 · Citation Provenance", tone: "provenance" };
-    }
-    if (/\bl5\b|organon|chronicle|blueprint|fleet/i.test(hint)) {
+    if (/\bl5\b|organon|blueprint|fleet/i.test(hint)) {
       return { stageCode: "L5", label: "L5 · Atelier Organon", tone: "organon" };
     }
     return { stageCode: "L2", label: "L2 · Triage & Visual Book", tone: "triage" };
