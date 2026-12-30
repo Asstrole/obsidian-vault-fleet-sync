@@ -3810,34 +3810,188 @@
     return /^\d{2}_/.test(base) ? base : prefix + base;
   }
 
+  function describeShareKitDeliverable(item) {
+    const it = item && typeof item === "object" ? item : {};
+    const stage = inferShareKitStageMeta(it);
+    const preview = summarizeShareKitItemVisualPreview(it);
+    const fn = String(it.fileName || it.path || it.title || "").trim();
+    const lower = fn.toLowerCase();
+
+    if (/\.qdpx$/i.test(lower)) {
+      return {
+        role: "REFI-QDA Qualitative Project Archive (.qdpx)",
+        what: "Complete REFI-QDA 1.0 qualitative exchange archive bundling codebook, source documents, coded segments, and memos.",
+        opensWith: "NVivo, ATLAS.ti, MAXQDA, Dedoose, Quirkos, or Aporia Atelier Qualitative Studio",
+        previewSnippet: preview.snippet,
+      };
+    }
+    if (/\.qdc$/i.test(lower)) {
+      return {
+        role: "REFI-QDA 1.0 Qualitative Codebook (.qdc)",
+        what: preview.snippet || "Standard QDA-XML qualitative codebook exchange schema with code hierarchy, colors, and definitions.",
+        opensWith: "NVivo, ATLAS.ti, MAXQDA, Taguette, or Qualitative Studio",
+        previewSnippet: "",
+      };
+    }
+    if (/\.excalidraw\.md$/i.test(lower)) {
+      return {
+        role: "Excalidraw Visual Book Board",
+        what: preview.snippet || "Spatial visual summary canvas mapping coded passages and analytical findings.",
+        opensWith: "Obsidian Excalidraw or any Markdown viewer",
+        previewSnippet: "",
+      };
+    }
+    if (/\.svg$/i.test(lower) || preview.kind === "svg") {
+      return {
+        role: "Scalable Vector Analytical Diagram (.svg)",
+        what: "Pure-vector scholarly chart or synthesis diagram ready for browser inspection, zoom, or manuscript publication.",
+        opensWith: "Any web browser (Chrome, Firefox, Safari, Edge), Inkscape, Illustrator, or Word/LaTeX",
+        previewSnippet: "",
+      };
+    }
+    if (/\.html?$/i.test(lower)) {
+      return {
+        role: "Standalone Zero-Install Browser Report (.html)",
+        what: "Self-contained offline HTML5 briefing or audit certificate with native Dark/Light & Print styling.",
+        opensWith: "Any web browser — double-click to open offline",
+        previewSnippet: "",
+      };
+    }
+    if (/\.pdf$/i.test(lower)) {
+      return {
+        role: "Portable PDF Deliverable (.pdf)",
+        what: "Print-ready vector PDF summary, poster, or report.",
+        opensWith: "Any PDF viewer",
+        previewSnippet: "",
+      };
+    }
+    if (/\.docx$/i.test(lower)) {
+      return {
+        role: "Compiled Word Manuscript (.docx)",
+        what: "OOXML Word manuscript compiled with bibliographic citations and provenance metadata.",
+        opensWith: "Microsoft Word, LibreOffice Writer, or Google Docs",
+        previewSnippet: "",
+      };
+    }
+    if (/\.(?:csv|tsv)$/i.test(lower)) {
+      return {
+        role: "Tabular Data Matrix (" + (lower.endsWith(".tsv") ? ".tsv" : ".csv") + ")",
+        what: "Structured tabular export of saturation counts, co-occurrences, or provenance audit rows.",
+        opensWith: "Excel, LibreOffice Calc, R, Python/pandas, or any spreadsheet viewer",
+        previewSnippet: "",
+      };
+    }
+    if (/\.json$/i.test(lower)) {
+      return {
+        role: "Structured Schema / Palette JSON (.json)",
+        what: "Machine-readable JSON configuration or semantic palette specification.",
+        opensWith: "Any text/JSON viewer or Aporia Atelier Command Center",
+        previewSnippet: "",
+      };
+    }
+    if (stage.stageCode === "L0" || /frontier|sentinel|hygiene/i.test(lower)) {
+      return {
+        role: "Library Hygiene & OpenAlex Living Frontier Digest",
+        what: "Bibliographic hygiene report or OpenAlex frontier literature discovery digest.",
+        opensWith: "Any Markdown or plain-text reader",
+        previewSnippet: preview.snippet,
+      };
+    }
+    if (stage.stageCode === "L4" || /provenance|certificate|retraction/i.test(lower)) {
+      return {
+        role: "Citation Provenance & Quote Verification Report",
+        what: "Audit report verifying verbatim quotation fidelity, page locators, and DOI retraction status.",
+        opensWith: "Any Markdown or plain-text reader",
+        previewSnippet: preview.snippet,
+      };
+    }
+    if (stage.stageCode === "L3" || /constellation|\.base$/i.test(lower)) {
+      return {
+        role: "Cross-Corpus Epistemic Synthesis Deliverable",
+        what: "Cross-paper synthesis mapping convergent evidence, dialectical tensions, and structural bridges.",
+        opensWith: /\.base$/i.test(lower) ? "Obsidian Bases or YAML/text viewer" : "Any Markdown or plain-text reader",
+        previewSnippet: preview.snippet,
+      };
+    }
+    if (stage.stageCode === "L3.5" || /loom|rebuttal|\.(?:tex|qmd|typ)$/i.test(lower)) {
+      return {
+        role: "Woven Manuscript / Reviewer Rebuttal Deliverable",
+        what: "Citation-anchored manuscript outline, draft, or point-by-point peer-review rebuttal matrix.",
+        opensWith: "Any Markdown, LaTeX, Quarto, or Typst editor",
+        previewSnippet: preview.snippet,
+      };
+    }
+    if (stage.stageCode === "L5" || /organon|chronicle/i.test(lower)) {
+      return {
+        role: /chronicle/i.test(lower) ? "L0 → L5 Study Chronicle & Provenance Ledger" : "Grounded Synthesis Thread / Blueprint Output",
+        what: /chronicle/i.test(lower)
+          ? "Multi-stage research provenance record tracing the study across L0 → L5."
+          : "Citation-anchored analytical synthesis exported from Atelier Organon.",
+        opensWith: "Any Markdown or plain-text reader",
+        previewSnippet: preview.snippet,
+      };
+    }
+    return {
+      role: "Scholarly Study Note / Research Deliverable",
+      what: "Structured Markdown deliverable with bibliographic provenance and coded scholarly excerpts.",
+      opensWith: "Any Markdown or plain-text reader (Obsidian, Zotero, VS Code, GitHub, Word)",
+      previewSnippet: preview.snippet,
+    };
+  }
+
   function buildShareKitManifestMarkdown(items, opts) {
     const list = Array.isArray(items) ? items : [];
     const o = opts && typeof opts === "object" ? opts : {};
     const stamp = o.dateISO || new Date().toISOString().slice(0, 10);
-    const hostLabel = String(o.hostLabel || "Aporia Atelier Research Suite");
+    const hostLabel = String(o.hostLabel || o.hostName || "Aporia Atelier Research Suite");
+    const hasHtml = list.some((it) => /\.html?$/i.test(String((it && (it.fileName || it.path)) || "")));
+    const hasSvg = list.some((it) => /\.svg$/i.test(String((it && (it.fileName || it.path)) || "")));
+    const hasQda = list.some((it) => /\.(?:qdc|qdpx)$/i.test(String((it && (it.fileName || it.path)) || "")));
+
     const lines = [
-      "# Aporia Atelier — Colleague Share Kit Manifest",
+      "# 📋 Aporia Atelier — Package Contents & Colleague Share Kit Manifest",
       "",
       `- **Generated:** ${stamp}`,
       `- **Host Workspace:** ${hostLabel}`,
       `- **Staged Deliverables:** ${list.length}`,
-      "- **Privacy & Egress Attestation:** Local scholarly Share Kit bundle (zero GitHub upload; IRB Local-Only & pseudonym-key schemas excluded).",
+      "- **Privacy & Egress Attestation:** Local scholarly Share Kit bundle (zero GitHub upload; OS paths scrubbed; IRB Local-Only & pseudonym-key schemas excluded).",
       "",
-      "| # | Stage | Deliverable | File | Size |",
-      "| :-: | :--- | :--- | :--- | ---: |",
+      "## 🚀 Where to Start (No Software Required)",
+      "",
+      ...(hasHtml ? ["- **Interactive Browser Briefings (`.html`):** Double-click any `.html` file to open it offline in Chrome, Firefox, Safari, or Edge."] : []),
+      ...(hasSvg ? ["- **Vector Figures & Diagrams (`.svg`):** Open any `.svg` file directly in any web browser to zoom/inspect at crisp vector resolution, or drop into Word/LaTeX/Illustrator."] : []),
+      ...(hasQda ? ["- **CAQDAS Codebooks & Projects (`.qdc` / `.qdpx`):** Open REFI-QDA 1.0 files directly in NVivo, ATLAS.ti, MAXQDA, Dedoose, Taguette, or Aporia Atelier Qualitative Studio."] : []),
+      "- **Markdown & Text Deliverables (`.md`):** Plain UTF-8 Markdown readable in any text editor, GitHub, Word, Obsidian, or Zotero.",
+      "",
+      "## 🗂️ At-a-Glance Manifest",
+      "",
+      "| # | Stage | Deliverable | File | Role | Size |",
+      "| :-: | :---: | :--- | :--- | :--- | ---: |",
     ];
+    const detailLines = ["## 📖 Itemized Deliverable Guide", ""];
     for (let i = 0; i < list.length; i++) {
       const it = list[i] || {};
       const stage = inferShareKitStageMeta(it);
+      const desc = describeShareKitDeliverable(it);
       const zipName = sanitizeShareZipEntryName(it.fileName || it.path || it.title, i);
       const bytes = typeof it.sizeBytes === "number" && it.sizeBytes > 0
         ? it.sizeBytes
         : (typeof it.content === "string" ? it.content.length : 0);
       const kb = bytes > 0 ? `${Math.max(0.1, Math.round((bytes / 1024) * 10) / 10)} KB` : "—";
       const safeTitle = String(it.title || zipName).replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ").trim();
-      lines.push(`| ${i + 1} | ${stage.stageCode} | ${safeTitle} | \`${zipName}\` | ${kb} |`);
+      const srcStudio = String(it.sourceLabel || stage.stageLabel || stage.stageCode).trim();
+      lines.push(`| ${i + 1} | \`${stage.stageCode}\` | ${safeTitle} | \`${zipName}\` | ${desc.role} | ${kb} |`);
+
+      detailLines.push(`### ${i + 1}. \`${zipName}\` — ${safeTitle}`);
+      detailLines.push(`- **Pipeline Stage & Origin:** \`${stage.stageCode}\` · ${srcStudio} (${kb})`);
+      detailLines.push(`- **What this item is:** **${desc.role}** — ${desc.what}`);
+      if (desc.previewSnippet) {
+        detailLines.push(`- **Content Snapshot:** _"${desc.previewSnippet}"_`);
+      }
+      detailLines.push(`- **Opens with:** ${desc.opensWith}`);
+      detailLines.push("");
     }
-    lines.push("");
+    lines.push("", ...detailLines);
     return lines.join("\n");
   }
 
@@ -9988,7 +10142,7 @@
               heading: "Strict Egress Isolation: 🎁 Colleague Share Kit vs. 📸 Diagnostic Snaps",
               tone: "emerald",
               bullets: [
-                "`🎁 Colleague Share Kit` packages IRB-shielded scholarly deliverables (`.zip` with `00_SHARE_KIT_MANIFEST.md` or combined `.md`, `👁️ Visual Peek` lightbox, 100% standalone without Taxonomy Triage) strictly for local colleague sharing — never attached to GitHub issues. `📸 Diagnostic Snaps` holds blurred UI screenshots strictly for Suite Doctor / GitHub."
+                "`🎁 Colleague Share Kit` packages IRB-shielded scholarly deliverables (`.zip` with itemized `00_Contents.md` reader's guide or combined `.md`, `👁️ Visual Peek` lightbox, 100% standalone without Taxonomy Triage) strictly for local colleague sharing — never attached to GitHub issues. `📸 Diagnostic Snaps` holds blurred UI screenshots strictly for Suite Doctor / GitHub."
               ]
             },
             {
@@ -11027,6 +11181,7 @@
     inferShareKitStageMeta,
     summarizeShareKitItemVisualPreview,
     sanitizeShareZipEntryName,
+    describeShareKitDeliverable,
     buildShareKitManifestMarkdown,
     buildShareKitCombinedMarkdown,
     buildPureStoreZipBytes,

@@ -5413,7 +5413,7 @@ async function downloadObsidianShareKitZip(app, items, doc) {
     manifestMd += `\n\n> **IRB Shield Active:** Omitted ${omittedBinaries.length} binary attachment(s) (${omittedBinaries.join(", ")}) that cannot be text-scrubbed locally.\n`;
   }
   manifestMd = scrubObsidianShareTextWithIrb(manifestMd, irb);
-  zipEntries.unshift({ name: "00_SHARE_KIT_MANIFEST.md", content: manifestMd });
+  zipEntries.unshift({ name: "00_Contents.md", content: manifestMd });
 
   const zipBytes = pipeCore.buildPureStoreZipBytes(zipEntries);
   if (d && d.body && typeof Blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
@@ -5426,7 +5426,7 @@ async function downloadObsidianShareKitZip(app, items, doc) {
     a.click();
     d.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    showWindowAwareNotice(d, `📦 Downloaded Aporia_Colleague_Share_Kit_${stamp}.zip (${safeManifestItems.length} deliverable${safeManifestItems.length === 1 ? "" : "s"} + manifest).`);
+    showWindowAwareNotice(d, `📦 Downloaded Aporia_Colleague_Share_Kit_${stamp}.zip (${safeManifestItems.length} deliverable${safeManifestItems.length === 1 ? "" : "s"} + 00_Contents.md guide).`);
     return true;
   }
   return false;
@@ -6755,9 +6755,10 @@ function openCaptureCartDrawer(app, opts) {
 
   const store = getObsidianCaptureCartStore(app);
   const shareStore = getObsidianShareKitCartStore(app);
+  const reqComp = o.initialCompartment || o.compartment;
   let activeCompartment =
-    o.initialCompartment === "share" || o.initialCompartment === "snaps"
-      ? o.initialCompartment
+    reqComp === "share" || reqComp === "snaps"
+      ? reqComp
       : shareStore.items.length > 0 && (store.lastActiveCompartment === "share" || store.items.length === 0)
       ? "share"
       : "snaps";
@@ -7226,7 +7227,7 @@ function openCaptureCartDrawer(app, opts) {
       const stageActiveBtn = shareTrack.createEl("button", {
         type: "button",
         cls: "aa-cart-primary-btn is-share-primary",
-        text: activeVaultFile ? `+ Stage Active (${activeVaultFile.name.slice(0, 22)}${activeVaultFile.name.length > 22 ? "…" : ""})` : "+ Stage Active Note",
+        text: activeVaultFile ? `+ Stage Active (${activeVaultFile.name.slice(0, 20)}${activeVaultFile.name.length > 20 ? "…" : ""})` : "+ Stage Active Note",
       });
       stageActiveBtn.disabled = !activeVaultFile;
       stageActiveBtn.addEventListener("click", async () => {
@@ -7278,9 +7279,75 @@ function openCaptureCartDrawer(app, opts) {
       const attachDelivBtn = shareTrack.createEl("button", {
         type: "button",
         cls: "aa-cart-mini-btn",
-        text: "📂 Attach File",
+        text: "📂 Attach",
       });
       attachDelivBtn.addEventListener("click", () => shareFileInput.click());
+
+      // 1-click Live Chronicle & Qualitative Codebook field harvesters
+      const stageChronBtn = shareTrack.createEl("button", {
+        type: "button",
+        cls: "aa-cart-mini-btn",
+        text: "+ 📜 Chronicle",
+      });
+      stageChronBtn.setAttribute("aria-label", "Stage the active L0 → L5 Study Chronicle (.md) directly into the Share Kit Cart");
+      stageChronBtn.addEventListener("click", async () => {
+        try {
+          const rt = getObsidianChronicleRuntime(app);
+          const chron = rt && typeof rt.getDisplayedChronicle === "function" ? rt.getDisplayedChronicle() : null;
+          if (!chron || !pipeCore || typeof pipeCore.formatOverallStudyChronicleMD !== "function") {
+            showWindowAwareNotice(doc, "No Study Chronicle data available yet.");
+            return;
+          }
+          const safeStudy = pipeCore.sanitizeChronicleStudyName(chron.studyName || "Study");
+          const md = pipeCore.formatOverallStudyChronicleMD(chron);
+          await stageUniversalShareKitAssets(
+            app,
+            [{
+              id: `chronicle_${safeStudy}`,
+              fileName: `${safeStudy}_Study_Chronicle.md`,
+              title: `${chron.studyName || "Active Study"} — L0→L5 Study Chronicle`,
+              ext: ".md",
+              stageId: "l3",
+              sourceLabel: "Study Chronicle (L0→L5)",
+              content: md,
+              sizeBytes: md.length,
+            }],
+            { targetDoc: doc }
+          );
+          renderDrawer();
+        } catch (_) {}
+      });
+
+      const qsPlug = app && app.plugins && app.plugins.plugins && app.plugins.plugins["qualitative-studio"];
+      if (qsPlug && typeof qsPlug.getQualitativeCodebookPayload === "function") {
+        let qPayload = null;
+        try { qPayload = qsPlug.getQualitativeCodebookPayload(); } catch (_) {}
+        if (qPayload && qPayload.codeCount > 0 && qPayload.qdcXml) {
+          const stageQdcBtn = shareTrack.createEl("button", {
+            type: "button",
+            cls: "aa-cart-mini-btn",
+            text: `+ 🏷️ .qdc (${qPayload.codeCount})`,
+          });
+          stageQdcBtn.setAttribute("aria-label", `Stage Qualitative Studio REFI-QDA Codebook (${qPayload.codeCount} codes) into Share Kit Cart`);
+          stageQdcBtn.addEventListener("click", async () => {
+            await stageUniversalShareKitAssets(
+              app,
+              [{
+                id: "live_qualitative_studio_codebook_qdc",
+                fileName: "Qualitative_Studio_Codebook.qdc",
+                title: `Qualitative Studio Codebook (${qPayload.codeCount} inductive codes)`,
+                ext: ".qdc",
+                stageId: "l15",
+                sourceLabel: "Qualitative Studio · L1.5",
+                content: qPayload.qdcXml,
+                sizeBytes: qPayload.qdcXml.length,
+              }],
+              { targetDoc: doc }
+            );
+            renderDrawer();
+          });
+        }
+      }
 
       if (shareItems.length > 0) {
         const clrShareBtn = shareTrack.createEl("button", {
@@ -7292,6 +7359,119 @@ function openCaptureCartDrawer(app, opts) {
           clearUniversalShareKitCart(app);
           renderDrawer();
         });
+      }
+
+      // Avionics Payload Telemetry & L0->L5 Stage Coverage Annunciator Bezel
+      const totalShareBytes = shareItems.reduce((acc, sIt) => {
+        if (!sIt) return acc;
+        return acc + Number(sIt.sizeBytes || (sIt.content ? sIt.content.length : 0) || 0);
+      }, 0);
+      const totalKbText = totalShareBytes > 0
+        ? `${Math.max(0.1, Math.round((totalShareBytes / 1024) * 10) / 10)} KB`
+        : "0.0 KB";
+      const stageCounts = { L0: 0, L1: 0, "L1.5": 0, L2: 0, L3: 0, "L3.5": 0, L4: 0, L5: 0 };
+      for (let si = 0; si < shareItems.length; si++) {
+        const sm = pipeCore.inferShareKitStageMeta(shareItems[si]);
+        const code = String((sm && sm.stageCode) || "L2").toUpperCase();
+        if (Object.prototype.hasOwnProperty.call(stageCounts, code)) stageCounts[code]++;
+        else stageCounts.L2++;
+      }
+      const litStageCount = Object.keys(stageCounts).filter((k) => stageCounts[k] > 0).length;
+
+      const avDeck = drawer.createDiv({ cls: "aa-share-avionics-deck" });
+      const avTop = avDeck.createDiv({ cls: "aa-share-avionics-top" });
+      const avLcd = avTop.createDiv({ cls: "aa-share-avionics-lcd" });
+      avLcd.createSpan({ cls: "aa-share-avionics-kicker", text: "PAYLOAD TELEMETRY" });
+      avLcd.createSpan({
+        cls: "aa-share-avionics-readout",
+        text: `${shareItems.length} STAGED · ${totalKbText} · ${litStageCount}/8 STAGES`,
+      });
+      const avShield = avTop.createSpan({ cls: "aa-share-avionics-shield" });
+      avShield.createSpan({ cls: "aa-share-led is-emerald" });
+      avShield.createSpan({ text: "IRB SHIELD ARMED" });
+
+      const stageRail = avDeck.createDiv({ cls: "aa-share-stage-rail" });
+      const stageLampSpecs = [
+        { code: "L0", tone: "l0", name: "Library & Sentinel" },
+        { code: "L1", tone: "l1", name: "Taxonomy Note-Taker" },
+        { code: "L1.5", tone: "l15", name: "Qualitative Studio" },
+        { code: "L2", tone: "l2", name: "Taxonomy Triage" },
+        { code: "L3", tone: "l3", name: "Constellation" },
+        { code: "L3.5", tone: "l35", name: "Evidence Loom" },
+        { code: "L4", tone: "l4", name: "Citation Provenance" },
+        { code: "L5", tone: "l5", name: "Atelier Organon" },
+      ];
+      for (let li = 0; li < stageLampSpecs.length; li++) {
+        const sp = stageLampSpecs[li];
+        const cnt = stageCounts[sp.code] || 0;
+        const lamp = stageRail.createDiv({
+          cls: `aa-share-stage-lamp${cnt > 0 ? " is-lit" : ""}`,
+          attr: {
+            "data-aa-stage": sp.tone,
+            "aria-label": `${sp.code} · ${sp.name}: ${cnt} deliverable${cnt === 1 ? "" : "s"} staged`,
+            "data-tooltip-position": "bottom",
+          },
+        });
+        lamp.createSpan({ cls: "aa-share-lamp-dot" });
+        lamp.createSpan({ cls: "aa-share-lamp-code", text: sp.code });
+        if (cnt > 0) lamp.createSpan({ cls: "aa-share-lamp-cnt", text: String(cnt) });
+      }
+
+      // Prominent 6-Bay Package Builder Cockpit Bridge (1-click Mission Profiles + Full Studio Launcher)
+      const tptPlugTop = app && app.plugins && app.plugins.plugins && app.plugins.plugins["taxonomy-pdf-triage"];
+      const openCcTopFn = resolveObsidianOpenCommandCenterFn(tptPlugTop);
+      if (openCcTopFn) {
+        const bridge = drawer.createDiv({ cls: "aa-share-builder-bridge" });
+        const bHead = bridge.createDiv({ cls: "aa-share-bridge-head" });
+        const bTitleWrap = bHead.createDiv({ cls: "aa-share-bridge-title-wrap" });
+        bTitleWrap.createSpan({ cls: "aa-share-bridge-kicker", text: "6-BAY COLLEAGUE PACKAGE BUILDER" });
+        bTitleWrap.createSpan({
+          cls: "aa-share-bridge-sub",
+          text: "Bundle staged cart items with Codebooks, Objectives, Prompts, Posters & Chronicle",
+        });
+        const openFullBtn = bHead.createEl("button", {
+          type: "button",
+          cls: "aa-share-bridge-cta",
+          text: "🎛️ Open Package Builder ↗",
+        });
+        openFullBtn.setAttribute(
+          "aria-label",
+          "Open full 6-Bay Package Builder in Command Center with all cart deliverables pre-staged"
+        );
+        openFullBtn.addEventListener("click", () => {
+          close();
+          if (tptPlugTop && typeof tptPlugTop.activateCommandCenterView === "function") {
+            void tptPlugTop.activateCommandCenterView("package-builder");
+          } else {
+            void openCcTopFn("share");
+          }
+        });
+
+        const recRow = bridge.createDiv({ cls: "aa-share-bridge-recipes" });
+        const quickRecipes = [
+          { id: "advisor_update", label: "🎓 Advisor", bays: "01·02·04·05·06", tip: "Arm Advisor Update profile in 6-Bay Package Builder" },
+          { id: "co_coder_irr", label: "🤝 Co-Coder IRR", bays: "01·02·04", tip: "Arm Co-Coder IRR Onboarding profile in 6-Bay Package Builder" },
+          { id: "peer_review_supplement", label: "📚 Peer Review", bays: "01·02·03·05·06", tip: "Arm Peer-Review Methods Supplement profile in 6-Bay Package Builder" },
+          { id: "custom_bundle", label: "🗂️ Custom Bays", bays: "01–06", tip: "Open manual 6-Bay Package Builder switchboard" },
+        ];
+        for (let ri = 0; ri < quickRecipes.length; ri++) {
+          const qr = quickRecipes[ri];
+          const rBtn = recRow.createEl("button", {
+            type: "button",
+            cls: "aa-share-recipe-chip",
+          });
+          rBtn.setAttribute("aria-label", `${qr.tip} (Bays ${qr.bays})`);
+          rBtn.createSpan({ cls: "aa-share-recipe-lbl", text: qr.label });
+          rBtn.createSpan({ cls: "aa-share-recipe-bays", text: qr.bays });
+          rBtn.addEventListener("click", () => {
+            close();
+            if (tptPlugTop && typeof tptPlugTop.activateCommandCenterView === "function") {
+              void tptPlugTop.activateCommandCenterView("package-builder", { recipeId: qr.id });
+            } else {
+              void openCcTopFn("share");
+            }
+          });
+        }
       }
 
       const shareBody = drawer.createDiv({ cls: "aa-cart-drawer-body aa-share-drawer-body" });
@@ -7455,11 +7635,15 @@ function openCaptureCartDrawer(app, opts) {
         const openStudioBtn = studioRow.createEl("button", {
           type: "button",
           cls: "aa-cart-mini-btn",
-          text: "↗ Open Full Share Kit & Coder-Diff Studio (Command Center)",
+          text: "🎛️ Open 6-Bay Package Builder & Co-Author Diff Studio ↗",
         });
         openStudioBtn.addEventListener("click", () => {
           close();
-          void openCcFn("share");
+          if (tptPlug && typeof tptPlug.activateCommandCenterView === "function") {
+            void tptPlug.activateCommandCenterView("package-builder");
+          } else {
+            void openCcFn("share");
+          }
         });
       }
       return;
@@ -12282,7 +12466,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 18;
+const RIBBON_CONSOLIDATOR_VERSION = 19;
 const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
   "taxonomy-pdf-triage",
   "taxonomy-zotero-sync",
@@ -13008,6 +13192,34 @@ function openAporiaSuiteOrbMenu(app, anchorEl, ev, opts) {
     });
   }
 
+  const shareCartStore = getObsidianShareKitCartStore(app);
+  const stagedCartCount = shareCartStore && Array.isArray(shareCartStore.items) ? shareCartStore.items.length : 0;
+  menu.addItem((item) => {
+    decorateSuiteOrbMenuRow(item, {
+      pill: "KIT",
+      widePill: true,
+      tone: "sentinel",
+      icon: "package-check",
+      label: "Share Kit & Package Builder",
+      role: stagedCartCount > 0 ? stagedCartCount + " Staged · 6-Bay .zip" : "6-Bay .zip & Cart",
+      ledLight: stagedCartCount > 0 ? "green" : "",
+    });
+    item.onClick((clickEv) => {
+      const useDrawer = Boolean((clickEv && (clickEv.shiftKey || clickEv.altKey)) || !(tpt && typeof tpt.activateCommandCenterView === "function"));
+      if (useDrawer) {
+        openCaptureCartDrawer(app, {
+          compartment: "share",
+          targetDoc: hostDoc,
+          sourcePluginId: ctx.pluginId || "taxonomy-pdf-triage",
+          sourcePluginName: ctx.pluginName || "Aporia Atelier",
+        });
+      } else {
+        closeEnclosingModalIfNavigatingToWorkspace(anchorEl);
+        void tpt.activateCommandCenterView("package-builder");
+      }
+    });
+  });
+
   menu.addItem((item) => {
     decorateSuiteOrbMenuRow(item, {
       pill: "MAP",
@@ -13403,6 +13615,17 @@ async function handleSuiteObsidianProtocolAction(app, rawParams) {
 
   if (rawTarget === "suite-doctor" || rawTarget === "doctor") {
     openSuiteDoctorOrFallback(app, { targetDoc: hostDoc });
+    return true;
+  }
+
+  if (rawTarget === "package-builder" || rawTarget === "share-kit" || rawTarget === "share-studio") {
+    const tpt = plugins["taxonomy-pdf-triage"];
+    const wantCart = String(p.mode || "").toLowerCase() === "cart";
+    if (!wantCart && tpt && typeof tpt.activateCommandCenterView === "function") {
+      await tpt.activateCommandCenterView("package-builder", p.recipe ? { recipeId: String(p.recipe) } : null);
+    } else {
+      openCaptureCartDrawer(app, { compartment: "share", targetDoc: hostDoc });
+    }
     return true;
   }
 
