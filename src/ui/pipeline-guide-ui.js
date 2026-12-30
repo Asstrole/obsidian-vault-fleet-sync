@@ -4616,9 +4616,16 @@ function wrapReactiveObsidianCartArray(rawArr, storeRef) {
 
 function getObsidianCaptureCartStore(app) {
   const g = typeof window !== "undefined" ? window : globalThis;
+  const gStore =
+    g &&
+    g.__aporiaCaptureCartStore &&
+    Array.isArray(g.__aporiaCaptureCartStore.items) &&
+    (!app || !g.__aporiaCaptureCartStore._appRef || g.__aporiaCaptureCartStore._appRef === app)
+      ? g.__aporiaCaptureCartStore
+      : null;
   const existing =
     (app && app.__aporiaCaptureCartStore && Array.isArray(app.__aporiaCaptureCartStore.items) && app.__aporiaCaptureCartStore) ||
-    (g && g.__aporiaCaptureCartStore && Array.isArray(g.__aporiaCaptureCartStore.items) && g.__aporiaCaptureCartStore) ||
+    gStore ||
     null;
   const store = existing || {
     items: [],
@@ -4641,8 +4648,8 @@ function getObsidianCaptureCartStore(app) {
   if (!store.lastActiveCompartment) {
     store.lastActiveCompartment = "snaps";
   }
+  const effApp = app || store._appRef;
   try {
-    const effApp = app || store._appRef;
     const orgPlug = effApp && effApp.plugins && effApp.plugins.plugins && effApp.plugins.plugins["atelier-organon"];
     if (orgPlug) {
       if (Array.isArray(orgPlug._doctorCaptureCart) && orgPlug._doctorCaptureCart !== store.items) {
@@ -4655,15 +4662,25 @@ function getObsidianCaptureCartStore(app) {
       }
     }
   } catch (_) {}
-  ensureUniversalShareKitRegistryBridge(app || store._appRef);
+  ensureUniversalShareKitRegistryBridge(effApp);
+  if (effApp && !effApp.__aaAtelierCartHydrated && !effApp.__aaAtelierCartHydratePromise) {
+    void ensureObsidianAtelierCartHydrated(effApp);
+  }
   return store;
 }
 
 function getObsidianShareKitCartStore(app) {
   const g = typeof window !== "undefined" ? window : globalThis;
+  const gStore =
+    g &&
+    g.__aporiaShareKitCartStore &&
+    Array.isArray(g.__aporiaShareKitCartStore.items) &&
+    (!app || !g.__aporiaShareKitCartStore._appRef || g.__aporiaShareKitCartStore._appRef === app)
+      ? g.__aporiaShareKitCartStore
+      : null;
   const existing =
     (app && app.__aporiaShareKitCartStore && Array.isArray(app.__aporiaShareKitCartStore.items) && app.__aporiaShareKitCartStore) ||
-    (g && g.__aporiaShareKitCartStore && Array.isArray(g.__aporiaShareKitCartStore.items) && g.__aporiaShareKitCartStore) ||
+    gStore ||
     null;
   const store = existing || {
     items: [],
@@ -4679,7 +4696,429 @@ function getObsidianShareKitCartStore(app) {
   if (!store.items.__aaIsCartProxy) {
     store.items = wrapReactiveObsidianCartArray(store.items, store);
   }
+  const effApp = app || store._appRef;
+  if (effApp && !effApp.__aaAtelierCartHydrated && !effApp.__aaAtelierCartHydratePromise) {
+    void ensureObsidianAtelierCartHydrated(effApp);
+  }
   return store;
+}
+
+function resolveObsidianAtelierCartConfigPath(app) {
+  const fname = (pipeCore && pipeCore.APORIA_PERSISTED_CART_FILENAME) || "aporia-atelier-cart.json";
+  if (typeof getVaultConfigFilePath === "function") {
+    return getVaultConfigFilePath(app, fname);
+  }
+  const dir = String((app && app.vault && app.vault.configDir) || ".obsidian").replace(/\/+$/, "");
+  return `${dir}/${fname}`;
+}
+
+function syncHydratedShareItemsToTriageBridge(app, shareItems) {
+  if (!app || !app.plugins || !app.plugins.plugins) return;
+  const tpt = app.plugins.plugins["taxonomy-pdf-triage"];
+  if (!tpt || tpt._syncingUniversalShareCart) return;
+  try {
+    tpt._syncingUniversalShareCart = true;
+    if (!tpt._sharedCartStagedAssetIds || typeof tpt._sharedCartStagedAssetIds.add !== "function") {
+      tpt._sharedCartStagedAssetIds = new Set();
+    }
+    if (!tpt._sharedCartVirtualAssets || typeof tpt._sharedCartVirtualAssets.set !== "function") {
+      tpt._sharedCartVirtualAssets = new Map();
+    }
+    const stagedIds = [];
+    for (let i = 0; i < shareItems.length; i++) {
+      const it = shareItems[i];
+      if (!it) continue;
+      const key = String(it.path || it.id || "").trim();
+      if (!key) continue;
+      stagedIds.push(key);
+      tpt._sharedCartStagedAssetIds.add(key);
+      if (!it.path && it.id) {
+        tpt._sharedCartVirtualAssets.set(it.id, Object.assign({}, it));
+      }
+    }
+    if (stagedIds.length > 0 && app.workspace && typeof app.workspace.getLeavesOfType === "function") {
+      const leaves = (app.workspace.getLeavesOfType("taxonomy-command-center") || []).concat(
+        app.workspace.getLeavesOfType("tpt-command-center") || []
+      );
+      for (let li = 0; li < leaves.length; li++) {
+        const v = leaves[li] && leaves[li].view;
+        if (v && typeof v.stageAssets === "function") {
+          v.stageAssets(stagedIds, { skipUniversalSync: true });
+        } else if (v && typeof v.refreshDataAndRender === "function") {
+          void v.refreshDataAndRender({ rescanVault: true });
+        }
+      }
+    }
+  } catch (_) {
+  } finally {
+    tpt._syncingUniversalShareCart = false;
+  }
+}
+
+function isValidSerializedObsidianAtelierCartText(rawTxt) {
+  if (!rawTxt || typeof rawTxt !== "string" || !rawTxt.trim()) return false;
+  if (!pipeCore || typeof pipeCore.deserializePersistedAtelierCart !== "function") return false;
+  try {
+    const res = pipeCore.deserializePersistedAtelierCart(rawTxt);
+    return Boolean(res && res.ok);
+  } catch (_) {
+    return false;
+  }
+}
+
+async function atomicWriteObsidianAtelierCartJson(adapter, cfgPath, nextJson) {
+  const tmpPath = `${cfgPath}.tmp`;
+  const bakPath = `${cfgPath}.bak`;
+
+  // 1. Write complete payload to .tmp first so cfgPath is never truncated mid-write.
+  await adapter.write(tmpPath, nextJson);
+
+  // 2. Preserve existing valid cfgPath into .bak before replacing cfgPath.
+  let hadValidPrev = false;
+  try {
+    const hasPrev = typeof adapter.exists === "function" ? await adapter.exists(cfgPath) : true;
+    if (hasPrev && typeof adapter.read === "function") {
+      const prevTxt = await adapter.read(cfgPath);
+      if (isValidSerializedObsidianAtelierCartText(prevTxt)) {
+        hadValidPrev = true;
+        await adapter.write(bakPath, prevTxt);
+      }
+    }
+  } catch (_) {}
+
+  // 3. Atomically promote .tmp -> cfgPath (prefer POSIX fs.promises.rename on Desktop).
+  let renamed = false;
+  if (typeof adapter.getBasePath === "function") {
+    try {
+      const basePath = adapter.getBasePath();
+      if (basePath) {
+        const fsMod = require("fs");
+        const pathMod = require("path");
+        if (fsMod && fsMod.promises && typeof fsMod.promises.rename === "function" && pathMod && typeof pathMod.join === "function") {
+          await fsMod.promises.rename(pathMod.join(basePath, tmpPath), pathMod.join(basePath, cfgPath));
+          renamed = true;
+        }
+      }
+    } catch (_) {
+      renamed = false;
+    }
+  }
+
+  if (!renamed && typeof adapter.rename === "function") {
+    try {
+      await adapter.rename(tmpPath, cfgPath);
+      renamed = true;
+    } catch (_) {
+      try {
+        if (typeof adapter.remove === "function") {
+          const destExists = typeof adapter.exists === "function" ? await adapter.exists(cfgPath) : true;
+          if (destExists) await adapter.remove(cfgPath);
+        }
+        await adapter.rename(tmpPath, cfgPath);
+        renamed = true;
+      } catch (_2) {
+        renamed = false;
+      }
+    }
+  }
+
+  if (!renamed) {
+    await adapter.write(cfgPath, nextJson);
+    try {
+      if (typeof adapter.remove === "function") {
+        const tmpExists = typeof adapter.exists === "function" ? await adapter.exists(tmpPath) : false;
+        if (tmpExists) await adapter.remove(tmpPath);
+      }
+    } catch (_) {}
+  }
+
+  // 4. Seed .bak on first write if no prior valid file existed.
+  if (!hadValidPrev) {
+    try {
+      const bakExists = typeof adapter.exists === "function" ? await adapter.exists(bakPath) : false;
+      if (!bakExists) {
+        await adapter.write(bakPath, nextJson);
+      }
+    } catch (_) {}
+  }
+}
+
+function buildSerializedObsidianAtelierCartJson(app) {
+  if (!app || !pipeCore || typeof pipeCore.serializePersistedAtelierCart !== "function") return "";
+  const capStore = getObsidianCaptureCartStore(app);
+  const shareStore = getObsidianShareKitCartStore(app);
+  const rawSnaps = (capStore.items && capStore.items.__aaRawArray) ? capStore.items.__aaRawArray : capStore.items;
+  const rawShares = (shareStore.items && shareStore.items.__aaRawArray) ? shareStore.items.__aaRawArray : shareStore.items;
+  const payload = pipeCore.serializePersistedAtelierCart({
+    lastActiveCompartment: capStore.lastActiveCompartment,
+    viewMode: capStore.viewMode,
+    drawerWidthPx: capStore.drawerWidthPx,
+    shareItems: rawShares,
+    snapItems: rawSnaps,
+  });
+  return JSON.stringify(payload, null, 2) + "\n";
+}
+
+function ensureObsidianAtelierCartUnloadOwner(app, ownerId) {
+  if (!app || typeof app !== "object") return "";
+  const cand = String(ownerId || "").trim();
+  const plugins = app.plugins && app.plugins.plugins ? app.plugins.plugins : null;
+  const cur = String(app.__aaAtelierCartUnloadOwner || "").trim();
+  if (cur && (!plugins || plugins[cur] || cur === "suite")) {
+    return cur;
+  }
+  let elected = cand;
+  if (!elected && plugins) {
+    for (let i = 0; i < APORIA_PROTOCOL_OWNER_PLUGIN_IDS.length; i++) {
+      const pid = APORIA_PROTOCOL_OWNER_PLUGIN_IDS[i];
+      if (plugins[pid]) {
+        elected = pid;
+        break;
+      }
+    }
+  }
+  if (!elected) elected = "suite";
+  app.__aaAtelierCartUnloadOwner = elected;
+  return elected;
+}
+
+async function flushPersistObsidianAtelierCart(app, opts) {
+  if (!app || typeof app !== "object") return false;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const hadPendingTimer = app.__aaAtelierCartPersistTimer != null;
+  if (hadPendingTimer) {
+    clearTimeout(app.__aaAtelierCartPersistTimer);
+    app.__aaAtelierCartPersistTimer = null;
+  }
+  const adapter = app.vault && app.vault.adapter;
+  if (!adapter || typeof adapter.write !== "function") return false;
+  if (!pipeCore || typeof pipeCore.serializePersistedAtelierCart !== "function") return false;
+  if (o.isUnload) {
+    const elected = ensureObsidianAtelierCartUnloadOwner(app, o.ownerId);
+    if (o.ownerId && elected && String(o.ownerId) !== elected) {
+      return true;
+    }
+    if (!app.__aaAtelierCartHydrated && !hadPendingTimer) {
+      return true;
+    }
+  }
+  if (!app.__aaAtelierCartHydrated) {
+    app.__aaAtelierCartNeedsPostHydratePersist = true;
+    await ensureObsidianAtelierCartHydrated(app);
+  }
+  try {
+    const cfgPath = resolveObsidianAtelierCartConfigPath(app);
+    const nextJson = buildSerializedObsidianAtelierCartJson(app);
+    if (!nextJson) return false;
+    if (app.__aaAtelierCartLastWrittenJson === nextJson) return true;
+    app.__aaAtelierCartWriteChain = Promise.resolve(app.__aaAtelierCartWriteChain)
+      .catch(() => {})
+      .then(async () => {
+        if (app.__aaAtelierCartLastWrittenJson === nextJson) return;
+        await atomicWriteObsidianAtelierCartJson(adapter, cfgPath, nextJson);
+        app.__aaAtelierCartLastWrittenJson = nextJson;
+      });
+    await app.__aaAtelierCartWriteChain;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function schedulePersistObsidianAtelierCart(app, delayMs) {
+  if (!app || typeof app !== "object") return;
+  const adapter = app.vault && app.vault.adapter;
+  if (!adapter || typeof adapter.write !== "function") return;
+  if (!app.__aaAtelierCartHydrated) {
+    app.__aaAtelierCartNeedsPostHydratePersist = true;
+    void ensureObsidianAtelierCartHydrated(app);
+    return;
+  }
+  const wait = typeof delayMs === "number" && delayMs >= 0 ? delayMs : 120;
+  if (app.__aaAtelierCartPersistTimer != null) {
+    clearTimeout(app.__aaAtelierCartPersistTimer);
+  }
+  app.__aaAtelierCartPersistTimer = setTimeout(() => {
+    app.__aaAtelierCartPersistTimer = null;
+    void flushPersistObsidianAtelierCart(app);
+  }, wait);
+}
+
+async function ensureObsidianAtelierCartHydrated(app) {
+  if (!app || typeof app !== "object") return null;
+  if (app.__aaAtelierCartHydrated) return app.__aaAtelierCartHydratedResult || null;
+  if (app.__aaAtelierCartHydratePromise) return app.__aaAtelierCartHydratePromise;
+
+  const adapter = app.vault && app.vault.adapter;
+  if (!adapter || typeof adapter.read !== "function" || !pipeCore || typeof pipeCore.deserializePersistedAtelierCart !== "function") {
+    app.__aaAtelierCartHydrated = true;
+    return null;
+  }
+
+  app.__aaAtelierCartHydratePromise = (async () => {
+    let deserialized = null;
+    let primaryWasCorruptOrEmpty = false;
+    let recoveredFromBackup = false;
+    const cfgPath = resolveObsidianAtelierCartConfigPath(app);
+    const bakPath = `${cfgPath}.bak`;
+    const tmpPath = `${cfgPath}.tmp`;
+    try {
+      const exists = typeof adapter.exists === "function" ? await adapter.exists(cfgPath) : true;
+      if (exists) {
+        const rawTxt = await adapter.read(cfgPath);
+        if (rawTxt && String(rawTxt).trim()) {
+          const parsed = pipeCore.deserializePersistedAtelierCart(String(rawTxt));
+          if (parsed && parsed.ok) {
+            deserialized = parsed;
+          } else {
+            primaryWasCorruptOrEmpty = true;
+          }
+        } else {
+          primaryWasCorruptOrEmpty = true;
+        }
+      }
+    } catch (_) {
+      deserialized = null;
+      primaryWasCorruptOrEmpty = true;
+    }
+
+    if (!deserialized || !deserialized.ok) {
+      const fallbackCandidates = [bakPath, tmpPath];
+      for (let fi = 0; fi < fallbackCandidates.length; fi++) {
+        const fbPath = fallbackCandidates[fi];
+        try {
+          const fbExists = typeof adapter.exists === "function" ? await adapter.exists(fbPath) : false;
+          if (!fbExists) continue;
+          const fbTxt = await adapter.read(fbPath);
+          if (fbTxt && String(fbTxt).trim()) {
+            const fbParsed = pipeCore.deserializePersistedAtelierCart(String(fbTxt));
+            if (fbParsed && fbParsed.ok) {
+              deserialized = fbParsed;
+              recoveredFromBackup = true;
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    const capStore = getObsidianCaptureCartStore(app);
+    const shareStore = getObsidianShareKitCartStore(app);
+    const rawSnaps = (capStore.items && capStore.items.__aaRawArray) ? capStore.items.__aaRawArray : capStore.items;
+    const rawShares = (shareStore.items && shareStore.items.__aaRawArray) ? shareStore.items.__aaRawArray : shareStore.items;
+    let changed = false;
+
+    if (deserialized && deserialized.ok) {
+      let irb = null;
+      if (deserialized.shareItems.length > 0) {
+        try {
+          irb = await loadObsidianIrbShieldFailClosed(app);
+        } catch (_) {
+          irb = null;
+        }
+      }
+
+      if (!shareStore._clearedBeforeHydrate && deserialized.shareItems.length > 0) {
+        const existingShareKeys = new Set(
+          rawShares.map((it) => it && (it.id || it.path)).filter(Boolean)
+        );
+        const toPrependShares = [];
+        for (let i = 0; i < deserialized.shareItems.length; i++) {
+          const sIt = deserialized.shareItems[i];
+          if (!sIt) continue;
+          const key = sIt.id || sIt.path;
+          if (!key || existingShareKeys.has(key)) continue;
+          if (pipeCore.isShareKitBlockedIrbPath(sIt.path || sIt.fileName || sIt.title || "")) continue;
+          if (sIt.content && containsIrbShieldSchemaText(sIt.content)) continue;
+          existingShareKeys.add(key);
+          const scrubbedItem = (irb && !irb.corruptError)
+            ? Object.assign({}, sIt, {
+                title: scrubObsidianShareTextWithIrb(sIt.title, irb),
+                fileName: scrubObsidianShareTextWithIrb(sIt.fileName, irb),
+                content: sIt.content ? scrubObsidianShareTextWithIrb(sIt.content, irb) : "",
+              })
+            : Object.assign({}, sIt);
+          toPrependShares.push(scrubbedItem);
+        }
+        if (toPrependShares.length > 0) {
+          if (rawShares.length > 0) app.__aaAtelierCartNeedsPostHydratePersist = true;
+          rawShares.unshift(...toPrependShares);
+          changed = true;
+        }
+      }
+
+      if (!capStore._clearedBeforeHydrate && deserialized.snapItems.length > 0) {
+        const existingSnapIds = new Set(rawSnaps.map((it) => it && it.id).filter(Boolean));
+        const toPrependSnaps = [];
+        for (let i = 0; i < deserialized.snapItems.length; i++) {
+          const sn = deserialized.snapItems[i];
+          if (!sn || !sn.id || existingSnapIds.has(sn.id)) continue;
+          if (sn.isImage !== false && !isValidRasterDataUrl(sn.origDataUrl)) continue;
+          if (isBlockedIrbFile({ name: sn.filename })) continue;
+          existingSnapIds.add(sn.id);
+          toPrependSnaps.push(Object.assign({}, sn));
+        }
+        if (toPrependSnaps.length > 0) {
+          if (rawSnaps.length > 0) app.__aaAtelierCartNeedsPostHydratePersist = true;
+          const room = Math.max(0, SHARED_MAX_CART_ITEMS - rawSnaps.length);
+          if (room > 0) {
+            rawSnaps.unshift(...toPrependSnaps.slice(0, room));
+            renumberCartItems(rawSnaps);
+            changed = true;
+          }
+        }
+      }
+
+      if (!capStore._userSetCompartment && deserialized.lastActiveCompartment) {
+        capStore.lastActiveCompartment = deserialized.lastActiveCompartment === "share" ? "share" : "snaps";
+      }
+      if (!capStore.viewMode && deserialized.viewMode) {
+        capStore.viewMode = deserialized.viewMode;
+      }
+      if (!capStore.drawerWidthPx && deserialized.drawerWidthPx >= 360) {
+        capStore.drawerWidthPx = deserialized.drawerWidthPx;
+      }
+    }
+
+    app.__aaAtelierCartHydrated = true;
+    app.__aaAtelierCartHydratedResult = deserialized;
+    app.__aaAtelierCartRecoveredFromBackup = Boolean(recoveredFromBackup);
+    ensureObsidianAtelierCartUnloadOwner(app);
+
+    if (recoveredFromBackup && typeof adapter.write === "function") {
+      try {
+        const healedJson = buildSerializedObsidianAtelierCartJson(app);
+        if (healedJson) {
+          await atomicWriteObsidianAtelierCartJson(adapter, cfgPath, healedJson);
+          app.__aaAtelierCartLastWrittenJson = healedJson;
+        }
+      } catch (_) {}
+      if (primaryWasCorruptOrEmpty && (rawShares.length > 0 || rawSnaps.length > 0)) {
+        try {
+          showWindowAwareNotice(null, "Aporia Atelier: Recovered staged cart items from backup (.bak).", 3600);
+        } catch (_) {}
+      }
+    } else if (!app.__aaAtelierCartNeedsPostHydratePersist && !primaryWasCorruptOrEmpty) {
+      try {
+        const baselineJson = buildSerializedObsidianAtelierCartJson(app);
+        if (baselineJson) app.__aaAtelierCartLastWrittenJson = baselineJson;
+      } catch (_) {}
+    }
+
+    if (rawShares.length > 0) {
+      syncHydratedShareItemsToTriageBridge(app, rawShares);
+    }
+    if (changed) {
+      notifyCaptureCartChanged(app, { skipPersist: true });
+    }
+    if (app.__aaAtelierCartNeedsPostHydratePersist) {
+      app.__aaAtelierCartNeedsPostHydratePersist = false;
+      schedulePersistObsidianAtelierCart(app, 60);
+    }
+    return deserialized;
+  })();
+
+  return app.__aaAtelierCartHydratePromise;
 }
 
 function pulseObsidianShareCartButtons(app) {
@@ -5224,6 +5663,9 @@ function unstageUniversalShareKitAssets(app, idsOrPaths, opts) {
 function clearUniversalShareKitCart(app, opts) {
   const o = opts && typeof opts === "object" ? opts : {};
   const shareStore = getObsidianShareKitCartStore(app);
+  if (app && !app.__aaAtelierCartHydrated) {
+    shareStore._clearedBeforeHydrate = true;
+  }
   shareStore.items.splice(0, shareStore.items.length);
   notifyCaptureCartChanged(app);
 
@@ -5255,147 +5697,506 @@ function clearUniversalShareKitCart(app, opts) {
 
 function appendInlineMarkdownTokensDom(doc, parent, rawLine) {
   const txt = String(rawLine == null ? "" : rawLine);
-  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
-  let last = 0;
-  let m;
-  while ((m = re.exec(txt)) !== null) {
-    if (m.index > last) {
-      parent.appendChild(doc.createTextNode(txt.slice(last, m.index)));
-    }
-    const tok = m[0];
-    if (tok.startsWith("**") && tok.endsWith("**")) {
-      const strong = doc.createElement("strong");
-      strong.textContent = tok.slice(2, -2);
-      parent.appendChild(strong);
-    } else if (tok.startsWith("`") && tok.endsWith("`")) {
-      const code = doc.createElement("code");
-      code.className = "aa-share-md-inline-code";
-      code.textContent = tok.slice(1, -1);
-      parent.appendChild(code);
-    }
-    last = m.index + tok.length;
+  if (!pipeCore || typeof pipeCore.tokenizeMarkdownInline !== "function") {
+    parent.appendChild(doc.createTextNode(txt));
+    return;
   }
-  if (last < txt.length) {
-    parent.appendChild(doc.createTextNode(txt.slice(last)));
-  }
+  const tokens = pipeCore.tokenizeMarkdownInline(txt);
+  const appendTokens = (hostEl, list) => {
+    for (let i = 0; i < list.length; i++) {
+      const tok = list[i];
+      if (!tok) continue;
+      if (tok.type === "text") {
+        hostEl.appendChild(doc.createTextNode(tok.value));
+      } else if (tok.type === "code") {
+        const code = doc.createElement("code");
+        code.className = "aa-share-md-inline-code";
+        code.textContent = tok.value;
+        hostEl.appendChild(code);
+      } else if (tok.type === "strong") {
+        const strong = doc.createElement("strong");
+        if (Array.isArray(tok.children) && tok.children.length > 0) {
+          appendTokens(strong, tok.children);
+        } else {
+          strong.textContent = tok.value;
+        }
+        hostEl.appendChild(strong);
+      } else if (tok.type === "em") {
+        const em = doc.createElement("em");
+        if (Array.isArray(tok.children) && tok.children.length > 0) {
+          appendTokens(em, tok.children);
+        } else {
+          em.textContent = tok.value;
+        }
+        hostEl.appendChild(em);
+      } else if (tok.type === "strong_em") {
+        const strong = doc.createElement("strong");
+        const em = doc.createElement("em");
+        em.textContent = tok.value;
+        strong.appendChild(em);
+        hostEl.appendChild(strong);
+      } else if (tok.type === "mark") {
+        const mark = doc.createElement("mark");
+        mark.className = "aa-share-md-mark";
+        mark.textContent = tok.value;
+        hostEl.appendChild(mark);
+      } else if (tok.type === "del") {
+        const del = doc.createElement("del");
+        del.className = "aa-share-md-del";
+        del.textContent = tok.value;
+        hostEl.appendChild(del);
+      } else if (tok.type === "wikilink") {
+        const chip = doc.createElement("span");
+        chip.className = "aa-share-md-wikilink";
+        chip.setAttribute("title", tok.target || tok.value);
+        chip.textContent = `📄 ${tok.value}`;
+        hostEl.appendChild(chip);
+      } else if (tok.type === "link") {
+        const isSafeHttps = /^https:\/\//i.test(String(tok.href || ""));
+        if (isSafeHttps) {
+          const a = doc.createElement("a");
+          a.className = "aa-share-md-link";
+          a.setAttribute("href", tok.href);
+          a.setAttribute("target", "_blank");
+          a.setAttribute("rel", "noopener noreferrer");
+          a.setAttribute("title", tok.href);
+          a.textContent = `${tok.value} ↗`;
+          hostEl.appendChild(a);
+        } else {
+          const sp = doc.createElement("span");
+          sp.className = "aa-share-md-link is-local-ref";
+          sp.setAttribute("title", tok.href || tok.value);
+          sp.textContent = tok.value;
+          hostEl.appendChild(sp);
+        }
+      } else if (tok.type === "img_badge") {
+        const badge = doc.createElement("span");
+        badge.className = "aa-share-md-wikilink";
+        badge.textContent = `🖼️ ${tok.value || "Figure"}`;
+        hostEl.appendChild(badge);
+      } else {
+        hostEl.appendChild(doc.createTextNode(String(tok.value || "")));
+      }
+    }
+  };
+  appendTokens(parent, tokens);
 }
 
-function renderSafeMarkdownDeliverableDom(doc, host, mdText) {
+function renderSafeMarkdownDeliverableDom(doc, host, mdText, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
   const wrap = doc.createElement("div");
   wrap.className = "aa-share-md-preview";
-  const lines = String(mdText == null ? "" : mdText).replace(/\r\n/g, "\n").split("\n");
-  let i = 0;
-  const splitPipeRow = (ln) => {
-    let s = String(ln || "").trim();
-    if (s.startsWith("|")) s = s.slice(1);
-    if (s.endsWith("|")) s = s.slice(0, -1);
-    return s.split("|").map((c) => c.trim());
+  const theme = o.theme || getTheme(host);
+
+  const model = (pipeCore && typeof pipeCore.prepareMarkdownVisualPeekModel === "function")
+    ? pipeCore.prepareMarkdownVisualPeekModel(mdText, o)
+    : { chronicle: null, frontmatter: { hasFrontmatter: false, primaryEntries: [], tags: [], extraEntries: [] }, blocks: [{ type: "paragraph", text: String(mdText || "") }] };
+
+  const scrollToStageAnchor = (code) => {
+    if (!code || typeof wrap.querySelector !== "function") return;
+    const target = wrap.querySelector(`[data-aa-stage-anchor="${code}"]`);
+    if (!target) return;
+    if (typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    target.classList.add("is-stage-spotlight");
+    setTimeout(() => {
+      try { target.classList.remove("is-stage-spotlight"); } catch (_) {}
+    }, 1100);
   };
-  while (i < lines.length) {
-    const line = lines[i];
-    const trimmed = line.trim();
-    if (!trimmed) {
-      i++;
+
+  // 1. Avionics Executive Telemetry Deck for Study Chronicle (.md) deliverables
+  if (model.chronicle && model.chronicle.chronicle && model.chronicle.traffic) {
+    const cInfo = model.chronicle;
+    const chron = cInfo.chronicle;
+    const tr = cInfo.traffic;
+    const chronDeck = doc.createElement("div");
+    chronDeck.className = "aa-share-chron-deck";
+
+    const topRow = doc.createElement("div");
+    topRow.className = "aa-share-chron-top";
+    const leftMeta = doc.createElement("div");
+    leftMeta.className = "aa-share-chron-title-col";
+    const kicker = doc.createElement("div");
+    kicker.className = "aa-share-chron-kicker";
+    kicker.textContent = cInfo.kind === "single-level" && cInfo.levelCode
+      ? `STUDY CHRONICLE STAGE SLICE · ${cInfo.levelCode} TELEMETRY`
+      : "L0 → L5 STUDY CHRONICLE · LIVE REPRODUCIBILITY TELEMETRY";
+    const titleEl = doc.createElement("div");
+    titleEl.className = "aa-share-chron-title";
+    titleEl.textContent = chron.studyName || "Active Research Study";
+    leftMeta.appendChild(kicker);
+    leftMeta.appendChild(titleEl);
+
+    const subFacts = [];
+    if (chron.updatedAt) subFacts.push(`Updated ${String(chron.updatedAt).slice(0, 16).replace("T", " ")}`);
+    const ckCount = (chron.cohort && Array.isArray(chron.cohort.citekeys) && chron.cohort.citekeys.length) || 0;
+    if (ckCount > 0) subFacts.push(`${ckCount.toLocaleString("en-US")} cohort @citekeys`);
+    if (subFacts.length > 0) {
+      const subEl = doc.createElement("div");
+      subEl.className = "aa-share-chron-sub";
+      subEl.textContent = subFacts.join(" · ");
+      leftMeta.appendChild(subEl);
+    }
+    topRow.appendChild(leftMeta);
+
+    const lampCluster = doc.createElement("div");
+    lampCluster.className = "aa-share-chron-counters";
+    const mkCounter = (cls, dotCls, lbl) => {
+      const c = doc.createElement("span");
+      c.className = `aa-share-chron-counter ${cls}`;
+      const d = doc.createElement("span");
+      d.className = `aa-share-led ${dotCls}`;
+      const tx = doc.createElement("span");
+      tx.textContent = lbl;
+      c.appendChild(d);
+      c.appendChild(tx);
+      return c;
+    };
+    lampCluster.appendChild(mkCounter("is-fresh", "is-emerald", `${tr.greenCount || 0} FRESH`));
+    if ((tr.orangeCount || 0) > 0) {
+      lampCluster.appendChild(mkCounter("is-stale", "is-amber", `${tr.orangeCount} STALE`));
+    }
+    lampCluster.appendChild(mkCounter("is-unrun", "is-slate", `${tr.offCount || 0} UNRUN`));
+    topRow.appendChild(lampCluster);
+    chronDeck.appendChild(topRow);
+
+    if (pipeCore && typeof pipeCore.renderChronicleExecutiveFunnelSVG === "function" && cInfo.kind !== "single-level") {
+      const funnelHost = doc.createElement("div");
+      funnelHost.className = "aa-share-chron-funnel";
+      appendSafeSvg(funnelHost, pipeCore.renderChronicleExecutiveFunnelSVG(chron, tr, theme));
+      funnelHost.addEventListener("click", (ev) => {
+        const hit = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-chronicle-level]") : null;
+        if (hit) scrollToStageAnchor(hit.getAttribute("data-chronicle-level"));
+      });
+      chronDeck.appendChild(funnelHost);
+    }
+
+    if (Array.isArray(tr.stages) && tr.stages.length > 0 && cInfo.kind !== "single-level") {
+      const jumpBar = doc.createElement("div");
+      jumpBar.className = "aa-share-chron-jump-bar";
+      for (let si = 0; si < tr.stages.length; si++) {
+        const st = tr.stages[si];
+        const jBtn = doc.createElement("button");
+        jBtn.type = "button";
+        jBtn.className = `aa-share-chron-jump-btn is-${st.light || "grey"}`;
+        const dot = doc.createElement("span");
+        dot.className = "aa-share-jump-dot";
+        const codeSp = doc.createElement("span");
+        codeSp.textContent = st.code;
+        jBtn.appendChild(dot);
+        jBtn.appendChild(codeSp);
+        jBtn.setAttribute("title", `Jump to ${st.code} — ${st.title} (${st.statusLabel})`);
+        jBtn.addEventListener("click", () => scrollToStageAnchor(st.code));
+        jumpBar.appendChild(jBtn);
+      }
+      chronDeck.appendChild(jumpBar);
+    }
+    wrap.appendChild(chronDeck);
+  }
+
+  // 2. Structured Document Metadata Frontmatter Deck (replaces raw --- YAML --- dump)
+  if (model.frontmatter && model.frontmatter.hasFrontmatter) {
+    const fm = model.frontmatter;
+    const fmDeck = doc.createElement("div");
+    fmDeck.className = "aa-share-fm-deck";
+
+    const fmHead = doc.createElement("div");
+    fmHead.className = "aa-share-fm-head";
+    const fmKick = doc.createElement("span");
+    fmKick.className = "aa-share-fm-kicker";
+    fmKick.textContent = "DOCUMENT METADATA";
+    fmHead.appendChild(fmKick);
+
+    let extraGrid = null;
+    if (fm.extraEntries.length > 0) {
+      const moreBtn = doc.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "aa-share-fm-more-btn";
+      moreBtn.textContent = `+${fm.extraEntries.length} more fields`;
+      let openExtra = false;
+      moreBtn.addEventListener("click", () => {
+        openExtra = !openExtra;
+        moreBtn.textContent = openExtra ? "Hide extra fields" : `+${fm.extraEntries.length} more fields`;
+        if (extraGrid) extraGrid.classList.toggle("aa-hidden", !openExtra);
+      });
+      fmHead.appendChild(moreBtn);
+    }
+    fmDeck.appendChild(fmHead);
+
+    const appendFmEntries = (gridEl, list) => {
+      for (let ei = 0; ei < list.length; ei++) {
+        const ent = list[ei];
+        const cell = doc.createElement("div");
+        cell.className = "aa-share-fm-cell";
+        const kEl = doc.createElement("div");
+        kEl.className = "aa-share-fm-key";
+        kEl.textContent = ent.label;
+        const vEl = doc.createElement("div");
+        vEl.className = "aa-share-fm-val";
+        vEl.textContent = ent.value;
+        cell.appendChild(kEl);
+        cell.appendChild(vEl);
+        gridEl.appendChild(cell);
+      }
+    };
+
+    if (fm.primaryEntries.length > 0) {
+      const grid = doc.createElement("div");
+      grid.className = "aa-share-fm-grid";
+      appendFmEntries(grid, fm.primaryEntries);
+      fmDeck.appendChild(grid);
+    }
+    if (fm.extraEntries.length > 0) {
+      extraGrid = doc.createElement("div");
+      extraGrid.className = "aa-share-fm-grid is-extra aa-hidden";
+      appendFmEntries(extraGrid, fm.extraEntries);
+      fmDeck.appendChild(extraGrid);
+    }
+    if (fm.tags.length > 0) {
+      const tagRow = doc.createElement("div");
+      tagRow.className = "aa-share-fm-tags";
+      for (let ti = 0; ti < fm.tags.length; ti++) {
+        const tg = doc.createElement("span");
+        tg.className = "aa-share-fm-tag";
+        tg.textContent = `#${fm.tags[ti]}`;
+        tagRow.appendChild(tg);
+      }
+      fmDeck.appendChild(tagRow);
+    }
+    wrap.appendChild(fmDeck);
+  }
+
+  // 3. Clean Zero-Comment Scholarly Markdown Blocks
+  for (let bi = 0; bi < model.blocks.length; bi++) {
+    const blk = model.blocks[bi];
+    if (!blk) continue;
+
+    if (blk.type === "heading") {
+      const tag = blk.level === 1 ? "h2" : blk.level === 2 ? "h3" : blk.level === 3 ? "h4" : "h5";
+      const hEl = doc.createElement(tag);
+      hEl.className = `aa-share-md-h is-h${blk.level}${blk.stageAnchor ? " is-stage-heading" : ""}`;
+      if (blk.stageAnchor) hEl.setAttribute("data-aa-stage-anchor", blk.stageAnchor);
+      appendInlineMarkdownTokensDom(doc, hEl, blk.text);
+      wrap.appendChild(hEl);
       continue;
     }
-    if (/^```/.test(trimmed)) {
-      const codeLines = [];
-      i++;
-      while (i < lines.length && !/^```/.test(lines[i].trim())) {
-        codeLines.push(lines[i]);
-        i++;
+
+    if (blk.type === "chronicle_level_meta" && blk.meta) {
+      const metaBox = doc.createElement("div");
+      metaBox.className = "aa-share-level-meta";
+      if (Array.isArray(blk.meta.paletteSlots) && blk.meta.paletteSlots.length > 0) {
+        const swHead = doc.createElement("div");
+        swHead.className = "aa-share-level-meta-kicker";
+        swHead.textContent = `ACTIVE ${blk.meta.paletteSlots.length}-SLOT SEMANTIC CODING PALETTE`;
+        metaBox.appendChild(swHead);
+        const swGrid = doc.createElement("div");
+        swGrid.className = "aa-share-swatch-grid";
+        for (let si = 0; si < blk.meta.paletteSlots.length; si++) {
+          const sl = blk.meta.paletteSlots[si];
+          const chip = doc.createElement("div");
+          chip.className = "aa-share-swatch-chip";
+          const dot = doc.createElement("span");
+          dot.className = "aa-share-swatch-dot";
+          setCssVar(dot, "--aa-sw-c", sl.hex || "#38bdf8");
+          const lbl = doc.createElement("span");
+          lbl.className = "aa-share-swatch-lbl";
+          lbl.textContent = `${sl.num ? sl.num + " · " : ""}${sl.name || "Slot"}${sl.label ? " — " + sl.label : ""}`;
+          chip.appendChild(dot);
+          chip.appendChild(lbl);
+          swGrid.appendChild(chip);
+        }
+        metaBox.appendChild(swGrid);
       }
-      if (i < lines.length) i++;
+      if (Array.isArray(blk.meta.objectiveNames) && blk.meta.objectiveNames.length > 0) {
+        const objRow = doc.createElement("div");
+        objRow.className = "aa-share-level-meta-row";
+        const k = doc.createElement("span");
+        k.className = "aa-share-level-meta-kicker";
+        k.textContent = `ARMED RESEARCH OBJECTIVES (${blk.meta.objectiveNames.length}):`;
+        objRow.appendChild(k);
+        for (let oi = 0; oi < blk.meta.objectiveNames.length; oi++) {
+          const oc = doc.createElement("span");
+          oc.className = "aa-share-meta-badge";
+          oc.textContent = `🎯 ${blk.meta.objectiveNames[oi]}`;
+          objRow.appendChild(oc);
+        }
+        metaBox.appendChild(objRow);
+      }
+      if (blk.meta.citekeyCount > 0) {
+        const ckRow = doc.createElement("div");
+        ckRow.className = "aa-share-level-meta-row";
+        const k = doc.createElement("span");
+        k.className = "aa-share-level-meta-kicker";
+        k.textContent = `INDEXED COHORT (${blk.meta.citekeyCount.toLocaleString("en-US")} @CITEKEYS):`;
+        ckRow.appendChild(k);
+        for (let ci = 0; ci < blk.meta.sampleCitekeys.length; ci++) {
+          const cc = doc.createElement("code");
+          cc.className = "aa-share-md-inline-code";
+          cc.textContent = `@${blk.meta.sampleCitekeys[ci]}`;
+          ckRow.appendChild(cc);
+        }
+        if (blk.meta.citekeyCount > blk.meta.sampleCitekeys.length) {
+          const rest = doc.createElement("span");
+          rest.className = "aa-share-meta-more";
+          rest.textContent = `+${(blk.meta.citekeyCount - blk.meta.sampleCitekeys.length).toLocaleString("en-US")} more`;
+          ckRow.appendChild(rest);
+        }
+        metaBox.appendChild(ckRow);
+      }
+      wrap.appendChild(metaBox);
+      continue;
+    }
+
+    if (blk.type === "code") {
+      const codeBox = doc.createElement("div");
+      codeBox.className = "aa-share-md-code-wrap";
+      if (blk.lang) {
+        const langTag = doc.createElement("div");
+        langTag.className = "aa-share-md-code-lang";
+        langTag.textContent = blk.lang.toUpperCase();
+        codeBox.appendChild(langTag);
+      }
       const pre = doc.createElement("pre");
       pre.className = "aa-share-md-code";
-      pre.textContent = codeLines.join("\n");
-      wrap.appendChild(pre);
+      pre.textContent = blk.text;
+      codeBox.appendChild(pre);
+      wrap.appendChild(codeBox);
       continue;
     }
-    if (
-      trimmed.includes("|") &&
-      i + 1 < lines.length &&
-      /^\s*\|?\s*:?-{1,}:?(?:\s*\|\s*:?-{1,}:?)+\s*\|?\s*$/.test(lines[i + 1])
-    ) {
-      const headers = splitPipeRow(line);
-      i += 2;
+
+    if (blk.type === "table") {
       const tblWrap = doc.createElement("div");
       tblWrap.className = "aa-share-md-table-wrap";
       const tbl = doc.createElement("table");
       tbl.className = "aa-share-md-table";
       const thead = doc.createElement("thead");
       const trH = doc.createElement("tr");
-      for (const hCell of headers) {
+      for (let hi = 0; hi < blk.headers.length; hi++) {
         const th = doc.createElement("th");
-        appendInlineMarkdownTokensDom(doc, th, hCell);
+        const align = (blk.alignments && blk.alignments[hi]) || "left";
+        if (align !== "left") th.classList.add(`is-align-${align}`);
+        appendInlineMarkdownTokensDom(doc, th, blk.headers[hi]);
         trH.appendChild(th);
       }
       thead.appendChild(trH);
       tbl.appendChild(thead);
       const tbody = doc.createElement("tbody");
-      while (i < lines.length && lines[i].trim().includes("|")) {
-        const cells = splitPipeRow(lines[i]);
-        const tr = doc.createElement("tr");
-        for (let ci = 0; ci < Math.max(headers.length, cells.length); ci++) {
+      for (let ri = 0; ri < blk.rows.length; ri++) {
+        const cells = blk.rows[ri];
+        const trEl = doc.createElement("tr");
+        const colLen = Math.max(blk.headers.length, cells.length);
+        for (let ci = 0; ci < colLen; ci++) {
           const td = doc.createElement("td");
-          appendInlineMarkdownTokensDom(doc, td, cells[ci] || "");
-          tr.appendChild(td);
+          const cellVal = cells[ci] || "";
+          const align = (blk.alignments && blk.alignments[ci]) || "left";
+          if (align !== "left") td.classList.add(`is-align-${align}`);
+          if (/^[-+]?\d[\d,.]*(?:\s*%|\s*KB|\s*MB|\/\d+)?$/.test(cellVal.trim())) {
+            td.classList.add("is-num-cell");
+          }
+          appendInlineMarkdownTokensDom(doc, td, cellVal);
+          trEl.appendChild(td);
         }
-        tbody.appendChild(tr);
-        i++;
+        tbody.appendChild(trEl);
       }
       tbl.appendChild(tbody);
       tblWrap.appendChild(tbl);
       wrap.appendChild(tblWrap);
       continue;
     }
-    const hm = /^(#{1,4})\s+(.+)$/.exec(trimmed);
-    if (hm) {
-      const tag = hm[1].length === 1 ? "h2" : hm[1].length === 2 ? "h3" : "h4";
-      const hEl = doc.createElement(tag);
-      hEl.className = "aa-share-md-h";
-      appendInlineMarkdownTokensDom(doc, hEl, hm[2]);
-      wrap.appendChild(hEl);
-      i++;
+
+    if (blk.type === "callout") {
+      const co = doc.createElement("div");
+      co.className = `aa-share-md-callout is-tone-${blk.tone || "cyan"}`;
+      setCssVar(co, "--aa-co-c", blk.accentHex || "#38bdf8");
+      const coHead = doc.createElement("div");
+      coHead.className = "aa-share-md-callout-head";
+      const badge = doc.createElement("span");
+      badge.className = "aa-share-md-callout-badge";
+      badge.textContent = blk.badgeLabel || "NOTE";
+      coHead.appendChild(badge);
+      if (blk.title) {
+        const coTitle = doc.createElement("span");
+        coTitle.className = "aa-share-md-callout-title";
+        appendInlineMarkdownTokensDom(doc, coTitle, blk.title);
+        coHead.appendChild(coTitle);
+      }
+      co.appendChild(coHead);
+      if (Array.isArray(blk.lines) && blk.lines.length > 0) {
+        const coBody = doc.createElement("div");
+        coBody.className = "aa-share-md-callout-body";
+        for (let li = 0; li < blk.lines.length; li++) {
+          if (!blk.lines[li].trim()) continue;
+          const row = doc.createElement("div");
+          row.className = "aa-share-md-callout-line";
+          appendInlineMarkdownTokensDom(doc, row, blk.lines[li]);
+          coBody.appendChild(row);
+        }
+        co.appendChild(coBody);
+      }
+      wrap.appendChild(co);
       continue;
     }
-    if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
-      const hr = doc.createElement("hr");
-      hr.className = "aa-share-md-hr";
-      wrap.appendChild(hr);
-      i++;
-      continue;
-    }
-    if (/^>\s?/.test(trimmed)) {
+
+    if (blk.type === "blockquote") {
       const bq = doc.createElement("blockquote");
       bq.className = "aa-share-md-quote";
-      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+      for (let qi = 0; qi < blk.lines.length; qi++) {
         const p = doc.createElement("div");
-        appendInlineMarkdownTokensDom(doc, p, lines[i].trim().replace(/^>\s?/, ""));
+        appendInlineMarkdownTokensDom(doc, p, blk.lines[qi]);
         bq.appendChild(p);
-        i++;
       }
       wrap.appendChild(bq);
       continue;
     }
-    if (/^(?:[-*+]|\d+\.)\s+/.test(trimmed)) {
-      const isOl = /^\d+\.\s+/.test(trimmed);
-      const listEl = doc.createElement(isOl ? "ol" : "ul");
-      listEl.className = "aa-share-md-list";
-      while (i < lines.length && (isOl ? /^\d+\.\s+/.test(lines[i].trim()) : /^[-*+]\s+/.test(lines[i].trim()))) {
+
+    if (blk.type === "list") {
+      const hasTasks = blk.items.some((it) => it.checked !== null);
+      const listEl = doc.createElement(blk.ordered ? "ol" : "ul");
+      listEl.className = `aa-share-md-list${hasTasks ? " is-task-list" : ""}`;
+      const renderListItem = (parentList, itemObj) => {
         const li = doc.createElement("li");
-        appendInlineMarkdownTokensDom(doc, li, lines[i].trim().replace(/^(?:[-*+]|\d+\.)\s+/, ""));
-        listEl.appendChild(li);
-        i++;
+        if (itemObj.checked !== null) {
+          li.className = `aa-share-md-task-li${itemObj.checked ? " is-checked" : ""}`;
+          const box = doc.createElement("span");
+          box.className = `aa-share-md-task-box${itemObj.checked ? " is-checked" : ""}`;
+          box.textContent = itemObj.checked ? "✓" : "";
+          li.appendChild(box);
+          const bodySp = doc.createElement("span");
+          bodySp.className = "aa-share-md-task-text";
+          appendInlineMarkdownTokensDom(doc, bodySp, itemObj.text);
+          li.appendChild(bodySp);
+        } else {
+          appendInlineMarkdownTokensDom(doc, li, itemObj.text);
+        }
+        if (Array.isArray(itemObj.subItems) && itemObj.subItems.length > 0) {
+          const subUl = doc.createElement("ul");
+          subUl.className = "aa-share-md-list is-sublist";
+          for (let si = 0; si < itemObj.subItems.length; si++) {
+            renderListItem(subUl, itemObj.subItems[si]);
+          }
+          li.appendChild(subUl);
+        }
+        parentList.appendChild(li);
+      };
+      for (let li = 0; li < blk.items.length; li++) {
+        renderListItem(listEl, blk.items[li]);
       }
       wrap.appendChild(listEl);
       continue;
     }
+
+    if (blk.type === "hr") {
+      const hr = doc.createElement("hr");
+      hr.className = "aa-share-md-hr";
+      wrap.appendChild(hr);
+      continue;
+    }
+
     const p = doc.createElement("p");
     p.className = "aa-share-md-p";
-    appendInlineMarkdownTokensDom(doc, p, trimmed);
+    appendInlineMarkdownTokensDom(doc, p, blk.text);
     wrap.appendChild(p);
-    i++;
   }
   host.appendChild(wrap);
 }
@@ -5406,8 +6207,16 @@ function isLightBakedSvgContent(svgText) {
   );
 }
 
-function openShareKitItemLightbox(app, item, targetDoc) {
-  const d = (targetDoc && targetDoc.body) ? targetDoc : (typeof document !== "undefined" ? document : null);
+function openShareKitItemLightbox(app, item, targetDocOrOpts) {
+  const resolvedDoc =
+    targetDocOrOpts && targetDocOrOpts.body
+      ? targetDocOrOpts
+      : targetDocOrOpts && targetDocOrOpts.targetDoc && targetDocOrOpts.targetDoc.body
+      ? targetDocOrOpts.targetDoc
+      : typeof document !== "undefined"
+      ? document
+      : null;
+  const d = resolvedDoc;
   if (!d || !d.body || !item) return null;
   const win = d.defaultView || (typeof window !== "undefined" ? window : null);
   const existing = typeof d.querySelector === "function" ? d.querySelector(".aa-cart-lightbox-backdrop") : null;
@@ -5429,11 +6238,18 @@ function openShareKitItemLightbox(app, item, targetDoc) {
     /\.md$/i.test(String(item.fileName || item.path || "")) ||
     /^00_Contents\.md$/i.test(String(item.fileName || ""));
   let showRawMd = false;
-  let latestPreviewTxt = item.content || "Loading preview…";
+  const initialContent =
+    typeof item.content === "string" && item.content
+      ? item.content
+      : typeof item.virtualTextContent === "string" && item.virtualTextContent
+      ? item.virtualTextContent
+      : "";
+  if (initialContent && !item.content) item.content = initialContent;
+  let latestPreviewTxt = initialContent || "Loading preview…";
 
   const acts = head.createDiv({ cls: "aa-cart-lightbox-acts" });
   const rawToggleBtn = isMarkdownItem
-    ? acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "Raw .md" })
+    ? acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "{ } Raw .md" })
     : null;
   const cpBtn = acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "📋 Copy Text" });
   const dlBtn = acts.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "💾 Download" });
@@ -5450,7 +6266,7 @@ function openShareKitItemLightbox(app, item, targetDoc) {
       return;
     }
     if (isMarkdownItem && !showRawMd && txt && txt !== "Loading preview…" && !/^⛔/.test(txt)) {
-      renderSafeMarkdownDeliverableDom(d, stage, txt);
+      renderSafeMarkdownDeliverableDom(d, stage, txt, { theme: getTheme(modal) });
       return;
     }
     stage.createEl("pre", {
@@ -5461,7 +6277,7 @@ function openShareKitItemLightbox(app, item, targetDoc) {
   if (rawToggleBtn) {
     rawToggleBtn.addEventListener("click", () => {
       showRawMd = !showRawMd;
-      rawToggleBtn.textContent = showRawMd ? "Rendered" : "Raw .md";
+      rawToggleBtn.textContent = showRawMd ? "👁️ Visual View" : "{ } Raw .md";
       rawToggleBtn.classList.toggle("is-active", showRawMd);
       renderPreview(latestPreviewTxt);
     });
@@ -5526,7 +6342,7 @@ function openShareKitItemLightbox(app, item, targetDoc) {
   });
 
   let closed = false;
-  const close = () => {
+  const close = (closeEv) => {
     if (closed) return;
     closed = true;
     if (win && typeof win.removeEventListener === "function") {
@@ -5672,12 +6488,17 @@ function pruneStaleCaptureCartListeners(store) {
   }
 }
 
-function notifyCaptureCartChanged(app) {
+function notifyCaptureCartChanged(app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
   const store = getObsidianCaptureCartStore(app);
+  const shareStore = getObsidianShareKitCartStore(app);
   if (typeof store._cancelPendingMicroNotify === "function") {
     store._cancelPendingMicroNotify();
   }
-  const effApp = app || store._appRef || null;
+  if (typeof shareStore._cancelPendingMicroNotify === "function") {
+    shareStore._cancelPendingMicroNotify();
+  }
+  const effApp = app || store._appRef || shareStore._appRef || null;
   const paintedBtns = new Set();
   if (store.listeners && typeof store.listeners.forEach === "function") {
     pruneStaleCaptureCartListeners(store);
@@ -5699,6 +6520,15 @@ function notifyCaptureCartChanged(app) {
   try {
     const docs = collectWorkspaceOpenDocs(effApp, typeof document !== "undefined" ? document : null);
     const seenWins = new Set();
+    const detailPayload = {
+      count: store.items.length,
+      snapCount: store.items.length,
+      shareCount: shareStore.items.length,
+    };
+    const dispatchBothEvents = (w) => {
+      w.dispatchEvent(new CustomEvent("aporia:capture-cart-change", { detail: detailPayload }));
+      w.dispatchEvent(new CustomEvent("aa-capture-cart-changed", { detail: detailPayload }));
+    };
     for (const d of docs) {
       if (d && typeof d.querySelectorAll === "function") {
         const domBtns = d.querySelectorAll("button.aa-capture-cart-btn");
@@ -5713,13 +6543,16 @@ function notifyCaptureCartChanged(app) {
       const w = d && d.defaultView;
       if (w && !seenWins.has(w) && typeof w.dispatchEvent === "function" && typeof CustomEvent === "function") {
         seenWins.add(w);
-        w.dispatchEvent(new CustomEvent("aporia:capture-cart-change", { detail: { count: store.items.length } }));
+        dispatchBothEvents(w);
       }
     }
     if (typeof window !== "undefined" && !seenWins.has(window) && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
-      window.dispatchEvent(new CustomEvent("aporia:capture-cart-change", { detail: { count: store.items.length } }));
+      dispatchBothEvents(window);
     }
   } catch (_) {}
+  if (!o.skipPersist && effApp) {
+    schedulePersistObsidianAtelierCart(effApp);
+  }
 }
 
 function sharedDataUrlToBytes(dataUrl) {
@@ -6929,7 +7762,7 @@ function openCartImageLightbox(doc, item) {
   });
 
   let closed = false;
-  const close = () => {
+  const close = (closeEv) => {
     if (closed) return;
     closed = true;
     if (win && typeof win.removeEventListener === "function") {
@@ -7244,12 +8077,18 @@ function openCaptureCartDrawer(app, opts) {
   };
 
   let drawerScope = null;
+  let wsLeafRef = null;
+  let chronEnsureFired = false;
   let closed = false;
-  const close = () => {
+  const close = (closeEv) => {
     if (closed) return;
     closed = true;
     flushDrawerCleanups();
     store.listeners.delete(onStoreUpdate);
+    if (wsLeafRef && app && app.workspace && typeof app.workspace.offref === "function") {
+      try { app.workspace.offref(wsLeafRef); } catch (_) {}
+      wsLeafRef = null;
+    }
     if (drawerScope && app && app.keymap && typeof app.keymap.popScope === "function") {
       try { app.keymap.popScope(drawerScope); } catch (_) {}
       drawerScope = null;
@@ -7268,6 +8107,8 @@ function openCaptureCartDrawer(app, opts) {
       }
     }
     if (_activeCartDrawerClose === close) _activeCartDrawerClose = null;
+    const isPageHide = Boolean(closeEv && closeEv.type === "pagehide");
+    void flushPersistObsidianAtelierCart(app, { isUnload: isPageHide });
   };
   backdrop.__aaCloseDrawer = close;
   if (doc) doc.__aaActiveCartDrawerClose = close;
@@ -7420,32 +8261,60 @@ function openCaptureCartDrawer(app, opts) {
     closeBtn.setAttribute("aria-label", "Close Atelier Cart drawer (Esc)");
     closeBtn.addEventListener("click", close);
 
-    // 2-Compartment Mode Switcher + Explicit Egress Safety Strip
-    const modeWrap = drawer.createDiv({ cls: "aa-cart-mode-wrap" });
-    const modeTabs = modeWrap.createDiv({ cls: "aa-cart-mode-tabs", attr: { role: "tablist" } });
+    // 2-Compartment Avionics Master Mode Selector Deck + Flush Egress Telemetry Readout
+    const modeWrap = drawer.createDiv({ cls: `aa-cart-mode-wrap ${isShareMode ? "is-share-active" : "is-snaps-active"}` });
+    const bezelHead = modeWrap.createDiv({ cls: "aa-cart-mode-bezel-head" });
+    bezelHead.createSpan({
+      cls: "aa-cart-mode-bezel-kicker",
+      text: "CART COMPARTMENT · SELECT 1 OF 2 ISOLATED MODES",
+    });
+    bezelHead.createSpan({
+      cls: `aa-cart-mode-bezel-state ${isShareMode ? "is-share" : "is-snaps"}`,
+      text: isShareMode ? "● MODE 1 / 2 ACTIVE" : "● MODE 2 / 2 ACTIVE",
+    });
+
+    const modeTabs = modeWrap.createDiv({
+      cls: "aa-cart-mode-tabs",
+      attr: { role: "tablist" },
+    });
+
     const shareTabBtn = modeTabs.createEl("button", {
       type: "button",
-      cls: `aa-cart-mode-tab is-share-tab${isShareMode ? " is-active" : ""}`,
+      cls: `aa-cart-mode-tab is-share-tab${isShareMode ? " is-active" : ""}${!isShareMode && shareItems.length > 0 ? " has-waiting" : ""}`,
       attr: { role: "tab", "aria-selected": isShareMode ? "true" : "false" },
     });
-    shareTabBtn.createSpan({ cls: "aa-cart-mode-tab-lbl", text: "🎁 Colleague Share Kit" });
-    shareTabBtn.createSpan({ cls: "aa-cart-mode-tab-cnt", text: String(shareItems.length) });
+    const shareTop = shareTabBtn.createDiv({ cls: "aa-cart-mode-top" });
+    const shareKickWrap = shareTop.createSpan({ cls: "aa-cart-mode-kicker-wrap" });
+    shareKickWrap.createSpan({ cls: "aa-cart-mode-led" });
+    shareKickWrap.createSpan({ cls: "aa-cart-mode-idx", text: "MODE 1 · LOCAL BUNDLE" });
+    shareTop.createSpan({ cls: "aa-cart-mode-tab-cnt", text: String(shareItems.length) });
+    shareTabBtn.createDiv({ cls: "aa-cart-mode-tab-lbl", text: "🎁 Colleague Share Kit" });
+    shareTabBtn.createDiv({ cls: "aa-cart-mode-sub", text: "Research studies, notes & .zip" });
     shareTabBtn.addEventListener("click", () => {
       activeCompartment = "share";
       store.lastActiveCompartment = "share";
+      store._userSetCompartment = true;
+      schedulePersistObsidianAtelierCart(app, 120);
       renderDrawer();
     });
 
     const snapsTabBtn = modeTabs.createEl("button", {
       type: "button",
-      cls: `aa-cart-mode-tab is-snaps-tab${!isShareMode ? " is-active" : ""}`,
+      cls: `aa-cart-mode-tab is-snaps-tab${!isShareMode ? " is-active" : ""}${isShareMode && items.length > 0 ? " has-waiting" : ""}`,
       attr: { role: "tab", "aria-selected": !isShareMode ? "true" : "false" },
     });
-    snapsTabBtn.createSpan({ cls: "aa-cart-mode-tab-lbl", text: "📸 Diagnostic Snaps" });
-    snapsTabBtn.createSpan({ cls: "aa-cart-mode-tab-cnt", text: String(items.length) });
+    const snapsTop = snapsTabBtn.createDiv({ cls: "aa-cart-mode-top" });
+    const snapsKickWrap = snapsTop.createSpan({ cls: "aa-cart-mode-kicker-wrap" });
+    snapsKickWrap.createSpan({ cls: "aa-cart-mode-led" });
+    snapsKickWrap.createSpan({ cls: "aa-cart-mode-idx", text: "MODE 2 · SUITE DOCTOR" });
+    snapsTop.createSpan({ cls: "aa-cart-mode-tab-cnt", text: String(items.length) });
+    snapsTabBtn.createDiv({ cls: "aa-cart-mode-tab-lbl", text: "📸 Diagnostic Snaps" });
+    snapsTabBtn.createDiv({ cls: "aa-cart-mode-sub", text: "Blurred UI snaps → GitHub" });
     snapsTabBtn.addEventListener("click", () => {
       activeCompartment = "snaps";
       store.lastActiveCompartment = "snaps";
+      store._userSetCompartment = true;
+      schedulePersistObsidianAtelierCart(app, 120);
       renderDrawer();
     });
 
@@ -7461,27 +8330,54 @@ function openCaptureCartDrawer(app, opts) {
       const activeVaultFile = app && app.workspace && typeof app.workspace.getActiveFile === "function"
         ? app.workspace.getActiveFile()
         : null;
+      const normActivePath = activeVaultFile
+        ? String(activeVaultFile.path || "").replace(/\\/g, "/").replace(/^\/+/, "").trim()
+        : "";
       const activeIrbBlocked = Boolean(
         activeVaultFile &&
         pipeCore &&
         typeof pipeCore.isShareKitBlockedIrbPath === "function" &&
-        pipeCore.isShareKitBlockedIrbPath(activeVaultFile.path || activeVaultFile.name || "")
+        pipeCore.isShareKitBlockedIrbPath(normActivePath || activeVaultFile.name || "")
+      );
+      const shortActiveName = activeVaultFile
+        ? `${activeVaultFile.name.slice(0, 18)}${activeVaultFile.name.length > 18 ? "…" : ""}`
+        : "";
+      const isActiveInCart = Boolean(
+        normActivePath &&
+        !activeIrbBlocked &&
+        shareItems.some((it) => it && (it.id === normActivePath || it.path === normActivePath))
       );
       const stageActiveBtn = shareTrack.createEl("button", {
         type: "button",
-        cls: "aa-cart-primary-btn is-share-primary",
+        cls: `aa-cart-mini-btn aa-share-toggle-btn${isActiveInCart ? " is-loaded-toggle" : ""}`,
         text: activeIrbBlocked
           ? "🛡️ IRB-Blocked Key File"
-          : activeVaultFile
-          ? `+ Stage Active (${activeVaultFile.name.slice(0, 20)}${activeVaultFile.name.length > 20 ? "…" : ""})`
-          : "+ Stage Active Note",
+          : !activeVaultFile
+          ? "+ Stage Active Note"
+          : isActiveInCart
+          ? `✓ Active (${shortActiveName})`
+          : `+ Stage Active (${shortActiveName})`,
       });
       stageActiveBtn.disabled = !activeVaultFile || activeIrbBlocked;
+      stageActiveBtn.setAttribute("aria-pressed", isActiveInCart ? "true" : "false");
       if (activeIrbBlocked) {
         stageActiveBtn.setAttribute("aria-label", "Local IRB pseudonym/roster key files are strictly blocked from entering the Share Kit");
+      } else if (activeVaultFile) {
+        stageActiveBtn.setAttribute(
+          "aria-label",
+          isActiveInCart
+            ? `Loaded in Share Kit Cart — click again to unload "${activeVaultFile.name}"`
+            : `Click to load "${activeVaultFile.name}" into Colleague Share Kit`
+        );
       }
       stageActiveBtn.addEventListener("click", async () => {
-        if (!activeVaultFile || activeIrbBlocked) return;
+        if (!activeVaultFile || activeIrbBlocked || !normActivePath) return;
+        if (isActiveInCart) {
+          unstageUniversalShareKitAssets(app, [normActivePath]);
+          showWindowAwareNotice(doc, `🗑️ Unloaded "${activeVaultFile.name}" from Share Kit.`);
+          renderDrawer();
+          return;
+        }
         await stageUniversalShareKitAssets(app, [activeVaultFile.path], {
           sourceEl: stageActiveBtn,
           targetDoc: doc,
@@ -7533,16 +8429,72 @@ function openCaptureCartDrawer(app, opts) {
       });
       attachDelivBtn.addEventListener("click", () => shareFileInput.click());
 
-      // 1-click Live Chronicle & Qualitative Codebook field harvesters
+      // 1-click Live Chronicle & Qualitative Codebook latched toggle harvesters (Green = Loaded -> Click Again to Unload)
+      const chronRt = getObsidianChronicleRuntime(app);
+      if (chronRt && !chronEnsureFired && typeof chronRt.ensureLoaded === "function") {
+        chronEnsureFired = true;
+        void Promise.resolve(chronRt.ensureLoaded())
+          .then(() => {
+            if (backdrop.isConnected && activeCompartment === "share") renderDrawer();
+          })
+          .catch(() => {});
+      }
+      const liveChron = chronRt && typeof chronRt.getDisplayedChronicle === "function"
+        ? chronRt.getDisplayedChronicle()
+        : null;
+      const expectedChronId = liveChron && pipeCore && typeof pipeCore.sanitizeChronicleStudyName === "function"
+        ? `chronicle_${pipeCore.sanitizeChronicleStudyName(liveChron.studyName || "Study")}`
+        : "";
+      const normChronVaultPath = liveChron && liveChron.vaultChroniclePath
+        ? String(liveChron.vaultChroniclePath).replace(/\\/g, "/").replace(/^\/+/, "").trim()
+        : "";
+      const activeStudyId = liveChron && liveChron.studyId ? String(liveChron.studyId) : "";
+      const matchedChronIds = [];
+      for (let ci = 0; ci < shareItems.length; ci++) {
+        const sIt = shareItems[ci];
+        if (!sIt) continue;
+        const sid = String(sIt.id || "");
+        const spath = String(sIt.path || "").replace(/\\/g, "/").replace(/^\/+/, "").trim();
+        const isDirectId = Boolean(expectedChronId && sid === expectedChronId);
+        const isVaultPath = Boolean(normChronVaultPath && (sid === normChronVaultPath || spath === normChronVaultPath));
+        const isChronStage =
+          sid.startsWith("chronicle_") ||
+          sIt.stageId === "l0_5" ||
+          sIt.sourceLabel === "Study Chronicle (L0→L5)";
+        const matchesStudy =
+          !liveChron ||
+          !liveChron.studyName ||
+          String(sIt.title || "").includes(liveChron.studyName) ||
+          (activeStudyId && typeof sIt.content === "string" && sIt.content.includes(activeStudyId));
+        if (isDirectId || isVaultPath || (isChronStage && matchesStudy)) {
+          matchedChronIds.push(sid || spath);
+        }
+      }
+      const isChronInCart = matchedChronIds.length > 0;
       const stageChronBtn = shareTrack.createEl("button", {
         type: "button",
-        cls: "aa-cart-mini-btn",
-        text: "+ 📜 Chronicle",
+        cls: `aa-cart-mini-btn aa-share-toggle-btn${isChronInCart ? " is-loaded-toggle" : ""}`,
+        text: isChronInCart ? "✓ 📜 Chronicle" : "+ 📜 Chronicle",
       });
-      stageChronBtn.setAttribute("aria-label", "Stage the active L0 → L5 Study Chronicle (.md) directly into the Share Kit Cart");
+      stageChronBtn.setAttribute("aria-pressed", isChronInCart ? "true" : "false");
+      stageChronBtn.setAttribute(
+        "aria-label",
+        isChronInCart
+          ? "Study Chronicle loaded in Share Kit Cart — click again to unload"
+          : "Click to load the active L0 → L5 Study Chronicle (.md) into the Share Kit Cart"
+      );
       stageChronBtn.addEventListener("click", async () => {
         try {
+          if (isChronInCart) {
+            unstageUniversalShareKitAssets(app, matchedChronIds);
+            showWindowAwareNotice(doc, "📜 Unloaded Study Chronicle from Share Kit.");
+            renderDrawer();
+            return;
+          }
           const rt = getObsidianChronicleRuntime(app);
+          if (rt && typeof rt.ensureLoaded === "function") {
+            try { await rt.ensureLoaded(); } catch (_) {}
+          }
           const chron = rt && typeof rt.getDisplayedChronicle === "function" ? rt.getDisplayedChronicle() : null;
           if (!chron || !pipeCore || typeof pipeCore.formatOverallStudyChronicleMD !== "function") {
             showWindowAwareNotice(doc, "No Study Chronicle data available yet.");
@@ -7573,13 +8525,30 @@ function openCaptureCartDrawer(app, opts) {
         let qPayload = null;
         try { qPayload = qsPlug.getQualitativeCodebookPayload(); } catch (_) {}
         if (qPayload && qPayload.codeCount > 0 && qPayload.qdcXml) {
+          const matchedQdcIds = shareItems
+            .filter((it) => it && (it.id === "live_qualitative_studio_codebook_qdc" || it.fileName === "Qualitative_Studio_Codebook.qdc"))
+            .map((it) => it.id || it.path)
+            .filter(Boolean);
+          const isQdcInCart = matchedQdcIds.length > 0;
           const stageQdcBtn = shareTrack.createEl("button", {
             type: "button",
-            cls: "aa-cart-mini-btn",
-            text: `+ 🏷️ .qdc (${qPayload.codeCount})`,
+            cls: `aa-cart-mini-btn aa-share-toggle-btn${isQdcInCart ? " is-loaded-toggle" : ""}`,
+            text: `${isQdcInCart ? "✓" : "+"} 🏷️ .qdc (${qPayload.codeCount})`,
           });
-          stageQdcBtn.setAttribute("aria-label", `Stage Qualitative Studio REFI-QDA Codebook (${qPayload.codeCount} codes) into Share Kit Cart`);
+          stageQdcBtn.setAttribute("aria-pressed", isQdcInCart ? "true" : "false");
+          stageQdcBtn.setAttribute(
+            "aria-label",
+            isQdcInCart
+              ? `Qualitative Studio Codebook (${qPayload.codeCount} codes) loaded in Share Kit — click again to unload`
+              : `Click to load Qualitative Studio REFI-QDA Codebook (${qPayload.codeCount} codes) into Share Kit Cart`
+          );
           stageQdcBtn.addEventListener("click", async () => {
+            if (isQdcInCart) {
+              unstageUniversalShareKitAssets(app, matchedQdcIds);
+              showWindowAwareNotice(doc, `🏷️ Unloaded Qualitative Studio Codebook (${qPayload.codeCount} codes) from Share Kit.`);
+              renderDrawer();
+              return;
+            }
             await stageUniversalShareKitAssets(
               app,
               [{
@@ -7711,27 +8680,25 @@ function openCaptureCartDrawer(app, opts) {
         if (cnt > 0) lamp.createSpan({ cls: "aa-share-lamp-cnt", text: String(cnt) });
       }
 
-      // Prominent 6-Bay Package Builder Cockpit Bridge (1-click Mission Profiles + Full Studio Launcher)
+      // Prominent 6-Bay Package Builder Cockpit Bridge (1-click Mission Profiles + Full Studio Launcher, tied directly to Mode 1 Emerald)
       const tptPlugTop = app && app.plugins && app.plugins.plugins && app.plugins.plugins["taxonomy-pdf-triage"];
       const openCcTopFn = resolveObsidianOpenCommandCenterFn(tptPlugTop);
       if (openCcTopFn) {
         const bridge = drawer.createDiv({ cls: "aa-share-builder-bridge" });
         const bHead = bridge.createDiv({ cls: "aa-share-bridge-head" });
         const bTitleWrap = bHead.createDiv({ cls: "aa-share-bridge-title-wrap" });
-        bTitleWrap.createSpan({ cls: "aa-share-bridge-kicker", text: "6-BAY COLLEAGUE PACKAGE BUILDER" });
+        const bKickRow = bTitleWrap.createDiv({ cls: "aa-share-bridge-kicker-row" });
+        bKickRow.createSpan({ cls: "aa-share-led is-emerald" });
+        bKickRow.createSpan({ cls: "aa-share-bridge-kicker", text: "MODE 1 · 6-BAY MISSION PROFILES" });
         bTitleWrap.createSpan({
           cls: "aa-share-bridge-sub",
-          text: "Bundle staged cart items with Codebooks, Objectives, Prompts, Posters & Chronicle",
+          text: "Pre-arm staged cart deliverables (Bay 04) with Codebooks, Objectives, Prompts, Posters & Chronicle",
         });
         const openFullBtn = bHead.createEl("button", {
           type: "button",
           cls: "aa-share-bridge-cta",
-          text: "🎛️ Open Package Builder ↗",
+          text: "🎛️ Open 6-Bay Studio ↗",
         });
-        openFullBtn.setAttribute(
-          "aria-label",
-          "Open full 6-Bay Package Builder in Command Center with all cart deliverables pre-staged"
-        );
         openFullBtn.addEventListener("click", () => {
           close();
           if (tptPlugTop && typeof tptPlugTop.activateCommandCenterView === "function") {
@@ -7743,10 +8710,10 @@ function openCaptureCartDrawer(app, opts) {
 
         const recRow = bridge.createDiv({ cls: "aa-share-bridge-recipes" });
         const quickRecipes = [
-          { id: "advisor_update", label: "🎓 Advisor", bays: "01·02·04·05·06", tip: "Arm Advisor Update profile in 6-Bay Package Builder" },
-          { id: "co_coder_irr", label: "🤝 Co-Coder IRR", bays: "01·02·04", tip: "Arm Co-Coder IRR Onboarding profile in 6-Bay Package Builder" },
-          { id: "peer_review_supplement", label: "📚 Peer Review", bays: "01·02·03·05·06", tip: "Arm Peer-Review Methods Supplement profile in 6-Bay Package Builder" },
-          { id: "custom_bundle", label: "🗂️ Custom Bays", bays: "01–06", tip: "Open manual 6-Bay Package Builder switchboard" },
+          { id: "advisor_update", label: "🎓 Advisor", bays: "BAYS 01·02·04·05·06", tip: "Arm Advisor Update profile in 6-Bay Package Builder" },
+          { id: "co_coder_irr", label: "🤝 Co-Coder IRR", bays: "BAYS 01·02·04", tip: "Arm Co-Coder IRR Onboarding profile in 6-Bay Package Builder" },
+          { id: "peer_review_supplement", label: "📚 Peer Review", bays: "BAYS 01·02·03·05·06", tip: "Arm Peer-Review Methods Supplement profile in 6-Bay Package Builder" },
+          { id: "custom_bundle", label: "🗂️ Custom Bays", bays: "BAYS 01–06", tip: "Open manual 6-Bay Package Builder switchboard" },
         ];
         for (let ri = 0; ri < quickRecipes.length; ri++) {
           const qr = quickRecipes[ri];
@@ -7754,7 +8721,7 @@ function openCaptureCartDrawer(app, opts) {
             type: "button",
             cls: "aa-share-recipe-chip",
           });
-          rBtn.setAttribute("aria-label", `${qr.tip} (Bays ${qr.bays})`);
+          rBtn.setAttribute("aria-label", `${qr.tip} (${qr.bays})`);
           rBtn.createSpan({ cls: "aa-share-recipe-lbl", text: qr.label });
           rBtn.createSpan({ cls: "aa-share-recipe-bays", text: qr.bays });
           rBtn.addEventListener("click", () => {
@@ -7888,7 +8855,7 @@ function openCaptureCartDrawer(app, opts) {
       const zipBtn = shareCheckoutRow.createEl("button", {
         type: "button",
         cls: "aa-cart-checkout-btn is-share-checkout-primary",
-        text: `📦 Download Share Kit (.zip${shareItems.length ? " · " + shareItems.length : ""})`,
+        text: shareItems.length ? `📦 Download Share Kit (${shareItems.length} .zip)` : "📦 Download Share Kit (.zip)",
       });
       zipBtn.disabled = shareItems.length === 0;
       zipBtn.addEventListener("click", () => {
@@ -7937,11 +8904,32 @@ function openCaptureCartDrawer(app, opts) {
       const tptPlug = app && app.plugins && app.plugins.plugins && app.plugins.plugins["taxonomy-pdf-triage"];
       const openCcFn = resolveObsidianOpenCommandCenterFn(tptPlug);
       if (openCcFn) {
-        const studioRow = shareFoot.createDiv({ cls: "aa-cart-dl-row" });
-        const openStudioBtn = studioRow.createEl("button", {
+        const studioCradle = shareFoot.createDiv({ cls: "aa-share-studio-mode-cradle" });
+        const openStudioBtn = studioCradle.createEl("button", {
           type: "button",
-          cls: "aa-cart-mini-btn",
-          text: "🎛️ Open 6-Bay Package Builder & Co-Author Diff Studio ↗",
+          cls: "aa-share-studio-mode-card",
+        });
+        const stTop = openStudioBtn.createDiv({ cls: "aa-share-studio-mode-top" });
+        const stKick = stTop.createSpan({ cls: "aa-share-studio-mode-kicker-wrap" });
+        stKick.createSpan({ cls: "aa-share-studio-mode-led" });
+        stKick.createSpan({
+          cls: "aa-share-studio-mode-idx",
+          text: "MODE 1 · FULL 6-BAY WORKSTATION",
+        });
+        stTop.createSpan({
+          cls: "aa-share-studio-mode-cnt",
+          text: shareItems.length > 0 ? `BAY 04: ${shareItems.length} · 6 BAYS ↗` : "OPEN 6 BAYS ↗",
+        });
+        openStudioBtn.createDiv({
+          cls: "aa-share-studio-mode-lbl",
+          text: "🎛️ 6-Bay Package Builder & Co-Author Diff",
+        });
+        openStudioBtn.createDiv({
+          cls: "aa-share-studio-mode-sub",
+          text:
+            shareItems.length > 0
+              ? `Carries ${shareItems.length} staged cart deliverable${shareItems.length === 1 ? "" : "s"} into Bay 04 + Codebooks, Posters & Chronicle`
+              : "Codebooks (.qdc), Objectives, Prompts, Posters, Chronicle & side-by-side Co-Author Diff",
         });
         openStudioBtn.addEventListener("click", () => {
           close();
@@ -8056,6 +9044,9 @@ function openCaptureCartDrawer(app, opts) {
     if (items.length > 0) {
       const clearBtn = actTrack.createEl("button", { type: "button", cls: "aa-cart-mini-btn", text: "Clear" });
       clearBtn.addEventListener("click", () => {
+        if (app && !app.__aaAtelierCartHydrated) {
+          store._clearedBeforeHydrate = true;
+        }
         items.length = 0;
         editingId = null;
         notifyCaptureCartChanged(app);
@@ -8232,6 +9223,7 @@ function openCaptureCartDrawer(app, opts) {
         });
         capIn.addEventListener("input", () => {
           item.caption = capIn.value;
+          schedulePersistObsidianAtelierCart(app, 280);
         });
 
         const acts = card.createDiv({ cls: "aa-cart-item-acts" });
@@ -8347,6 +9339,15 @@ function openCaptureCartDrawer(app, opts) {
     renderDrawer();
   };
   store.listeners.add(onStoreUpdate);
+  if (app && app.workspace && typeof app.workspace.on === "function") {
+    try {
+      wsLeafRef = app.workspace.on("active-leaf-change", () => {
+        if (backdrop.isConnected && activeCompartment === "share") renderDrawer();
+      });
+    } catch (_) {
+      wsLeafRef = null;
+    }
+  }
   renderDrawer();
   return { close };
 }
@@ -12772,7 +13773,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 19;
+const RIBBON_CONSOLIDATOR_VERSION = 24;
 const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
   "taxonomy-pdf-triage",
   "taxonomy-zotero-sync",
@@ -12796,7 +13797,9 @@ const APORIA_UNIFIED_ORB_SELECTOR = [
   ".tzs-aa-corner-seal",
   ".tnt-aa-mark",
   ".tnt-aa-corner-seal",
+  ".tnt-aa-float-orb",
   ".tnt-rail-aa",
+  ".tnt-rail-aa-orb",
   ".qs-aa-mark",
   ".qs-aa-corner-seal",
   ".tpt-aa-mark",
@@ -13612,10 +14615,70 @@ function openAporiaSuiteOrbMenu(app, anchorEl, ev, opts) {
     } catch (_) {}
   }
 
-  return showTrackedWorkspaceMenu(app, menu, anchorEl, ev, {
+  const shown = showTrackedWorkspaceMenu(app, menu, anchorEl, ev, {
     doc: hostDoc,
     alignRight: o.source !== "ribbon",
   });
+
+  if (shown && anchorEl && menu && menu.dom && typeof anchorEl.getBoundingClientRect === "function") {
+    const winRef = (hostDoc && hostDoc.defaultView) || (typeof window !== "undefined" ? window : null);
+    const clampOrbMenuPosition = () => {
+      if (!menu.dom || menu.dom.isConnected === false) return;
+      if (!anchorEl || anchorEl.isConnected === false) return;
+      const orbRect = anchorEl.getBoundingClientRect();
+      if (!orbRect || (orbRect.width === 0 && orbRect.height === 0)) return;
+      const vw = (winRef && winRef.innerWidth) || 1200;
+      const vh = (winRef && winRef.innerHeight) || 800;
+      menu.dom.style.maxHeight = "";
+      const rawMenuRect = menu.dom.getBoundingClientRect();
+      if (!rawMenuRect || rawMenuRect.height <= 0) return;
+
+      if (o.source === "ribbon") {
+        const maxH = Math.max(180, Math.floor(vh - 16));
+        if (rawMenuRect.height > maxH) {
+          menu.dom.style.maxHeight = `${maxH}px`;
+          menu.dom.style.overflowY = "auto";
+        }
+        return;
+      }
+
+      const spaceBelow = vh - orbRect.bottom - 14;
+      const spaceAbove = orbRect.top - 14;
+      const flipUp = rawMenuRect.height > spaceBelow && spaceAbove > spaceBelow;
+
+      if (flipUp) {
+        const maxUpH = Math.max(140, Math.floor(orbRect.top - 14));
+        menu.dom.style.maxHeight = `${maxUpH}px`;
+        menu.dom.style.overflowY = "auto";
+        const menuRect = menu.dom.getBoundingClientRect();
+        const topPx = Math.max(8, Math.round(orbRect.top - menuRect.height - 6));
+        menu.dom.style.top = `${topPx}px`;
+        menu.dom.style.bottom = "auto";
+      } else {
+        const maxDownH = Math.max(160, Math.floor(vh - orbRect.bottom - 14));
+        if (rawMenuRect.height > maxDownH) {
+          menu.dom.style.maxHeight = `${maxDownH}px`;
+          menu.dom.style.overflowY = "auto";
+        }
+        const topPx = Math.max(8, Math.round(orbRect.bottom + 6));
+        menu.dom.style.top = `${topPx}px`;
+        menu.dom.style.bottom = "auto";
+      }
+
+      const finalRect = menu.dom.getBoundingClientRect();
+      let leftPx = Math.round(orbRect.left);
+      if (leftPx + finalRect.width > vw - 8 || (o.source !== "ribbon" && orbRect.left > vw * 0.55)) {
+        leftPx = Math.round(orbRect.right - finalRect.width);
+      }
+      leftPx = Math.max(8, Math.min(Math.max(8, Math.round(vw - finalRect.width - 8)), leftPx));
+      menu.dom.style.left = `${leftPx}px`;
+      menu.dom.style.right = "auto";
+    };
+    clampOrbMenuPosition();
+    rafInWin(winRef, clampOrbMenuPosition);
+  }
+
+  return shown;
 }
 
 function handleAporiaOrbActivation(app, anchorEl, ev, opts) {
@@ -13669,7 +14732,9 @@ function normalizeSingleOrbA11y(orbEl) {
   if (orbEl.getAttribute("aria-label") !== APORIA_UNIFIED_ORB_TIP) {
     orbEl.setAttribute("aria-label", APORIA_UNIFIED_ORB_TIP);
   }
-  orbEl.setAttribute("data-tooltip-position", "top");
+  if (!orbEl.getAttribute("data-tooltip-position")) {
+    orbEl.setAttribute("data-tooltip-position", "top");
+  }
   orbEl.setAttribute("data-tooltip-delay", "160");
   const tag = String(orbEl.tagName || "").toUpperCase();
   if (tag !== "BUTTON") {
@@ -13691,7 +14756,10 @@ function normalizeUnifiedOrbsInScope(scopeNode) {
 function bindUnifiedAporiaOrbsInDoc(doc, app) {
   if (!doc || typeof doc.addEventListener !== "function") return;
   normalizeUnifiedOrbsInScope(doc);
-  if (doc.__aaUnifiedOrbsCleanup) return;
+  if (doc.__aaUnifiedOrbsCleanup && doc.__aaUnifiedOrbsRev === RIBBON_CONSOLIDATOR_VERSION) return;
+  if (typeof doc.__aaUnifiedOrbsCleanup === "function") {
+    try { doc.__aaUnifiedOrbsCleanup(); } catch (_) {}
+  }
   const findOrb = (target) => {
     if (!target || typeof target.closest !== "function") return null;
     return target.closest(APORIA_UNIFIED_ORB_SELECTOR);
@@ -13734,12 +14802,14 @@ function bindUnifiedAporiaOrbsInDoc(doc, app) {
   doc.addEventListener("pointerover", onPointerOver, true);
   doc.addEventListener("click", onClick, true);
   doc.addEventListener("keydown", onKeyDown, true);
+  doc.__aaUnifiedOrbsRev = RIBBON_CONSOLIDATOR_VERSION;
   doc.__aaUnifiedOrbsCleanup = () => {
     try { doc.removeEventListener("pointerdown", onPointerDown, true); } catch (_) {}
     try { doc.removeEventListener("pointerover", onPointerOver, true); } catch (_) {}
     try { doc.removeEventListener("click", onClick, true); } catch (_) {}
     try { doc.removeEventListener("keydown", onKeyDown, true); } catch (_) {}
     delete doc.__aaUnifiedOrbsCleanup;
+    delete doc.__aaUnifiedOrbsRev;
     delete doc.__aaActiveOrbMenuAnchor;
   };
 }
@@ -14048,6 +15118,7 @@ function ensureSuiteObsidianProtocolBridge(app) {
 function ensureSuiteRibbonConsolidator(app, ownerId) {
   if (!app || !app.workspace) return null;
   const key = String(ownerId || "suite");
+  ensureObsidianAtelierCartUnloadOwner(app, key);
   let ctrl = app.__aaSuiteRibbonConsolidator;
   let inheritedOwners = null;
   if (ctrl && !ctrl.disposed) {
@@ -14265,7 +15336,17 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
 function teardownSuiteRibbonConsolidator(app, ownerId) {
   if (!app || !app.__aaSuiteRibbonConsolidator) return false;
   const ctrl = app.__aaSuiteRibbonConsolidator;
-  ctrl.owners.delete(String(ownerId || "suite"));
+  const key = String(ownerId || "suite");
+  ctrl.owners.delete(key);
+  if (app.__aaAtelierCartUnloadOwner === key) {
+    if (ctrl.owners.size === 0) {
+      void flushPersistObsidianAtelierCart(app, { isUnload: true, ownerId: key });
+      delete app.__aaAtelierCartUnloadOwner;
+    } else {
+      const nextOwner = Array.from(ctrl.owners)[0];
+      app.__aaAtelierCartUnloadOwner = nextOwner || "suite";
+    }
+  }
   if (ctrl.owners.size === 0) {
     ctrl.dispose();
     return true;
@@ -15151,7 +16232,7 @@ function openAporiaChartLightbox(app, opts) {
   });
 
   let closed = false;
-  const close = () => {
+  const close = (closeEv) => {
     if (closed) return;
     closed = true;
     if (win && typeof win.removeEventListener === "function") {
@@ -15462,6 +16543,288 @@ function openFrontmatterSchemaModal(app, opts) {
   return openModalInHostDoc(modal, anchor);
 }
 
+function createDualOpenPopoutGlyph(popBtn) {
+  if (!popBtn) return;
+  if (obsidian && typeof obsidian.setIcon === "function") {
+    try {
+      obsidian.setIcon(popBtn, "external-link");
+      if (typeof popBtn.querySelector === "function" && popBtn.querySelector("svg")) {
+        return;
+      }
+    } catch (_) {}
+  }
+  const doc = popBtn.ownerDocument || (typeof document !== "undefined" ? document : null);
+  if (doc && typeof doc.createElementNS === "function" && typeof DOMParser === "function") {
+    try {
+      const svgStr =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
+      const parsed = new DOMParser().parseFromString(svgStr, "image/svg+xml");
+      if (parsed && parsed.documentElement && String(parsed.documentElement.nodeName || "").toLowerCase() === "svg") {
+        popBtn.appendChild(doc.importNode(parsed.documentElement, true));
+        return;
+      }
+    } catch (_) {}
+  }
+  popBtn.textContent = "⧉";
+}
+
+function getPreferredObsidianLeaf(app, opts) {
+  if (!app || !app.workspace || typeof app.workspace.getLeaf !== "function") return null;
+  const o = opts && typeof opts === "object" ? opts : {};
+  const isMobile = Boolean(obsidian && obsidian.Platform && obsidian.Platform.isMobile);
+  if (o.newWindow && !isMobile) {
+    try {
+      const winLeaf = app.workspace.getLeaf("window");
+      if (winLeaf) return winLeaf;
+    } catch (_) {}
+  }
+  const fallbackMode = o.paneMode !== undefined ? o.paneMode : "tab";
+  try {
+    return app.workspace.getLeaf(fallbackMode);
+  } catch (_) {
+    try {
+      return app.workspace.getLeaf(false);
+    } catch (_2) {
+      return null;
+    }
+  }
+}
+
+async function openObsidianFileTarget(app, targetSpec, opts) {
+  if (!app || !app.vault || !app.workspace) return false;
+  const o = opts && typeof opts === "object" ? opts : {};
+  let tfile = null;
+  let rawPath = "";
+  let subpath = String(o.subpath || "").trim();
+  let lineNumber = Number(o.lineNumber || o.line || 0) || 0;
+
+  if (targetSpec && typeof targetSpec === "object") {
+    if (typeof targetSpec.extension === "string" && typeof targetSpec.path === "string") {
+      tfile = targetSpec;
+      rawPath = targetSpec.path;
+    } else {
+      if (targetSpec.file && typeof targetSpec.file.path === "string") {
+        tfile = targetSpec.file;
+      }
+      rawPath = String(targetSpec.path || targetSpec.filePath || "").trim();
+      if (!subpath && targetSpec.subpath) subpath = String(targetSpec.subpath).trim();
+      if (!lineNumber && (targetSpec.lineNumber || targetSpec.line)) {
+        lineNumber = Number(targetSpec.lineNumber || targetSpec.line) || 0;
+      }
+    }
+  } else if (typeof targetSpec === "string") {
+    rawPath = targetSpec.trim();
+  }
+
+  if (!tfile && rawPath) {
+    let filePath = rawPath;
+    const hashIdx = rawPath.indexOf("#");
+    if (hashIdx !== -1) {
+      filePath = rawPath.slice(0, hashIdx);
+      if (!subpath) subpath = rawPath.slice(hashIdx);
+    }
+    if (subpath && !subpath.startsWith("#")) subpath = "#" + subpath;
+    if (typeof app.vault.getAbstractFileByPath === "function") {
+      const af = app.vault.getAbstractFileByPath(filePath);
+      if (af && (typeof af.extension === "string" || !af.children)) {
+        tfile = af;
+      }
+    }
+    if (!tfile && app.metadataCache && typeof app.metadataCache.getFirstLinkpathDest === "function") {
+      tfile = app.metadataCache.getFirstLinkpathDest(filePath, "");
+    }
+  } else if (subpath && !subpath.startsWith("#")) {
+    subpath = "#" + subpath;
+  }
+
+  if (!tfile || typeof getPreferredObsidianLeaf !== "function") return false;
+  const leaf = getPreferredObsidianLeaf(app, o);
+  if (!leaf || typeof leaf.openFile !== "function") return false;
+
+  const openState = {};
+  if (subpath) {
+    openState.eState = Object.assign({}, openState.eState, { subpath });
+  }
+  if (lineNumber > 0) {
+    const lineIdx = Math.max(0, Math.floor(lineNumber) - 1);
+    openState.eState = Object.assign({}, openState.eState, { line: lineIdx });
+  }
+  await leaf.openFile(tfile, Object.keys(openState).length > 0 ? openState : undefined);
+  if (o.focus !== false && typeof app.workspace.revealLeaf === "function") {
+    try { app.workspace.revealLeaf(leaf); } catch (_) {}
+  }
+  if (lineNumber > 0 && leaf.view && leaf.view.editor) {
+    const lineIdx = Math.max(0, Math.floor(lineNumber) - 1);
+    const editor = leaf.view.editor;
+    try {
+      const lineLen = typeof editor.getLine === "function" ? String(editor.getLine(lineIdx) || "").length : 0;
+      if (typeof editor.setCursor === "function") {
+        editor.setCursor({ line: lineIdx, ch: 0 });
+      }
+      if (typeof editor.scrollIntoView === "function") {
+        editor.scrollIntoView({ from: { line: lineIdx, ch: 0 }, to: { line: lineIdx, ch: lineLen } }, true);
+      }
+      if (o.focus !== false && typeof editor.focus === "function") {
+        editor.focus();
+      }
+    } catch (_) {}
+  }
+  return true;
+}
+
+async function openObsidianPdfTarget(app, pdfSpec, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const rawStr = typeof pdfSpec === "string" ? pdfSpec.trim() : "";
+  const spec = pdfSpec && typeof pdfSpec === "object" ? pdfSpec : {};
+  const isMobile = Boolean(obsidian && obsidian.Platform && obsidian.Platform.isMobile);
+  const paneMode = o.newWindow && !isMobile ? "window" : (o.paneMode || "tab");
+
+  if (app && app.plugins && app.plugins.plugins) {
+    const zotDesk = app.plugins.plugins["taxonomy-zotero-sync"];
+    if (zotDesk && typeof zotDesk.openPdfInReaderTab === "function") {
+      try {
+        const readerArg = rawStr && /^zotero:\/\/open-pdf\//i.test(rawStr) ? rawStr : (rawStr ? { vaultPath: rawStr, page: o.page } : spec);
+        const opened = await zotDesk.openPdfInReaderTab(readerArg, paneMode);
+        if (opened !== false) return true;
+      } catch (_) {}
+    }
+  }
+
+  const vaultPath = String(
+    (rawStr && !/^[a-z][a-z0-9+.-]*:\/\//i.test(rawStr) ? rawStr : "") ||
+    spec.vaultPath ||
+    spec.filePath ||
+    spec.path ||
+    ""
+  ).trim();
+  if (vaultPath && app && app.vault) {
+    const pageNum = Number(o.page || spec.page || spec.pageLabel || 0) || 0;
+    const subpath = pageNum > 0 ? `#page=${pageNum}` : "";
+    const ok = await openObsidianFileTarget(app, { path: vaultPath, subpath }, { newWindow: Boolean(o.newWindow) });
+    if (ok) return true;
+  }
+
+  const extUri = String(
+    o.fallbackExternalUri ||
+    spec.zoteroPdfUri ||
+    spec.externalUri ||
+    (rawStr && /^(?:zotero|obsidian):\/\//i.test(rawStr) ? rawStr : "") ||
+    ""
+  ).trim();
+  if (extUri && /^(?:zotero|obsidian):\/\//i.test(extUri)) {
+    const hostWin = (o.sourceEl && o.sourceEl.ownerDocument && o.sourceEl.ownerDocument.defaultView) ||
+      (typeof window !== "undefined" ? window : null);
+    if (hostWin && typeof hostWin.open === "function") {
+      hostWin.open(extUri);
+      return true;
+    }
+  }
+  return false;
+}
+
+function pairButtonWithDualOpenPopout(mainBtn, popSpec, extraOpts) {
+  if (!mainBtn || !mainBtn.parentNode) return null;
+  const o = typeof popSpec === "function"
+    ? Object.assign({}, extraOpts && typeof extraOpts === "object" ? extraOpts : {}, { onNewWindowOpen: popSpec })
+    : (popSpec && typeof popSpec === "object" ? popSpec : {});
+  const doc = mainBtn.ownerDocument || (typeof document !== "undefined" ? document : null);
+  if (!doc || typeof doc.createElement !== "function") return null;
+
+  const parent = mainBtn.parentNode;
+  if (parent.classList && typeof parent.classList.contains === "function" && parent.classList.contains("aa-dual-open-cluster")) {
+    return parent;
+  }
+
+  const cluster = doc.createElement("span");
+  cluster.className = `aa-dual-open-cluster${o.clusterCls ? ` ${o.clusterCls}` : ""}`;
+  parent.insertBefore(cluster, mainBtn);
+  if (mainBtn.classList && typeof mainBtn.classList.add === "function") {
+    mainBtn.classList.add("aa-dual-open-main");
+  }
+  cluster.appendChild(mainBtn);
+
+  const popBtn = doc.createElement("button");
+  popBtn.type = "button";
+  const inheritedCls = o.popCls != null
+    ? String(o.popCls)
+    : String(mainBtn.className || "")
+        .split(/\s+/)
+        .filter((c) => c && c !== "aa-dual-open-main" && c !== "is-primary" && c !== "mod-cta")
+        .join(" ");
+  popBtn.className = `${inheritedCls ? `${inheritedCls} ` : ""}aa-dual-open-pop`;
+  const winTip = String(o.winTip || o.title || "Open in a floating pop-out window");
+  popBtn.setAttribute("aria-label", winTip);
+  popBtn.setAttribute("data-tooltip-position", o.tipPos || "top");
+  popBtn.setAttribute("data-tooltip-delay", "160");
+  createDualOpenPopoutGlyph(popBtn);
+
+  popBtn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (typeof o.onNewWindowOpen === "function") {
+      o.onNewWindowOpen(ev, popBtn);
+    } else if (typeof o.onOpen === "function") {
+      o.onOpen(true, ev, popBtn);
+    }
+  });
+  cluster.appendChild(popBtn);
+  return cluster;
+}
+
+function renderObsidianDualOpenCluster(host, spec) {
+  if (!host) return null;
+  const o = spec && typeof spec === "object" ? spec : {};
+  const doc = host.ownerDocument || (typeof document !== "undefined" ? document : null);
+  if (!doc || typeof doc.createElement !== "function") return null;
+
+  const cluster = doc.createElement("span");
+  cluster.className = `aa-dual-open-cluster${o.clusterCls ? ` ${o.clusterCls}` : ""}`;
+
+  const mainBtn = doc.createElement("button");
+  mainBtn.type = "button";
+  const baseCls = String(o.btnCls || "aa-cart-mini-btn").trim();
+  mainBtn.className = `${baseCls} aa-dual-open-main${o.mainExtraCls ? ` ${o.mainExtraCls}` : ""}`;
+  mainBtn.textContent = String(o.label || "Open");
+  if (o.tabTip) {
+    mainBtn.setAttribute("aria-label", String(o.tabTip));
+    mainBtn.setAttribute("data-tooltip-position", o.tipPos || "top");
+    mainBtn.setAttribute("data-tooltip-delay", "160");
+  }
+  mainBtn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (typeof o.onNormalOpen === "function") {
+      o.onNormalOpen(ev, mainBtn);
+    } else if (typeof o.onOpen === "function") {
+      o.onOpen(false, ev, mainBtn);
+    }
+  });
+
+  const popBtn = doc.createElement("button");
+  popBtn.type = "button";
+  const popBaseCls = String(o.popCls != null ? o.popCls : baseCls.split(/\s+/).filter((c) => c !== "is-primary" && c !== "mod-cta").join(" ")).trim();
+  popBtn.className = `${popBaseCls ? `${popBaseCls} ` : ""}aa-dual-open-pop`;
+  const winTip = String(o.winTip || "Open in a floating pop-out window");
+  popBtn.setAttribute("aria-label", winTip);
+  popBtn.setAttribute("data-tooltip-position", o.tipPos || "top");
+  popBtn.setAttribute("data-tooltip-delay", "160");
+  createDualOpenPopoutGlyph(popBtn);
+  popBtn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (typeof o.onNewWindowOpen === "function") {
+      o.onNewWindowOpen(ev, popBtn);
+    } else if (typeof o.onOpen === "function") {
+      o.onOpen(true, ev, popBtn);
+    }
+  });
+
+  cluster.appendChild(mainBtn);
+  cluster.appendChild(popBtn);
+  host.appendChild(cluster);
+  return cluster;
+}
+
 if (typeof globalThis !== "undefined") {
   globalThis.__aaOpenFrontmatterSchemaModal = openFrontmatterSchemaModal;
 }
@@ -15510,6 +16873,14 @@ module.exports = {
   renderTargetComponentTriggerButton,
   getObsidianCaptureCartStore,
   getObsidianShareKitCartStore,
+  ensureObsidianAtelierCartHydrated,
+  ensureObsidianAtelierCartUnloadOwner,
+  schedulePersistObsidianAtelierCart,
+  flushPersistObsidianAtelierCart,
+  openObsidianFileTarget,
+  openObsidianPdfTarget,
+  pairButtonWithDualOpenPopout,
+  renderObsidianDualOpenCluster,
   stageUniversalShareKitAssets,
   unstageUniversalShareKitAssets,
   clearUniversalShareKitCart,

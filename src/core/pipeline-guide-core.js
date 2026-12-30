@@ -22,7 +22,7 @@
       if (!window.AporiaPipelineGuideCore) window.AporiaPipelineGuideCore = api;
     } catch (_) {}
   }
-  if (typeof Zotero !== "undefined" && Zotero && typeof Zotero === "object") {
+  if (typeof Zotero !== "undefined" && Zotero && (typeof Zotero === "object" || typeof Zotero === "function")) {
     try {
       if (!Zotero.AporiaPipelineGuideCore) Zotero.AporiaPipelineGuideCore = api;
     } catch (_) {}
@@ -147,7 +147,7 @@
       stageName: "Cross-Corpus Synthesis & Graph",
       tagline: "100% offline Louvain topic clusters, Swanson A-B-C structural bridges, Dialectical Pairs, and Panoramic Murals.",
       colorDark: "#a78bfa",
-      colorLight: "#6d28d9",
+      colorLight: "#5b21b6",
       bgDark: "rgba(167, 139, 250, 0.15)",
       bgLight: "#ede9fe",
       borderDark: "rgba(167, 139, 250, 0.5)",
@@ -1365,6 +1365,9 @@
       greenCount,
       orangeCount,
       offCount,
+      freshCount: greenCount,
+      staleCount: orangeCount,
+      unrunCount: offCount,
       completedCount,
       totalStages,
       completionPct,
@@ -3519,19 +3522,24 @@
       : "snaps";
 
     const isShareTone = mode === "share" || mode === "both";
-    const wire = n > 0
+    const useActiveTone = n > 0 || (variant === "hero" && (o.compartment === "share" || o.compartment === "snaps"));
+    const wire = useActiveTone
       ? (isShareTone ? (isLight ? "#047857" : "#34d399") : (isLight ? "#6d28d9" : "#a78bfa"))
       : (isLight ? "#475569" : "#94a3b8");
-    const wireSub = "#64748b";
+    const wireSub = variant === "hero" && o.compartment === "snaps"
+      ? (isLight ? "#7c3aed" : "#a78bfa")
+      : variant === "hero" && o.compartment === "share"
+      ? (isLight ? "#059669" : "#34d399")
+      : "#64748b";
     const rimHi = mode === "both"
       ? (isLight ? "#0284c7" : "#38bdf8")
       : isShareTone
       ? (isLight ? "#0d9488" : "#2dd4bf")
-      : (isLight ? "#4f46e5" : "#818cf8");
-    const basketFill = n > 0
+      : (isLight ? "#4f46e5" : "#c4b5fd");
+    const basketFill = useActiveTone
       ? (isShareTone
-          ? (isLight ? "rgba(16, 185, 129, 0.13)" : "rgba(16, 185, 129, 0.17)")
-          : (isLight ? "rgba(124, 58, 237, 0.11)" : "rgba(139, 92, 246, 0.17)"))
+          ? (isLight ? "rgba(16, 185, 129, 0.14)" : "rgba(16, 185, 129, 0.19)")
+          : (isLight ? "rgba(124, 58, 237, 0.14)" : "rgba(139, 92, 246, 0.22)"))
       : (isLight ? "rgba(148, 163, 184, 0.10)" : "rgba(30, 41, 59, 0.55)");
     const cardBg = isLight ? "#ffffff" : "#0f172a";
     const wheelFill = isLight ? "#334155" : "#cbd5e1";
@@ -3590,14 +3598,28 @@
       }
       const badgeBg = heroN > 0
         ? (isShareTone ? "#059669" : "#7c3aed")
+        : !isShareTone && o.compartment === "snaps"
+        ? (isLight ? "#ede9fe" : "#2e1065")
         : (isLight ? "#e2e8f0" : "#1e293b");
       const badgeStroke = heroN > 0
         ? (isShareTone ? "#34d399" : "#c4b5fd")
+        : !isShareTone && o.compartment === "snaps"
+        ? (isLight ? "#8b5cf6" : "#a78bfa")
         : wireSub;
-      const badgeFg = heroN > 0 ? "#ffffff" : (isLight ? "#475569" : "#94a3b8");
+      const badgeFg = heroN > 0
+        ? "#ffffff"
+        : !isShareTone && o.compartment === "snaps"
+        ? (isLight ? "#5b21b6" : "#ddd6fe")
+        : (isLight ? "#475569" : "#94a3b8");
+      const heroShellBg = isLight
+        ? (isShareTone ? "#f0fdf9" : "#f5f3ff")
+        : (isShareTone ? "#081715" : "#140d29");
+      const heroShellStroke = isLight
+        ? (isShareTone ? "#6ee7b7" : "#c4b5fd")
+        : (isShareTone ? "#115e59" : "#5b21b6");
       return [
         `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 48" width="76" height="48" role="img" aria-label="Atelier Cart (${heroN} item${heroN === 1 ? "" : "s"})">`,
-        `<rect x="0.75" y="0.75" width="74.5" height="46.5" rx="10" fill="${isLight ? "#f8fafc" : "#0b111c"}" stroke="${isLight ? "#cbd5e1" : "#1e3a4c"}" stroke-width="1.2"/>`,
+        `<rect x="0.75" y="0.75" width="74.5" height="46.5" rx="10" fill="${heroShellBg}" stroke="${heroShellStroke}" stroke-width="1.25"/>`,
         ...cards,
         `<path d="M9 13 H16.5 L21.5 33.5 H55.5 L60.5 18.5 H18.2" fill="${basketFill}" stroke="${wire}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
         `<line x1="20" y1="24" x2="58.4" y2="24" stroke="${wire}" stroke-width="1.1" stroke-opacity="0.55"/>`,
@@ -3763,6 +3785,1036 @@
     return { stageCode: "L2", label: "L2 · Triage & Visual Book", tone: "triage" };
   }
 
+  const PERSISTED_CART_IRB_SCHEMA_RE =
+    /aporia-irb-shield-v1|peekRealNamesLocally|"schemaVersion"\s*:\s*"irb-key|"pseudonyms"\s*:\s*\[|"(?:realToPseudo|pseudoToReal)"\s*:\s*\{|"(?:real|realName|original)"\s*:\s*"[^"]+"\s*,\s*"(?:pseudonym|token|code)"\s*:/i;
+
+  const APORIA_PERSISTED_CART_SCHEMA = "aa-atelier-cart-v1";
+  const APORIA_PERSISTED_CART_FILENAME = "aporia-atelier-cart.json";
+
+  function serializePersistedAtelierCart(input, opts) {
+    const src = input && typeof input === "object" ? input : {};
+    const o = opts && typeof opts === "object" ? opts : {};
+    const maxShareItems = Math.max(1, Math.min(500, Number(o.maxShareItems) || 200));
+    const maxVirtualContentChars = Math.max(16384, Number(o.maxVirtualContentChars) || 1572864);
+    const maxPathContentChars = Math.max(4096, Number(o.maxPathContentChars) || 262144);
+    const maxTotalShareChars = Math.max(65536, Number(o.maxTotalShareChars) || 8388608);
+    const maxSnapItems = Math.max(1, Math.min(24, Number(o.maxSnapItems) || 12));
+    const maxSnapUrlChars = Math.max(65536, Number(o.maxSnapUrlChars) || 5242880);
+    const maxTotalSnapChars = Math.max(262144, Number(o.maxTotalSnapChars) || 18874368);
+
+    const lastActiveCompartment = src.lastActiveCompartment === "share" ? "share" : "snaps";
+    const viewMode = src.viewMode === "list" ? "list" : "grid";
+    const rawW = Number(src.drawerWidthPx) || 0;
+    const drawerWidthPx = rawW >= 360 ? Math.min(1280, Math.round(rawW)) : 0;
+
+    const shareOut = [];
+    const seenShareIds = new Set();
+    let totalShareChars = 0;
+    const rawShares = Array.isArray(src.shareItems) ? src.shareItems : [];
+    for (let i = 0; i < rawShares.length && shareOut.length < maxShareItems; i++) {
+      const it = rawShares[i];
+      if (!it || typeof it !== "object") continue;
+      const normPath = String(it.path || "").replace(/\\/g, "/").replace(/^\/+/, "").trim();
+      const fileName = String(it.fileName || (normPath ? normPath.split("/").pop() : "") || it.title || "").trim();
+      const id = String(it.id || normPath || fileName || "").trim();
+      if (!id || seenShareIds.has(id)) continue;
+      const checkTarget = [normPath, fileName, it.title || "", id].filter(Boolean).join(" ");
+      if (isShareKitBlockedIrbPath(checkTarget) || isShareKitBlockedIrbPath(normPath) || isShareKitBlockedIrbPath(fileName)) {
+        continue;
+      }
+      const rawContent = typeof it.content === "string"
+        ? it.content
+        : typeof it.virtualTextContent === "string"
+        ? it.virtualTextContent
+        : "";
+      if (rawContent && PERSISTED_CART_IRB_SCHEMA_RE.test(rawContent)) continue;
+
+      let keptContent = "";
+      if (rawContent) {
+        const perCap = normPath ? maxPathContentChars : maxVirtualContentChars;
+        if (rawContent.length <= perCap && totalShareChars + rawContent.length <= maxTotalShareChars) {
+          keptContent = rawContent;
+          totalShareChars += rawContent.length;
+        } else if (!normPath && totalShareChars < maxTotalShareChars) {
+          const budget = Math.min(perCap, maxTotalShareChars - totalShareChars);
+          if (budget > 0) {
+            keptContent = rawContent.slice(0, budget);
+            totalShareChars += keptContent.length;
+          }
+        }
+      }
+      if (!normPath && !keptContent) continue;
+
+      seenShareIds.add(id);
+      shareOut.push({
+        id,
+        path: normPath,
+        fileName: fileName || "deliverable.md",
+        title: String(it.title || fileName || normPath || id).trim(),
+        ext: String(it.ext || (fileName.includes(".") ? "." + fileName.split(".").pop().toLowerCase() : ".md")),
+        content: keptContent,
+        sizeBytes: Math.max(0, Number(it.sizeBytes) || rawContent.length || keptContent.length || 0),
+        stageId: String(it.stageId || ""),
+        sourceLabel: String(it.sourceLabel || ""),
+        collection: String(it.collection || ""),
+        tags: Array.isArray(it.tags) ? it.tags.slice(0, 24).map((t) => String(t || "").trim()).filter(Boolean) : [],
+        stagedAt: Number(it.stagedAt) || Date.now(),
+      });
+    }
+
+    const snapOut = [];
+    const seenSnapIds = new Set();
+    let totalSnapChars = 0;
+    const rawSnaps = Array.isArray(src.snapItems) ? src.snapItems : [];
+    const sanitizeRectList = (arr, limit) => {
+      if (!Array.isArray(arr)) return [];
+      const out = [];
+      for (let rIdx = 0; rIdx < arr.length && out.length < limit; rIdx++) {
+        const r = arr[rIdx];
+        if (!r || typeof r !== "object") continue;
+        const x = Number(r.x);
+        const y = Number(r.y);
+        const w = Number(r.w);
+        const h = Number(r.h);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) continue;
+        if (w <= 0 || h <= 0) continue;
+        out.push({
+          x: Math.max(0, Math.min(1, Math.round(x * 10000) / 10000)),
+          y: Math.max(0, Math.min(1, Math.round(y * 10000) / 10000)),
+          w: Math.max(0.0005, Math.min(1, Math.round(w * 10000) / 10000)),
+          h: Math.max(0.0005, Math.min(1, Math.round(h * 10000) / 10000)),
+          kind: r.kind ? String(r.kind).slice(0, 24) : undefined,
+          smart: r.smart ? true : undefined,
+        });
+      }
+      return out;
+    };
+
+    for (let i = 0; i < rawSnaps.length && snapOut.length < maxSnapItems; i++) {
+      const sn = rawSnaps[i];
+      if (!sn || typeof sn !== "object") continue;
+      const id = String(sn.id || `snap-${i + 1}`).trim();
+      if (!id || seenSnapIds.has(id)) continue;
+      const fn = String(sn.filename || `${String(snapOut.length + 1).padStart(2, "0")}_capture.png`).trim();
+      if (isShareKitBlockedIrbPath(fn)) continue;
+      const origUrl = typeof sn.origDataUrl === "string" ? sn.origDataUrl : "";
+      const redUrlRaw = typeof sn.redactedDataUrl === "string" ? sn.redactedDataUrl : "";
+      const isRaster = /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(origUrl);
+      if (sn.isImage !== false) {
+        if (!isRaster || origUrl.length > maxSnapUrlChars) continue;
+      }
+      const dedupedRedUrl = redUrlRaw && redUrlRaw !== origUrl && /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(redUrlRaw) && redUrlRaw.length <= maxSnapUrlChars
+        ? redUrlRaw
+        : "";
+      const entryCost = origUrl.length + dedupedRedUrl.length;
+      if (totalSnapChars + entryCost > maxTotalSnapChars) continue;
+      totalSnapChars += entryCost;
+      seenSnapIds.add(id);
+
+      const rects = sanitizeRectList(sn.rects, 64);
+      const smartHintRects = sanitizeRectList(sn.smartHintRects, 32);
+      const blurVeilApplied = Boolean(sn.blurVeilApplied);
+      const redacted = Boolean(blurVeilApplied || sn.redacted || rects.length > 0);
+      const textData = sn.isImage === false && typeof sn.textContent === "string" && !PERSISTED_CART_IRB_SCHEMA_RE.test(sn.textContent)
+        ? sn.textContent.slice(0, 262144)
+        : undefined;
+
+      snapOut.push({
+        id,
+        filename: fn,
+        sourcePluginId: String(sn.sourcePluginId || ""),
+        sourcePluginName: String(sn.sourcePluginName || ""),
+        activeTab: String(sn.activeTab || ""),
+        caption: String(sn.caption || "").slice(0, 1000),
+        mimeType: String(sn.mimeType || "image/png"),
+        isImage: sn.isImage !== false,
+        redacted,
+        blurVeilApplied,
+        naturalWidth: Math.max(0, Number(sn.naturalWidth) || 0),
+        naturalHeight: Math.max(0, Number(sn.naturalHeight) || 0),
+        rects,
+        smartHintRects,
+        origDataUrl: origUrl,
+        redactedDataUrl: dedupedRedUrl,
+        ...(textData !== undefined ? { textContent: textData } : {}),
+      });
+    }
+
+    return {
+      schema: APORIA_PERSISTED_CART_SCHEMA,
+      updatedAt: o.updatedAt || new Date().toISOString(),
+      lastActiveCompartment,
+      viewMode,
+      drawerWidthPx,
+      shareItems: shareOut,
+      snapItems: snapOut,
+    };
+  }
+
+  function deserializePersistedAtelierCart(rawInput, opts) {
+    const empty = {
+      schema: APORIA_PERSISTED_CART_SCHEMA,
+      ok: false,
+      corrupt: false,
+      lastActiveCompartment: "snaps",
+      viewMode: "grid",
+      drawerWidthPx: 0,
+      shareItems: [],
+      snapItems: [],
+    };
+    if (rawInput == null || rawInput === "") {
+      return Object.assign({}, empty, { ok: true });
+    }
+    let parsed = rawInput;
+    if (typeof rawInput === "string") {
+      const trimmed = rawInput.trim();
+      if (!trimmed) return Object.assign({}, empty, { ok: true });
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch (_) {
+        return Object.assign({}, empty, { corrupt: true });
+      }
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return Object.assign({}, empty, { corrupt: true });
+    }
+    const norm = serializePersistedAtelierCart(parsed, opts);
+    const hydratedSnaps = norm.snapItems.map((sn) =>
+      Object.assign({}, sn, {
+        redactedDataUrl: sn.redactedDataUrl || sn.origDataUrl,
+      })
+    );
+    return {
+      schema: APORIA_PERSISTED_CART_SCHEMA,
+      ok: true,
+      corrupt: false,
+      lastActiveCompartment: norm.lastActiveCompartment,
+      viewMode: norm.viewMode,
+      drawerWidthPx: norm.drawerWidthPx,
+      shareItems: norm.shareItems,
+      snapItems: hydratedSnaps,
+    };
+  }
+
+  // ── Clean Markdown & Study Deliverable Visual Peek Preprocessor (Pure JS, 0 DOM, 0 Lookbehinds) ──
+
+  const VISUAL_PEEK_INTERNAL_FM_KEYS = new Set([
+    "aa_chronicle_schema",
+    "aa_chronicle_id",
+    "aa_chronicle_kind",
+    "tpt_visual_book",
+    "excalidraw-plugin",
+    "excalidraw-open-md",
+    "cssclasses",
+    "cssclass",
+  ]);
+
+  const VISUAL_PEEK_CHRONICLE_REDUNDANT_FM_KEYS = new Set([
+    "study_id",
+    "study_name",
+    "chronicle_status",
+    "stages_fresh",
+    "stages_stale",
+    "stages_unrun",
+    "cohort_citekeys",
+    "updated_at",
+    "updated",
+    "aa_chronicle_schema",
+    "aa_chronicle_id",
+    "aa_chronicle_kind",
+    "aa_chronicle_level",
+  ]);
+
+  const VISUAL_PEEK_TNT_SLOT_HEX = {
+    "1": "#ffd400",
+    "2": "#f19837",
+    "3": "#ff6666",
+    "4": "#5fb236",
+    "5": "#2ea8e5",
+    "6": "#9956be",
+    "7": "#e56eee",
+    "8": "#7e8386",
+    "9": "#cbd5e1",
+  };
+
+  function stripMarkdownCommentsOutsideCodeFences(rawText) {
+    const src = String(rawText == null ? "" : rawText).replace(/\r\n/g, "\n");
+    if (!src) return "";
+    const lines = src.split("\n");
+    const segments = [];
+    let buf = [];
+    let inFence = false;
+    let fenceMarker = "";
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const fm = /^\s*(`{3,}|~{3,})/.exec(ln);
+      if (fm) {
+        const ch = fm[1][0];
+        if (!inFence) {
+          if (buf.length) {
+            segments.push({ code: false, text: buf.join("\n") });
+            buf = [];
+          }
+          inFence = true;
+          fenceMarker = ch;
+          buf.push(ln);
+          continue;
+        } else if (ch === fenceMarker && fm[1].length >= 3) {
+          buf.push(ln);
+          segments.push({ code: true, text: buf.join("\n") });
+          buf = [];
+          inFence = false;
+          fenceMarker = "";
+          continue;
+        }
+      }
+      buf.push(ln);
+    }
+    if (buf.length) {
+      segments.push({ code: inFence, text: buf.join("\n") });
+    }
+    const cleaned = [];
+    for (let s = 0; s < segments.length; s++) {
+      const seg = segments[s];
+      if (seg.code) {
+        cleaned.push(seg.text);
+      } else {
+        let t = seg.text.replace(/<!--[\s\S]*?-->/g, "");
+        // Guard against a truncated trailing HTML comment at EOF
+        const strayOpen = t.indexOf("<!--");
+        if (strayOpen >= 0 && t.indexOf("-->", strayOpen) === -1) {
+          t = t.slice(0, strayOpen);
+        }
+        t = t.replace(/%%[\s\S]*?%%/g, "");
+        cleaned.push(t);
+      }
+    }
+    return cleaned.join("\n");
+  }
+
+  function humanizeFrontmatterKeyLabel(rawKey) {
+    const k = String(rawKey || "").trim();
+    const low = k.toLowerCase();
+    const explicit = {
+      title: "Title",
+      study_name: "Study",
+      study_id: "Study ID",
+      citekey: "Citekey",
+      citationkey: "Citekey",
+      author: "Authors",
+      authors: "Authors",
+      year: "Year",
+      date: "Date",
+      updated: "Updated",
+      updated_at: "Updated",
+      journal: "Publication",
+      publication: "Publication",
+      doi: "DOI",
+      reading_tier: "Reading Tier",
+      tpt_reading_tier: "Reading Tier",
+      aporia_reading_tier: "Reading Tier",
+      thesis: "Core Thesis",
+      tpt_thesis: "Core Thesis",
+      cluster: "Cluster",
+      tct_cluster: "Cluster",
+      audit_status: "Provenance Audit",
+      tct_audit: "Provenance Audit",
+      audit_score: "Integrity Score",
+      tct_audit_score: "Integrity Score",
+      status: "Status",
+      pack_name: "Methodology Pack",
+      pack_version: "Pack Version",
+    };
+    if (explicit[low]) return explicit[low];
+    return k
+      .replace(/^(?:tpt|tct|tzs|tnt|cpa|ao|aa|aporia)_+/i, "")
+      .replace(/[_-]+/g, " ")
+      .replace(/\b[a-z]/g, (ch) => ch.toUpperCase())
+      .trim() || k;
+  }
+
+  function parseVisualPeekFrontmatter(rawMarkdown, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const src = String(rawMarkdown == null ? "" : rawMarkdown).replace(/\r\n/g, "\n");
+    const m = /^\uFEFF?---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(src);
+    if (!m) {
+      return { hasFrontmatter: false, body: src, primaryEntries: [], tags: [], extraEntries: [] };
+    }
+    const fmBlock = m[1];
+    const body = src.slice(m[0].length);
+    const lines = fmBlock.split("\n");
+    const rawPairs = [];
+    let i = 0;
+    while (i < lines.length) {
+      const ln = lines[i];
+      const km = /^([A-Za-z0-9_.-]+)[ \t]*:[ \t]*(.*)$/.exec(ln);
+      if (!km) {
+        i++;
+        continue;
+      }
+      const key = km[1].trim();
+      let val = km[2].trim();
+      if (!val) {
+        const listItems = [];
+        let j = i + 1;
+        while (j < lines.length && /^[ \t]+-[ \t]+(.+)$/.test(lines[j])) {
+          const lm = /^[ \t]+-[ \t]+(.+)$/.exec(lines[j]);
+          if (lm) listItems.push(lm[1].trim().replace(/^["']|["']$/g, ""));
+          j++;
+        }
+        if (listItems.length > 0) {
+          rawPairs.push({ key, list: listItems, value: listItems.join(", ") });
+          i = j;
+          continue;
+        }
+      } else if (/^\[.*\]$/.test(val)) {
+        const inner = val.slice(1, -1).trim();
+        const items = inner
+          ? inner.split(",").map((x) => x.trim().replace(/^["']|["']$/g, "")).filter(Boolean)
+          : [];
+        rawPairs.push({ key, list: items, value: items.join(", ") });
+        i++;
+        continue;
+      }
+      const unquoted = val.replace(/^["']|["']$/g, "").trim();
+      if (unquoted && unquoted !== "null" && unquoted !== "~" && unquoted !== "[]") {
+        rawPairs.push({ key, list: null, value: unquoted });
+      }
+      i++;
+    }
+
+    const priorityOrder = [
+      "study_name",
+      "title",
+      "citekey",
+      "citationkey",
+      "authors",
+      "author",
+      "year",
+      "publication",
+      "journal",
+      "doi",
+      "reading_tier",
+      "tpt_reading_tier",
+      "aporia_reading_tier",
+      "cluster",
+      "tct_cluster",
+      "audit_status",
+      "tct_audit",
+      "audit_score",
+      "tct_audit_score",
+      "status",
+      "date",
+      "updated",
+      "updated_at",
+      "thesis",
+      "tpt_thesis",
+    ];
+
+    const tags = [];
+    const primaryEntries = [];
+    const extraEntries = [];
+
+    for (let pIdx = 0; pIdx < rawPairs.length; pIdx++) {
+      const pair = rawPairs[pIdx];
+      const low = pair.key.toLowerCase();
+      if (low === "tags" || low === "tag") {
+        const tList = Array.isArray(pair.list)
+          ? pair.list
+          : String(pair.value || "").split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+        for (let ti = 0; ti < tList.length; ti++) {
+          const cleanTag = tList[ti].replace(/^#+/, "");
+          if (cleanTag && tags.indexOf(cleanTag) === -1) tags.push(cleanTag);
+        }
+        continue;
+      }
+      if (VISUAL_PEEK_INTERNAL_FM_KEYS.has(low)) continue;
+      if (o.isChronicle && VISUAL_PEEK_CHRONICLE_REDUNDANT_FM_KEYS.has(low)) continue;
+      if (!pair.value) continue;
+
+      const entry = {
+        key: pair.key,
+        label: humanizeFrontmatterKeyLabel(pair.key),
+        value: String(pair.value).slice(0, 280),
+        priority: priorityOrder.indexOf(low),
+      };
+      if (entry.priority >= 0 || primaryEntries.length < 6) {
+        primaryEntries.push(entry);
+      } else {
+        extraEntries.push(entry);
+      }
+    }
+
+    primaryEntries.sort((a, b) => {
+      const pa = a.priority >= 0 ? a.priority : 999;
+      const pb = b.priority >= 0 ? b.priority : 999;
+      return pa - pb;
+    });
+
+    if (primaryEntries.length > 8) {
+      const overflow = primaryEntries.splice(8);
+      for (let oi = 0; oi < overflow.length; oi++) extraEntries.unshift(overflow[oi]);
+    }
+
+    return {
+      hasFrontmatter: primaryEntries.length > 0 || tags.length > 0 || extraEntries.length > 0,
+      body,
+      primaryEntries,
+      tags: tags.slice(0, 20),
+      extraEntries,
+    };
+  }
+
+  function isWordCharSimple(ch) {
+    if (!ch) return false;
+    const c = ch.charCodeAt(0);
+    return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+  }
+
+  function tokenizeMarkdownInline(rawLine) {
+    const src = String(rawLine == null ? "" : rawLine);
+    if (!src) return [];
+    const tokens = [];
+    let textBuf = "";
+    const flushText = () => {
+      if (textBuf) {
+        tokens.push({ type: "text", value: textBuf });
+        textBuf = "";
+      }
+    };
+
+    let i = 0;
+    const len = src.length;
+    while (i < len) {
+      const ch = src[i];
+
+      // 1. Inline code `...`
+      if (ch === "`") {
+        let ticks = 1;
+        while (i + ticks < len && src[i + ticks] === "`") ticks++;
+        const fence = "`".repeat(ticks);
+        const closeIdx = src.indexOf(fence, i + ticks);
+        if (closeIdx > i + ticks) {
+          flushText();
+          tokens.push({ type: "code", value: src.slice(i + ticks, closeIdx) });
+          i = closeIdx + ticks;
+          continue;
+        }
+        textBuf += fence;
+        i += ticks;
+        continue;
+      }
+
+      // 2. Obsidian Wikilinks [[Target|Alias]] or [[Target]]
+      if (ch === "[" && i + 1 < len && src[i + 1] === "[") {
+        const closeWiki = src.indexOf("]]", i + 2);
+        if (closeWiki > i + 2) {
+          const inner = src.slice(i + 2, closeWiki).trim();
+          if (inner && !inner.includes("\n")) {
+            flushText();
+            const pipeIdx = inner.indexOf("|");
+            const target = (pipeIdx >= 0 ? inner.slice(0, pipeIdx) : inner).trim();
+            let label = (pipeIdx >= 0 ? inner.slice(pipeIdx + 1) : inner).trim();
+            if (pipeIdx < 0) {
+              label = label.replace(/^.*[\\/]/, "").replace(/\.md$/i, "");
+            }
+            tokens.push({ type: "wikilink", target, value: label || target });
+            i = closeWiki + 2;
+            continue;
+          }
+        }
+      }
+
+      // 3. Markdown Links [Label](url) (and ![Alt](url) badge)
+      if ((ch === "[" || (ch === "!" && i + 1 < len && src[i + 1] === "["))) {
+        const isImg = ch === "!";
+        const openBr = isImg ? i + 1 : i;
+        const closeBr = src.indexOf("]", openBr + 1);
+        if (closeBr > openBr && closeBr + 1 < len && src[closeBr + 1] === "(") {
+          const closeParen = src.indexOf(")", closeBr + 2);
+          if (closeParen > closeBr + 1) {
+            const label = src.slice(openBr + 1, closeBr).replace(/\*\*|`/g, "").trim();
+            const href = src.slice(closeBr + 2, closeParen).trim();
+            if (href && !/\s/.test(href)) {
+              flushText();
+              tokens.push({
+                type: isImg ? "img_badge" : "link",
+                value: label || href,
+                href,
+              });
+              i = closeParen + 1;
+              continue;
+            }
+          }
+        }
+      }
+
+      // 4. Obsidian Highlight ==text==
+      if (ch === "=" && i + 1 < len && src[i + 1] === "=") {
+        const closeMark = src.indexOf("==", i + 2);
+        if (closeMark > i + 2) {
+          flushText();
+          tokens.push({ type: "mark", value: src.slice(i + 2, closeMark) });
+          i = closeMark + 2;
+          continue;
+        }
+      }
+
+      // 5. Strikethrough ~~text~~
+      if (ch === "~" && i + 1 < len && src[i + 1] === "~") {
+        const closeDel = src.indexOf("~~", i + 2);
+        if (closeDel > i + 2) {
+          flushText();
+          tokens.push({ type: "del", value: src.slice(i + 2, closeDel) });
+          i = closeDel + 2;
+          continue;
+        }
+      }
+
+      // 6. Bold+Italic ***text***, Bold **text**, or Italic *text*
+      if (ch === "*") {
+        if (i + 2 < len && src[i + 1] === "*" && src[i + 2] === "*") {
+          const closeBI = src.indexOf("***", i + 3);
+          if (closeBI > i + 3) {
+            flushText();
+            tokens.push({ type: "strong_em", value: src.slice(i + 3, closeBI) });
+            i = closeBI + 3;
+            continue;
+          }
+        }
+        if (i + 1 < len && src[i + 1] === "*") {
+          const closeB = src.indexOf("**", i + 2);
+          if (closeB > i + 2) {
+            flushText();
+            const inner = src.slice(i + 2, closeB);
+            tokens.push({ type: "strong", value: inner, children: inner.includes("`") ? tokenizeMarkdownInline(inner) : null });
+            i = closeB + 2;
+            continue;
+          }
+        }
+        if (i + 1 < len && src[i + 1] !== " " && src[i + 1] !== "*") {
+          let closeI = i + 1;
+          let foundI = -1;
+          let inTickI = false;
+          while (closeI < len) {
+            if (src[closeI] === "`") {
+              inTickI = !inTickI;
+              closeI++;
+              continue;
+            }
+            if (!inTickI && src[closeI] === "*" && src[closeI - 1] !== " " && (closeI + 1 >= len || src[closeI + 1] !== "*")) {
+              foundI = closeI;
+              break;
+            }
+            closeI++;
+          }
+          if (foundI > i + 1) {
+            flushText();
+            const inner = src.slice(i + 1, foundI);
+            tokens.push({ type: "em", value: inner, children: inner.includes("`") ? tokenizeMarkdownInline(inner) : null });
+            i = foundI + 1;
+            continue;
+          }
+        }
+      }
+
+      // 7. Word-boundary-safe __bold__ and _italic_ (never mangles @nunes_concept_2021 or snake_case!)
+      if (ch === "_") {
+        const prevCh = i > 0 ? src[i - 1] : "";
+        if (!isWordCharSimple(prevCh) && prevCh !== "@") {
+          if (i + 1 < len && src[i + 1] === "_" && i + 2 < len && src[i + 2] !== " " && src[i + 2] !== "_") {
+            let closeUB = src.indexOf("__", i + 2);
+            while (closeUB > i + 2) {
+              const afterCh = closeUB + 2 < len ? src[closeUB + 2] : "";
+              if (!isWordCharSimple(afterCh) && src[closeUB - 1] !== " ") break;
+              closeUB = src.indexOf("__", closeUB + 2);
+            }
+            if (closeUB > i + 2) {
+              flushText();
+              const inner = src.slice(i + 2, closeUB);
+              tokens.push({ type: "strong", value: inner, children: inner.includes("`") ? tokenizeMarkdownInline(inner) : null });
+              i = closeUB + 2;
+              continue;
+            }
+          }
+          if (i + 1 < len && src[i + 1] !== " " && src[i + 1] !== "_") {
+            let closeU = i + 1;
+            let foundU = -1;
+            let inTickU = false;
+            while (closeU < len) {
+              if (src[closeU] === "`") {
+                inTickU = !inTickU;
+                closeU++;
+                continue;
+              }
+              if (!inTickU && src[closeU] === "_" && src[closeU - 1] !== " ") {
+                const afterCh = closeU + 1 < len ? src[closeU + 1] : "";
+                if (!isWordCharSimple(afterCh) && afterCh !== "_") {
+                  foundU = closeU;
+                  break;
+                }
+              }
+              closeU++;
+            }
+            if (foundU > i + 1) {
+              flushText();
+              const inner = src.slice(i + 1, foundU);
+              tokens.push({ type: "em", value: inner, children: inner.includes("`") ? tokenizeMarkdownInline(inner) : null });
+              i = foundU + 1;
+              continue;
+            }
+          }
+        }
+      }
+
+      textBuf += ch;
+      i++;
+    }
+    flushText();
+    return tokens;
+  }
+
+  function detectHeadingStageCode(headingText) {
+    const clean = String(headingText || "")
+      .replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B1B}\u{2B1C}\u{25CF}\u{25CB}\s\[*_`]+/u, "")
+      .trim();
+    const m = /^(L1\.5|L3\.5|L[0-5])\b/i.exec(clean);
+    if (!m) return "";
+    return m[1].toUpperCase();
+  }
+
+  function classifyVisualPeekCallout(rawType) {
+    const t = String(rawType || "note").trim().toLowerCase();
+    const tntMatch = /^tnt-([1-9])$/.exec(t);
+    if (tntMatch) {
+      const num = tntMatch[1];
+      return {
+        kind: "tnt",
+        slotNum: Number(num),
+        tone: "tnt",
+        accentHex: VISUAL_PEEK_TNT_SLOT_HEX[num] || "#38bdf8",
+        badgeLabel: `SLOT ${num}`,
+      };
+    }
+    if (t === "warning" || t === "caution" || t === "attention") {
+      return { kind: t, tone: "amber", accentHex: "#f59e0b", badgeLabel: t.toUpperCase() };
+    }
+    if (t === "danger" || t === "error" || t === "failure" || t === "fail" || t === "bug") {
+      return { kind: t, tone: "red", accentHex: "#ef4444", badgeLabel: t.toUpperCase() };
+    }
+    if (t === "success" || t === "check" || t === "done" || t === "tip" || t === "hint") {
+      return { kind: t, tone: "emerald", accentHex: "#10b981", badgeLabel: t.toUpperCase() };
+    }
+    if (t === "quote" || t === "cite") {
+      return { kind: t, tone: "violet", accentHex: "#a78bfa", badgeLabel: "QUOTE" };
+    }
+    if (t === "abstract" || t === "summary" || t === "tldr") {
+      return { kind: t, tone: "indigo", accentHex: "#818cf8", badgeLabel: t.toUpperCase() };
+    }
+    return { kind: t, tone: "cyan", accentHex: "#38bdf8", badgeLabel: t.toUpperCase() };
+  }
+
+  function prepareMarkdownVisualPeekModel(mdText, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const raw = String(mdText == null ? "" : mdText).replace(/\r\n/g, "\n");
+
+    let chronicleModel = null;
+    if (/AA_CHRONICLE_|^aa_chronicle_schema\s*:/im.test(raw) && typeof parseStudyChronicleMD === "function") {
+      try {
+        const parsed = parseStudyChronicleMD(raw);
+        if (parsed && parsed.ok && parsed.chronicle) {
+          const traffic = computeChronicleTrafficLights(parsed.chronicle);
+          const levelMetaByCode = {};
+          const levels = (parsed.chronicle && parsed.chronicle.levels) || {};
+          const codes = Object.keys(levels);
+          for (let ci = 0; ci < codes.length; ci++) {
+            const code = codes[ci];
+            const lv = levels[code];
+            if (!lv || typeof lv !== "object") continue;
+            const reh = (lv.rehydration && typeof lv.rehydration === "object") ? lv.rehydration : {};
+            const paletteSlots = Array.isArray(reh.paletteSlots)
+              ? reh.paletteSlots
+                  .filter((s) => s && s.enabled !== false && (s.name || s.label || s.hex))
+                  .slice(0, 9)
+                  .map((s) => ({
+                    num: Number(s.num) || 0,
+                    name: String(s.name || ""),
+                    label: String(s.label || ""),
+                    hex: String(s.hex || "#38bdf8"),
+                  }))
+              : [];
+            const objectiveNames = Array.isArray(reh.objectiveNames)
+              ? reh.objectiveNames.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 12)
+              : [];
+            const cks = Array.isArray(reh.citekeys)
+              ? reh.citekeys.map((x) => String(x || "").replace(/^@+/, "").trim()).filter(Boolean)
+              : [];
+            if (paletteSlots.length > 0 || objectiveNames.length > 0 || cks.length > 0) {
+              levelMetaByCode[code] = {
+                paletteSlots,
+                objectiveNames,
+                citekeyCount: cks.length,
+                sampleCitekeys: cks.slice(0, 6),
+              };
+            }
+          }
+          chronicleModel = {
+            kind: parsed.kind || "full",
+            levelCode: parsed.levelCode || null,
+            chronicle: parsed.chronicle,
+            traffic,
+            levelMetaByCode,
+          };
+        }
+      } catch (_) {}
+    }
+
+    const fm = parseVisualPeekFrontmatter(raw, { isChronicle: Boolean(chronicleModel) });
+    const strippedBody = stripMarkdownCommentsOutsideCodeFences(fm.body);
+    const lines = strippedBody.split("\n");
+    const blocks = [];
+
+    const splitPipeRow = (ln) => {
+      let s = String(ln || "").trim();
+      if (s.startsWith("|")) s = s.slice(1);
+      if (s.endsWith("|")) s = s.slice(0, -1);
+      const out = [];
+      let cur = "";
+      for (let k = 0; k < s.length; k++) {
+        if (s[k] === "\\" && k + 1 < s.length && s[k + 1] === "|") {
+          cur += "|";
+          k++;
+        } else if (s[k] === "|") {
+          out.push(cur.trim());
+          cur = "";
+        } else {
+          cur += s[k];
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    };
+
+    const parseAlignRow = (ln) =>
+      splitPipeRow(ln).map((cell) => {
+        const c = cell.trim();
+        if (c.startsWith(":") && c.endsWith(":")) return "center";
+        if (c.endsWith(":")) return "right";
+        return "left";
+      });
+
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (!trimmed) {
+        i++;
+        continue;
+      }
+
+      // 1. Fenced code block ```lang ... ``` or ~~~lang ... ~~~
+      const fenceM = /^(`{3,}|~{3,})\s*([A-Za-z0-9_+.-]*)\s*$/.exec(trimmed);
+      if (fenceM) {
+        const markerCh = fenceM[1][0];
+        const lang = String(fenceM[2] || "").trim();
+        const codeLines = [];
+        i++;
+        while (i < lines.length) {
+          const closeM = /^\s*(`{3,}|~{3,})\s*$/.exec(lines[i]);
+          if (closeM && closeM[1][0] === markerCh && closeM[1].length >= fenceM[1].length) {
+            i++;
+            break;
+          }
+          codeLines.push(lines[i]);
+          i++;
+        }
+        blocks.push({ type: "code", lang, text: codeLines.join("\n") });
+        continue;
+      }
+
+      // 2. Markdown Table
+      if (
+        trimmed.includes("|") &&
+        i + 1 < lines.length &&
+        /^\s*\|?\s*:?-{1,}:?(?:\s*\|\s*:?-{1,}:?)+\s*\|?\s*$/.test(lines[i + 1])
+      ) {
+        const headers = splitPipeRow(line);
+        const alignments = parseAlignRow(lines[i + 1]);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim() && lines[i].trim().includes("|") && !/^(?:#{1,6}\s|```|~~~|>\s)/.test(lines[i].trim())) {
+          rows.push(splitPipeRow(lines[i]));
+          i++;
+        }
+        blocks.push({ type: "table", headers, alignments, rows });
+        continue;
+      }
+
+      // 3. Headings (# .. ######)
+      const hm = /^(#{1,6})\s+(.+?)\s*#*$/.exec(trimmed);
+      if (hm) {
+        const hText = hm[2].trim();
+        const stageAnchor = detectHeadingStageCode(hText);
+        // When Chronicle Executive Deck is already mounted at top, skip duplicate H1 title & Executive table header if desired? Keep headings intact so user prose & structure read naturally, and attach stageAnchor!
+        blocks.push({
+          type: "heading",
+          level: hm[1].length,
+          text: hText,
+          stageAnchor,
+        });
+        i++;
+        continue;
+      }
+
+      // 4. Horizontal Rule
+      if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+        blocks.push({ type: "hr" });
+        i++;
+        continue;
+      }
+
+      // 5. Obsidian Callouts (> [!type] Title) & Blockquotes (> ...)
+      if (/^>\s?/.test(trimmed)) {
+        const firstInner = trimmed.replace(/^>\s?/, "").trim();
+        const calloutM = /^\[!([A-Za-z0-9_-]+)\]([+-])?(?:\s+(.*))?$/.exec(firstInner);
+        const quoteLines = [];
+        i++;
+        while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+          quoteLines.push(lines[i].trim().replace(/^>\s?/, ""));
+          i++;
+        }
+        if (calloutM) {
+          const spec = classifyVisualPeekCallout(calloutM[1]);
+          blocks.push({
+            type: "callout",
+            calloutKind: spec.kind,
+            tone: spec.tone,
+            accentHex: spec.accentHex,
+            badgeLabel: spec.badgeLabel,
+            title: String(calloutM[3] || "").trim(),
+            lines: quoteLines.filter((l, idx) => !(idx === 0 && !l.trim())),
+          });
+        } else {
+          blocks.push({
+            type: "blockquote",
+            lines: [firstInner, ...quoteLines].filter((l, idx, arr) => !(l === "" && (idx === 0 || idx === arr.length - 1))),
+          });
+        }
+        continue;
+      }
+
+      // 6. Ordered, Bulleted & Task Checklists (with 2-level nested sub-items)
+      const listStartM = /^(\s*)(?:([-*+])|(\d+)\.)\s+(.+)$/.exec(line);
+      if (listStartM) {
+        const isOrdered = Boolean(listStartM[3]);
+        const baseIndent = listStartM[1].length;
+        const items = [];
+        while (i < lines.length) {
+          const curLn = lines[i];
+          const lm = /^(\s*)(?:([-*+])|(\d+)\.)\s+(.+)$/.exec(curLn);
+          if (!lm) break;
+          const indent = lm[1].length;
+          const curOrdered = Boolean(lm[3]);
+          if (indent <= baseIndent && curOrdered !== isOrdered && items.length > 0) break;
+
+          let itemBody = lm[4].trim();
+          let checked = null;
+          const taskM = /^\[([ xX✓-])\]\s+(.*)$/.exec(itemBody);
+          if (taskM) {
+            const flag = taskM[1].toLowerCase();
+            checked = flag === "x" || flag === "✓";
+            itemBody = taskM[2].trim();
+          }
+
+          if (indent > baseIndent + 1 && items.length > 0) {
+            items[items.length - 1].subItems.push({ text: itemBody, checked });
+          } else {
+            items.push({ text: itemBody, checked, subItems: [] });
+          }
+          i++;
+          // Attach indented continuation lines that aren't new bullets (e.g. Sentinel DOI / Author sublines!)
+          while (
+            i < lines.length &&
+            /^\s{2,}\S/.test(lines[i]) &&
+            !/^\s*(?:[-*+]|\d+\.)\s+/.test(lines[i]) &&
+            !/^\s*(?:```|~~~|>|#)/.test(lines[i])
+          ) {
+            const cont = lines[i].trim();
+            const target = items[items.length - 1];
+            if (target.subItems.length > 0) {
+              target.subItems[target.subItems.length - 1].text += " " + cont;
+            } else {
+              target.text += " " + cont;
+            }
+            i++;
+          }
+        }
+        blocks.push({ type: "list", ordered: isOrdered, items });
+        continue;
+      }
+
+      // 7. Paragraph
+      const pLines = [trimmed];
+      i++;
+      while (
+        i < lines.length &&
+        lines[i].trim() &&
+        !/^(?:#{1,6}\s|```|~~~|>\s?|(?:-{3,}|\*{3,}|_{3,})$|(?:[-*+]|\d+\.)\s+)/.test(lines[i].trim()) &&
+        !(
+          lines[i].trim().includes("|") &&
+          i + 1 < lines.length &&
+          /^\s*\|?\s*:?-{1,}:?(?:\s*\|\s*:?-{1,}:?)+\s*\|?\s*$/.test(lines[i + 1])
+        )
+      ) {
+        pLines.push(lines[i].trim());
+        i++;
+      }
+      blocks.push({ type: "paragraph", text: pLines.join(" ") });
+    }
+
+    // Inject levelMeta enrichment blocks after each Chronicle stage section so 9-slot swatches & cohort counts render visually!
+    if (chronicleModel && chronicleModel.levelMetaByCode) {
+      const enrichedBlocks = [];
+      let activeStageForMeta = "";
+      const flushStageMeta = () => {
+        if (activeStageForMeta && chronicleModel.levelMetaByCode[activeStageForMeta]) {
+          enrichedBlocks.push({
+            type: "chronicle_level_meta",
+            levelCode: activeStageForMeta,
+            meta: chronicleModel.levelMetaByCode[activeStageForMeta],
+          });
+        }
+        activeStageForMeta = "";
+      };
+      for (let bi = 0; bi < blocks.length; bi++) {
+        const blk = blocks[bi];
+        if (blk.type === "heading") {
+          if (blk.stageAnchor) {
+            flushStageMeta();
+            activeStageForMeta = blk.stageAnchor;
+          } else if (blk.level <= 2 && activeStageForMeta) {
+            flushStageMeta();
+          }
+        }
+        enrichedBlocks.push(blk);
+      }
+      flushStageMeta();
+      return {
+        chronicle: chronicleModel,
+        frontmatter: fm,
+        blocks: enrichedBlocks,
+        opts: o,
+      };
+    }
+
+    return {
+      chronicle: chronicleModel,
+      frontmatter: fm,
+      blocks,
+      opts: o,
+    };
+  }
+
   function summarizeShareKitItemVisualPreview(item, rawText) {
     const it = item && typeof item === "object" ? item : {};
     const text = typeof rawText === "string" ? rawText : String(it.content || "");
@@ -3806,15 +4858,41 @@
         snippet: "REFI-QDA Project Exchange archive staged for peer qualitative audit.",
       };
     }
-    const cleanSnippet = text
-      .replace(/^---[\s\S]*?---\s*/, "")
-      .replace(/[#>*_`~]+/g, " ")
+    if (/AA_CHRONICLE_|^aa_chronicle_schema\s*:/im.test(text) && typeof parseStudyChronicleMD === "function") {
+      try {
+        const parsed = parseStudyChronicleMD(text);
+        if (parsed && parsed.ok && parsed.chronicle) {
+          const tr = computeChronicleTrafficLights(parsed.chronicle);
+          const ckLen = (parsed.chronicle.cohort && Array.isArray(parsed.chronicle.cohort.citekeys) && parsed.chronicle.cohort.citekeys.length) || 0;
+          const parts = [
+            parsed.chronicle.studyName || "Study Chronicle",
+            `${tr.greenCount}/${tr.totalStages} stages fresh${tr.orangeCount > 0 ? ` · ${tr.orangeCount} stale` : ""}`,
+          ];
+          if (ckLen > 0) parts.push(`${ckLen.toLocaleString("en-US")} cohort sources`);
+          return {
+            kind: "chronicle",
+            badge: parsed.kind === "single-level" && parsed.levelCode ? `CHRONICLE ${parsed.levelCode}` : "STUDY CHRONICLE",
+            snippet: parts.join(" · "),
+          };
+        }
+      } catch (_) {}
+    }
+    const stripped = stripMarkdownCommentsOutsideCodeFences(
+      text.replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "")
+    );
+    const cleanSnippet = stripped
+      .replace(/^\s*\|?\s*:?-{2,}:?(?:\s*\|\s*:?-{2,}:?)+\s*\|?\s*$/gm, " ")
+      .replace(/\[![A-Za-z0-9_-]+\][+-]?/g, " ")
+      .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+      .replace(/\[\[([^\]]+)\]\]/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/[#>*_`~|=]+/g, " ")
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 210);
     return {
       kind: "text",
-      badge: ext.replace(/^\./, "").toUpperCase() || "MD",
+      badge: /tpt-methodology-pack-v1|tpt-study-pack-v1/i.test(text) ? "STUDY PACK" : (ext.replace(/^\./, "").toUpperCase() || "MD"),
       snippet: cleanSnippet || "Scholarly deliverable staged for local colleague bundle.",
     };
   }
@@ -11199,6 +12277,13 @@
     renderComponentLevelIconSVG,
     renderCaptureCartSkeuomorphSVG,
     isShareKitBlockedIrbPath,
+    APORIA_PERSISTED_CART_SCHEMA,
+    APORIA_PERSISTED_CART_FILENAME,
+    serializePersistedAtelierCart,
+    deserializePersistedAtelierCart,
+    stripMarkdownCommentsOutsideCodeFences,
+    tokenizeMarkdownInline,
+    prepareMarkdownVisualPeekModel,
     inferShareKitStageMeta,
     summarizeShareKitItemVisualPreview,
     sanitizeShareZipEntryName,

@@ -3,6 +3,10 @@
 All notable changes to Vault Fleet Sync are documented here.
 
 
+## [2.0.9] - 2026-12-31
+
+- Shared Avionics Dual-Open cluster helpers, atomic .tmp/.bak cross-session Atelier Cart persistence with boot self-healing, and upward-flipped Suite Orb menu clearance.
+
 ## [2.0.8] - 2026-12-30
 
 - Universal [🛒] Share Kit 8-stage Coverage Annunciator & 6-Bay Package Builder Cockpit Bridge, itemized 00_Contents.md reader's guide, and 18-repository suite release metadata sync.
