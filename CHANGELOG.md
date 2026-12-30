@@ -3,6 +3,10 @@
 All notable changes to Vault Fleet Sync are documented here.
 
 
+## [2.0.7] - 2026-12-30
+
+- Upgraded shared Aporia Atelier chart stage engine with inline pan/zoom HUD, full-screen Pop-Out Chart Lightbox (Slate/Paper toggle, .svg & 2x .png export), and Universal Share Kit staging.
+
 ## [2.0.6] - 2026-12-29
 
 - Recessed Avionics suite telemetry bezels, button Orb header semantics, and Battery 05 Universal Share Kit IRB hardening.

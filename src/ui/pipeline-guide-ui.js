@@ -12282,7 +12282,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 16;
+const RIBBON_CONSOLIDATOR_VERSION = 18;
 const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
   "taxonomy-pdf-triage",
   "taxonomy-zotero-sync",
@@ -13550,6 +13550,9 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
     if (typeof doc.__aaUnifiedOrbsCleanup === "function") {
       try { doc.__aaUnifiedOrbsCleanup(); } catch (_) {}
     }
+    if (typeof doc.__aaChartStagesCleanup === "function") {
+      try { doc.__aaChartStagesCleanup(); } catch (_) {}
+    }
     restoreSharedUnifiedCssInDoc(doc);
     if (typeof doc.__aaCloseRibbonFlyout === "function") {
       try { doc.__aaCloseRibbonFlyout(); } catch (_) {}
@@ -13668,6 +13671,7 @@ function ensureSuiteRibbonConsolidator(app, ownerId) {
       dedupeSharedUnifiedCssInDoc(docs[i]);
       bindFastSuiteTooltipsInDoc(docs[i]);
       bindUnifiedAporiaOrbsInDoc(docs[i], app);
+      bindUniversalChartStagesInDoc(docs[i], app);
       syncCollapsedSidebarsInDoc(docs[i]);
       syncRibbonInDoc(docs[i]);
     }
@@ -14100,6 +14104,787 @@ class AporiaFrontmatterSchemaModal extends Modal {
   }
 }
 
+const APORIA_CHART_STAGE_SELECTOR = [
+  ".qs-svg-wrap:not(.qs-waveform-host)",
+  ".tpt-cc-svg-stage",
+  ".tpt-svg-stage",
+  ".tpt-prisma-box",
+  ".tpt-radar-svg-wrap",
+  ".el-gauge-svg-wrap",
+  "[data-aa-chart-stage]",
+].join(", ");
+
+function sanitizeChartBaseName(raw) {
+  return (
+    String(raw || "analytical-chart")
+      .replace(/\.(svg|png)$/i, "")
+      .replace(/[\\/:*?"<>|#]+/g, "-")
+      .replace(/\s+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 92) || "analytical-chart"
+  );
+}
+
+function measureChartSvgBox(svgElOrMarkup) {
+  let vbAttr = "";
+  let wAttr = 0;
+  let hAttr = 0;
+  if (typeof svgElOrMarkup === "string") {
+    const m = /viewBox=["']\s*([-\d.]+)[,\s]+([-\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)\s*["']/i.exec(svgElOrMarkup);
+    if (m) {
+      return { width: Math.max(1, Number(m[3]) || 800), height: Math.max(1, Number(m[4]) || 480) };
+    }
+    const mw = /\bwidth=["']([\d.]+)/i.exec(svgElOrMarkup);
+    const mh = /\bheight=["']([\d.]+)/i.exec(svgElOrMarkup);
+    return {
+      width: Math.max(1, (mw && Number(mw[1])) || 800),
+      height: Math.max(1, (mh && Number(mh[1])) || 480),
+    };
+  }
+  if (svgElOrMarkup && typeof svgElOrMarkup.getAttribute === "function") {
+    vbAttr = String(svgElOrMarkup.getAttribute("viewBox") || "");
+    const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
+    if (parts.length === 4 && Number.isFinite(parts[2]) && parts[2] > 0 && Number.isFinite(parts[3]) && parts[3] > 0) {
+      return { width: parts[2], height: parts[3] };
+    }
+    wAttr = Number(svgElOrMarkup.getAttribute("width")) || 0;
+    hAttr = Number(svgElOrMarkup.getAttribute("height")) || 0;
+  }
+  return { width: wAttr > 0 ? wAttr : 800, height: hAttr > 0 ? hAttr : 480 };
+}
+
+function isEligibleAnalyticalChartSvg(svgEl) {
+  if (!svgEl || typeof svgEl.getAttribute !== "function") return false;
+  if (svgEl.getAttribute("data-aa-no-chart-hud") === "true") return false;
+  const dims = measureChartSvgBox(svgEl);
+  return dims.width >= 180 && dims.height >= 75;
+}
+
+function serializeLiveChartSvg(svgEl, hostWin) {
+  if (!svgEl) return "";
+  try {
+    const clone = svgEl.cloneNode(true);
+    if (clone && clone.style) {
+      clone.style.transform = "";
+      clone.style.transformOrigin = "";
+    }
+    if (!clone.getAttribute("xmlns")) {
+      clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    }
+    const dims = measureChartSvgBox(clone);
+    if (!clone.getAttribute("width")) clone.setAttribute("width", String(Math.round(dims.width)));
+    if (!clone.getAttribute("height")) clone.setAttribute("height", String(Math.round(dims.height)));
+    const Ser = (hostWin && hostWin.XMLSerializer) || XMLSerializer;
+    let raw = new Ser().serializeToString(clone);
+    if (!/\bxmlns=/.test(raw)) {
+      raw = raw.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
+    return raw;
+  } catch (_) {
+    return "";
+  }
+}
+
+function inferChartStageMetadata(stageEl, svgEl) {
+  const explicit = (stageEl && stageEl.__aaChartMeta && typeof stageEl.__aaChartMeta === "object")
+    ? stageEl.__aaChartMeta
+    : {};
+  const ctxStage = resolveOrbContextualStage(stageEl);
+  let inferredTitle = explicit.title || "";
+  if (!inferredTitle && svgEl && typeof svgEl.getAttribute === "function") {
+    inferredTitle = String(svgEl.getAttribute("aria-label") || "").trim();
+  }
+  if (!inferredTitle && stageEl && typeof stageEl.closest === "function") {
+    const card = stageEl.closest(".qs-analytics-card, .tpt-cc-card, .tpt-radar-card, .el-card, .aa-uhead-host-card");
+    if (card && typeof card.querySelector === "function") {
+      const hd = card.querySelector(".qs-card-title, .tpt-cc-chart-title, .tpt-radar-kicker, h3, h4");
+      if (hd && hd.textContent) inferredTitle = String(hd.textContent).trim();
+    }
+  }
+  const title = inferredTitle || "Analytical Chart";
+  return {
+    title,
+    fileNameBase: sanitizeChartBaseName(explicit.fileNameBase || title),
+    stageId: explicit.stageId || ctxStage.stageId || "l2",
+    collection: explicit.collection || ctxStage.pluginName || "Aporia Atelier",
+    getSvgForTheme: typeof explicit.getSvgForTheme === "function" ? explicit.getSvgForTheme : null,
+    svgMarkup: typeof explicit.svgMarkup === "string" ? explicit.svgMarkup : "",
+  };
+}
+
+function rasterizeSvgMarkupToPngBlob(doc, svgMarkup, scaleFactor, surfaceBg) {
+  return new Promise((resolve, reject) => {
+    try {
+      const win = (doc && doc.defaultView) || (typeof window !== "undefined" ? window : null);
+      if (!doc || !win || !svgMarkup) {
+        reject(new Error("Missing document context for PNG rasterization"));
+        return;
+      }
+      const dims = measureChartSvgBox(svgMarkup);
+      const ratio = Math.max(1, Math.min(3, Number(scaleFactor) || 2));
+      const maxPx = 4096;
+      const clampScale = Math.min(ratio, maxPx / Math.max(1, dims.width), maxPx / Math.max(1, dims.height));
+      const outW = Math.max(64, Math.round(dims.width * clampScale));
+      const outH = Math.max(48, Math.round(dims.height * clampScale));
+      const ensuredSvg = /\bxmlns=/.test(svgMarkup)
+        ? svgMarkup
+        : svgMarkup.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+      const UrlCtor = win.URL || URL;
+      const BlobCtor = win.Blob || Blob;
+      const ImgCtor = win.Image || Image;
+      const svgBlob = new BlobCtor([ensuredSvg], { type: "image/svg+xml;charset=utf-8" });
+      const blobUrl = UrlCtor.createObjectURL(svgBlob);
+      const img = new ImgCtor();
+      img.onload = () => {
+        try {
+          UrlCtor.revokeObjectURL(blobUrl);
+          const canvas = doc.createElement("canvas");
+          canvas.width = outW;
+          canvas.height = outH;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject(new Error("2D canvas context unavailable"));
+            return;
+          }
+          if (surfaceBg) {
+            ctx.fillStyle = surfaceBg;
+            ctx.fillRect(0, 0, outW, outH);
+          }
+          ctx.drawImage(img, 0, 0, outW, outH);
+          canvas.toBlob((pngBlob) => {
+            if (pngBlob) resolve(pngBlob);
+            else reject(new Error("PNG blob encoding returned empty result"));
+          }, "image/png");
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        try { UrlCtor.revokeObjectURL(blobUrl); } catch (_) {}
+        reject(new Error("SVG image decode failed"));
+      };
+      img.src = blobUrl;
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+async function downloadObsidianChartSvg(app, doc, rawSvg, fileNameBase) {
+  const d = (doc && doc.body) ? doc : (typeof document !== "undefined" ? document : null);
+  if (!d || !rawSvg) return false;
+  const irb = await loadObsidianIrbShieldFailClosed(app);
+  if (irb.corruptError) {
+    showWindowAwareNotice(d, "⛔ Fail-Closed IRB Shield Block: " + irb.corruptError);
+    return false;
+  }
+  const cleanSvg = scrubObsidianShareTextWithIrb(rawSvg, irb);
+  const cleanFn = sanitizeChartBaseName(scrubObsidianShareTextWithIrb(fileNameBase, irb)) + ".svg";
+  const win = d.defaultView || (typeof window !== "undefined" ? window : null);
+  const UrlCtor = (win && win.URL) || URL;
+  const BlobCtor = (win && win.Blob) || Blob;
+  const blob = new BlobCtor([cleanSvg], { type: "image/svg+xml;charset=utf-8" });
+  const url = UrlCtor.createObjectURL(blob);
+  const a = d.createElement("a");
+  a.href = url;
+  a.download = cleanFn;
+  d.body.appendChild(a);
+  a.click();
+  d.body.removeChild(a);
+  setTimeout(() => {
+    try { UrlCtor.revokeObjectURL(url); } catch (_) {}
+  }, 1600);
+  showWindowAwareNotice(d, "💾 Exported vector chart: " + cleanFn, 2800);
+  return true;
+}
+
+async function stageObsidianChartToShareKit(app, doc, rawSvg, meta) {
+  const d = (doc && doc.body) ? doc : (typeof document !== "undefined" ? document : null);
+  if (!rawSvg) return false;
+  const base = sanitizeChartBaseName((meta && meta.fileNameBase) || (meta && meta.title) || "chart");
+  const res = await stageUniversalShareKitAssets(
+    app,
+    [
+      {
+        id: "chart::" + String((meta && meta.stageId) || "l2") + "::" + base,
+        title: (meta && meta.title) || base,
+        fileName: base + ".svg",
+        ext: ".svg",
+        stageId: (meta && meta.stageId) || "l2",
+        collection: (meta && meta.collection) || "Analytics",
+        content: rawSvg,
+      },
+    ],
+    { sourceDoc: d }
+  );
+  return Boolean(res && res.ok);
+}
+
+function openAporiaChartLightbox(app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const d =
+    (o.targetDoc && o.targetDoc.body ? o.targetDoc : null) ||
+    (o.sourceEl && o.sourceEl.ownerDocument && o.sourceEl.ownerDocument.body ? o.sourceEl.ownerDocument : null) ||
+    (typeof document !== "undefined" ? document : null);
+  if (!d || !d.body) return null;
+  const win = d.defaultView || (typeof window !== "undefined" ? window : null);
+
+  const existing = d.querySelector(".aa-chart-lightbox-backdrop");
+  if (existing) {
+    if (typeof existing.__aaCloseChartLightbox === "function") existing.__aaCloseChartLightbox();
+    else if (existing.parentNode) existing.parentNode.removeChild(existing);
+  }
+
+  let surfaceTheme = d.body.classList && d.body.classList.contains("theme-light") ? "light" : "dark";
+  const resolveSvgMarkup = (th) => {
+    if (typeof o.getSvgForTheme === "function") {
+      try {
+        const res = o.getSvgForTheme(th, { fullLabels: true, lightbox: true });
+        if (typeof res === "string" && /<svg[\s>]/i.test(res)) return res;
+        if (res && typeof res.svg === "string" && /<svg[\s>]/i.test(res.svg)) return res.svg;
+      } catch (_) {}
+    }
+    if (typeof o.svgMarkup === "string" && /<svg[\s>]/i.test(o.svgMarkup)) return o.svgMarkup;
+    if (o.sourceEl) {
+      const liveSvg = o.sourceEl.tagName && String(o.sourceEl.tagName).toLowerCase() === "svg"
+        ? o.sourceEl
+        : (typeof o.sourceEl.querySelector === "function" ? o.sourceEl.querySelector("svg") : null);
+      if (liveSvg) return serializeLiveChartSvg(liveSvg, win);
+    }
+    return "";
+  };
+
+  let currentRawSvg = resolveSvgMarkup(surfaceTheme);
+  if (!currentRawSvg) return null;
+
+  const meta = {
+    title: o.title || "Interactive Chart Lightbox",
+    fileNameBase: sanitizeChartBaseName(o.fileNameBase || o.title || "analytical-chart"),
+    stageId: o.stageId || "l2",
+    collection: o.collection || "Analytics",
+  };
+  const stageMeta = pipeCore.inferShareKitStageMeta({ stageId: meta.stageId, ext: ".svg" });
+
+  const backdrop = d.body.createDiv({ cls: "aa-cart-lightbox-backdrop aa-chart-lightbox-backdrop" });
+  const modal = backdrop.createDiv({ cls: "aa-cart-lightbox-modal aa-chart-lightbox-modal" });
+  const head = modal.createDiv({ cls: "aa-cart-lightbox-head aa-chart-lightbox-head" });
+
+  const titleWrap = head.createDiv({ cls: "aa-cart-lightbox-title aa-chart-lightbox-title" });
+  titleWrap.createSpan({
+    cls: "aa-share-stage-pill",
+    text: stageMeta.stageCode,
+    attr: { "data-aa-tone": stageMeta.tone },
+  });
+  titleWrap.createSpan({ cls: "aa-share-lightbox-name", text: meta.title });
+  titleWrap.createSpan({
+    cls: "aa-chart-lightbox-hint",
+    text: "Wheel to zoom · Drag to pan · Esc to close",
+  });
+
+  const bar = head.createDiv({ cls: "aa-chart-lightbox-toolbar" });
+  const zoomOutBtn = bar.createEl("button", { type: "button", cls: "aa-cart-mini-btn aa-clb-btn", text: "−" });
+  zoomOutBtn.setAttribute("aria-label", "Zoom out");
+  const zoomReadoutBtn = bar.createEl("button", { type: "button", cls: "aa-cart-mini-btn aa-clb-btn is-readout", text: "100%" });
+  zoomReadoutBtn.setAttribute("aria-label", "Reset zoom and pan to fit");
+  const zoomInBtn = bar.createEl("button", { type: "button", cls: "aa-cart-mini-btn aa-clb-btn", text: "+" });
+  zoomInBtn.setAttribute("aria-label", "Zoom in");
+  const fitBtn = bar.createEl("button", { type: "button", cls: "aa-cart-mini-btn aa-clb-btn", text: "Fit" });
+
+  bar.createSpan({ cls: "aa-chart-hud-sep" });
+  const surfaceBtn = bar.createEl("button", {
+    type: "button",
+    cls: "aa-cart-mini-btn aa-clb-btn",
+    text: surfaceTheme === "light" ? "☀ Paper" : "☾ Slate",
+  });
+  surfaceBtn.setAttribute("aria-label", "Toggle Lightbox stage backdrop between Slate and Paper");
+
+  bar.createSpan({ cls: "aa-chart-hud-sep" });
+  const copySvgBtn = bar.createEl("button", { type: "button", cls: "aa-cart-mini-btn aa-clb-btn", text: "📋 Copy .svg" });
+  const saveSvgBtn = bar.createEl("button", { type: "button", cls: "aa-cart-mini-btn aa-clb-btn", text: "💾 .svg" });
+  const savePngBtn = bar.createEl("button", { type: "button", cls: "aa-cart-mini-btn aa-clb-btn", text: "🖼️ 2× .png" });
+  const shareBtn = bar.createEl("button", { type: "button", cls: "aa-cart-mini-btn aa-clb-btn is-share", text: "🎁 + Share Kit" });
+  const closeBtn = bar.createEl("button", { type: "button", cls: "aa-cart-drawer-close", text: "×" });
+  closeBtn.setAttribute("aria-label", "Close Chart Lightbox");
+
+  const viewport = modal.createDiv({
+    cls: "aa-chart-lightbox-viewport " + (surfaceTheme === "light" ? "is-paper-surface" : "is-slate-surface"),
+  });
+  const canvasHost = viewport.createDiv({ cls: "aa-chart-lightbox-canvas" });
+
+  let scale = 1;
+  let tx = 0;
+  let ty = 0;
+  const applyTransform = () => {
+    canvasHost.style.setProperty("--aa-clb-tx", tx.toFixed(1) + "px");
+    canvasHost.style.setProperty("--aa-clb-ty", ty.toFixed(1) + "px");
+    canvasHost.style.setProperty("--aa-clb-scale", scale.toFixed(4));
+    zoomReadoutBtn.textContent = Math.round(scale * 100) + "%";
+  };
+
+  const resetFit = () => {
+    scale = 1;
+    tx = 0;
+    ty = 0;
+    applyTransform();
+  };
+
+  const mountCurrentSvg = (svgText) => {
+    canvasHost.empty();
+    appendSafeSvg(canvasHost, svgText);
+    const mountedSvg = canvasHost.querySelector("svg");
+    if (mountedSvg) {
+      mountedSvg.setAttribute("data-aa-no-chart-hud", "true");
+    }
+  };
+
+  mountCurrentSvg(currentRawSvg);
+  applyTransform();
+
+  void loadObsidianIrbShieldFailClosed(app).then((irb) => {
+    if (!backdrop.isConnected) return;
+    if (irb.corruptError) {
+      canvasHost.empty();
+      canvasHost.createDiv({ cls: "aa-share-lightbox-pre", text: "⛔ Fail-Closed IRB Shield Block: " + irb.corruptError });
+      return;
+    }
+    currentRawSvg = scrubObsidianShareTextWithIrb(currentRawSvg, irb);
+    mountCurrentSvg(currentRawSvg);
+  });
+
+  const zoomAt = (factor, focalClientX, focalClientY) => {
+    const nextScale = Math.max(0.35, Math.min(5.5, scale * factor));
+    if (Math.abs(nextScale - scale) < 0.0005) return;
+    const vpRect = viewport.getBoundingClientRect();
+    const svgEl = canvasHost.querySelector("svg");
+    const sRect = svgEl ? svgEl.getBoundingClientRect() : vpRect;
+    const fx = Number.isFinite(focalClientX) ? focalClientX : vpRect.left + vpRect.width / 2;
+    const fy = Number.isFinite(focalClientY) ? focalClientY : vpRect.top + vpRect.height / 2;
+    const ratio = nextScale / scale;
+    tx = (Number.isFinite(tx) ? tx : 0) + (fx - sRect.left) * (1 - ratio);
+    ty = (Number.isFinite(ty) ? ty : 0) + (fy - sRect.top) * (1 - ratio);
+    scale = nextScale;
+    applyTransform();
+  };
+
+  zoomOutBtn.addEventListener("click", () => zoomAt(1 / 1.25));
+  zoomInBtn.addEventListener("click", () => zoomAt(1.25));
+  zoomReadoutBtn.addEventListener("click", resetFit);
+  fitBtn.addEventListener("click", resetFit);
+
+  viewport.addEventListener(
+    "wheel",
+    (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const factor = ev.deltaY < 0 ? 1.16 : 1 / 1.16;
+      zoomAt(factor, ev.clientX, ev.clientY);
+    },
+    { passive: false }
+  );
+
+  let dragState = null;
+  viewport.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0 && ev.button !== 1) return;
+    dragState = {
+      pointerId: ev.pointerId,
+      startX: ev.clientX,
+      startY: ev.clientY,
+      origTx: tx,
+      origTy: ty,
+      captured: false,
+    };
+  });
+  viewport.addEventListener("pointermove", (ev) => {
+    if (!dragState || ev.pointerId !== dragState.pointerId) return;
+    const dx = ev.clientX - dragState.startX;
+    const dy = ev.clientY - dragState.startY;
+    if (!dragState.captured && Math.hypot(dx, dy) >= 4) {
+      dragState.captured = true;
+      viewport.classList.add("is-panning");
+      try { viewport.setPointerCapture(ev.pointerId); } catch (_) {}
+    }
+    if (dragState.captured) {
+      tx = dragState.origTx + dx;
+      ty = dragState.origTy + dy;
+      applyTransform();
+    }
+  });
+  const endLightboxDrag = (ev) => {
+    if (!dragState || (ev && ev.pointerId !== dragState.pointerId)) return;
+    if (dragState.captured) {
+      try { viewport.releasePointerCapture(dragState.pointerId); } catch (_) {}
+    }
+    viewport.classList.remove("is-panning");
+    dragState = null;
+  };
+  viewport.addEventListener("pointerup", endLightboxDrag);
+  viewport.addEventListener("pointercancel", endLightboxDrag);
+  viewport.addEventListener("dblclick", resetFit);
+
+  surfaceBtn.addEventListener("click", async () => {
+    surfaceTheme = surfaceTheme === "light" ? "dark" : "light";
+    surfaceBtn.textContent = surfaceTheme === "light" ? "☀ Paper" : "☾ Slate";
+    viewport.classList.toggle("is-paper-surface", surfaceTheme === "light");
+    viewport.classList.toggle("is-slate-surface", surfaceTheme !== "light");
+    const fresh = resolveSvgMarkup(surfaceTheme);
+    if (fresh) {
+      const irb = await loadObsidianIrbShieldFailClosed(app);
+      if (!irb.corruptError) {
+        currentRawSvg = scrubObsidianShareTextWithIrb(fresh, irb);
+        mountCurrentSvg(currentRawSvg);
+      }
+    }
+  });
+
+  copySvgBtn.addEventListener("click", async () => {
+    const irb = await loadObsidianIrbShieldFailClosed(app);
+    if (irb.corruptError) {
+      showWindowAwareNotice(d, "⛔ Fail-Closed IRB Shield Block: " + irb.corruptError);
+      return;
+    }
+    const clean = scrubObsidianShareTextWithIrb(currentRawSvg, irb);
+    await copyTextInHostWindow(d, clean);
+    showWindowAwareNotice(d, "📋 Copied vector SVG markup to clipboard.", 2600);
+  });
+
+  saveSvgBtn.addEventListener("click", () => {
+    void downloadObsidianChartSvg(app, d, currentRawSvg, meta.fileNameBase);
+  });
+
+  savePngBtn.addEventListener("click", async () => {
+    const irb = await loadObsidianIrbShieldFailClosed(app);
+    if (irb.corruptError) {
+      showWindowAwareNotice(d, "⛔ Fail-Closed IRB Shield Block: " + irb.corruptError);
+      return;
+    }
+    try {
+      const clean = scrubObsidianShareTextWithIrb(currentRawSvg, irb);
+      const bgHex = surfaceTheme === "light" ? "#f8fafc" : "#070b14";
+      const pngBlob = await rasterizeSvgMarkupToPngBlob(d, clean, 2, bgHex);
+      const UrlCtor = (win && win.URL) || URL;
+      const url = UrlCtor.createObjectURL(pngBlob);
+      const cleanFn = sanitizeChartBaseName(scrubObsidianShareTextWithIrb(meta.fileNameBase, irb)) + ".png";
+      const a = d.createElement("a");
+      a.href = url;
+      a.download = cleanFn;
+      d.body.appendChild(a);
+      a.click();
+      d.body.removeChild(a);
+      setTimeout(() => {
+        try { UrlCtor.revokeObjectURL(url); } catch (_) {}
+      }, 1600);
+      showWindowAwareNotice(d, "🖼️ Exported 2× Retina PNG: " + cleanFn, 2800);
+    } catch (err) {
+      showWindowAwareNotice(d, "PNG export error: " + String((err && err.message) || err));
+    }
+  });
+
+  shareBtn.addEventListener("click", () => {
+    void stageObsidianChartToShareKit(app, d, currentRawSvg, meta);
+  });
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    if (win && typeof win.removeEventListener === "function") {
+      try { win.removeEventListener("keydown", onKey, true); } catch (_) {}
+      try { win.removeEventListener("pagehide", close, false); } catch (_) {}
+    }
+    if (backdrop.__aaCloseChartLightbox === close) backdrop.__aaCloseChartLightbox = null;
+    if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+  };
+  backdrop.__aaCloseChartLightbox = close;
+
+  const onKey = (ev) => {
+    if (!ev) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+      close();
+    } else if ((ev.key === "=" || ev.key === "+") && !ev.metaKey && !ev.ctrlKey) {
+      ev.preventDefault();
+      zoomAt(1.22);
+    } else if (ev.key === "-" && !ev.metaKey && !ev.ctrlKey) {
+      ev.preventDefault();
+      zoomAt(1 / 1.22);
+    } else if (ev.key === "0" && !ev.metaKey && !ev.ctrlKey) {
+      ev.preventDefault();
+      resetFit();
+    }
+  };
+  if (win && typeof win.addEventListener === "function") {
+    win.addEventListener("keydown", onKey, true);
+    win.addEventListener("pagehide", close, false);
+  }
+  closeBtn.addEventListener("click", close);
+  backdrop.addEventListener("click", (ev) => {
+    if (ev.target === backdrop) close();
+  });
+  return { close };
+}
+
+function enhanceAporiaChartStage(app, stageEl, opts) {
+  if (!stageEl || typeof stageEl.querySelector !== "function") return null;
+  if (opts && typeof opts === "object") {
+    stageEl.__aaChartMeta = Object.assign({}, stageEl.__aaChartMeta || {}, opts);
+  }
+  const svgEl = stageEl.querySelector("svg");
+  if (!isEligibleAnalyticalChartSvg(svgEl)) return null;
+  const doc = stageEl.ownerDocument || (typeof document !== "undefined" ? document : null);
+  if (!doc) return null;
+  const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
+
+  stageEl.classList.add("aa-chart-stage-enhanced");
+
+  let st = stageEl.__aaChartZoomState;
+  if (!st) {
+    st = { scale: 1, tx: 0, ty: 0, readoutBtn: null, suppressClickUntil: 0 };
+    stageEl.__aaChartZoomState = st;
+  }
+
+  const applyInlineTransform = () => {
+    const zoomed = Math.abs(st.scale - 1) > 0.01 || Math.hypot(st.tx, st.ty) > 1.5;
+    stageEl.style.setProperty("--aa-cz-tx", st.tx.toFixed(1) + "px");
+    stageEl.style.setProperty("--aa-cz-ty", st.ty.toFixed(1) + "px");
+    stageEl.style.setProperty("--aa-cz-scale", st.scale.toFixed(4));
+    stageEl.classList.toggle("is-aa-zoomed", zoomed);
+    if (st.readoutBtn) {
+      st.readoutBtn.textContent = Math.round(st.scale * 100) + "%";
+      st.readoutBtn.classList.toggle("is-active", zoomed);
+    }
+  };
+
+  const resetInlineZoom = () => {
+    st.scale = 1;
+    st.tx = 0;
+    st.ty = 0;
+    applyInlineTransform();
+  };
+
+  const zoomInlineAt = (factor, focalClientX, focalClientY, snapToOne) => {
+    const nextScale = Math.max(0.65, Math.min(5.0, st.scale * factor));
+    if (snapToOne && nextScale <= 1.02 && factor < 1) {
+      resetInlineZoom();
+      return;
+    }
+    if (Math.abs(nextScale - st.scale) < 0.0005) return;
+    const rect = stageEl.getBoundingClientRect();
+    const curSvg = stageEl.querySelector("svg");
+    const sRect = curSvg ? curSvg.getBoundingClientRect() : rect;
+    const fx = Number.isFinite(focalClientX) ? focalClientX : rect.left + rect.width / 2;
+    const fy = Number.isFinite(focalClientY) ? focalClientY : rect.top + rect.height / 2;
+    const ratio = nextScale / st.scale;
+    st.tx = (Number.isFinite(st.tx) ? st.tx : 0) + (fx - sRect.left) * (1 - ratio);
+    st.ty = (Number.isFinite(st.ty) ? st.ty : 0) + (fy - sRect.top) * (1 - ratio);
+    st.scale = nextScale;
+    applyInlineTransform();
+  };
+
+  let existingHud = null;
+  const children = stageEl.children || [];
+  for (let i = 0; i < children.length; i++) {
+    if (children[i] && children[i].classList && children[i].classList.contains("aa-chart-hover-actions")) {
+      existingHud = children[i];
+      break;
+    }
+  }
+
+  if (!existingHud) {
+    st.scale = 1;
+    st.tx = 0;
+    st.ty = 0;
+    const hud = doc.createElement("div");
+    hud.className = "aa-chart-hover-actions";
+
+    const mkBtn = (cls, text, tip, onClick) => {
+      const b = doc.createElement("button");
+      b.type = "button";
+      b.className = "aa-chart-hud-btn" + (cls ? " " + cls : "");
+      b.textContent = text;
+      b.setAttribute("aria-label", tip);
+      b.setAttribute("data-tooltip-position", "top");
+      b.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        onClick(ev);
+      });
+      hud.appendChild(b);
+      return b;
+    };
+
+    mkBtn("", "−", "Zoom out inline (or Ctrl+Wheel)", () => zoomInlineAt(1 / 1.25, NaN, NaN, true));
+    st.readoutBtn = mkBtn("is-readout", "100%", "Click to reset inline zoom & pan to 100%", () => resetInlineZoom());
+    mkBtn("", "+", "Zoom in inline (then drag to pan)", () => zoomInlineAt(1.25, NaN, NaN, false));
+
+    const sep = doc.createElement("span");
+    sep.className = "aa-chart-hud-sep";
+    hud.appendChild(sep);
+
+    mkBtn("is-popout", "⤢", "Pop out interactive full-screen Chart Lightbox", () => {
+      const curSvg = stageEl.querySelector("svg");
+      const meta = inferChartStageMetadata(stageEl, curSvg);
+      openAporiaChartLightbox(app, Object.assign({}, meta, { sourceEl: stageEl, targetDoc: doc }));
+    });
+    mkBtn("", ".svg", "Export IRB-scrubbed vector .svg", () => {
+      const curSvg = stageEl.querySelector("svg");
+      const meta = inferChartStageMetadata(stageEl, curSvg);
+      const isLight = Boolean(doc.body && doc.body.classList && doc.body.classList.contains("theme-light"));
+      let raw = "";
+      if (meta.getSvgForTheme) {
+        try {
+          const r = meta.getSvgForTheme(isLight ? "light" : "dark", { fullLabels: true });
+          raw = typeof r === "string" ? r : (r && r.svg) || "";
+        } catch (_) {}
+      }
+      if (!raw && curSvg) raw = serializeLiveChartSvg(curSvg, win);
+      if (raw) void downloadObsidianChartSvg(app, doc, raw, meta.fileNameBase);
+    });
+    mkBtn("is-share", "🎁", "Stage active chart (.svg) to Universal Share Kit Cart", () => {
+      const curSvg = stageEl.querySelector("svg");
+      const meta = inferChartStageMetadata(stageEl, curSvg);
+      const isLight = Boolean(doc.body && doc.body.classList && doc.body.classList.contains("theme-light"));
+      let raw = "";
+      if (meta.getSvgForTheme) {
+        try {
+          const r = meta.getSvgForTheme(isLight ? "light" : "dark", { fullLabels: true });
+          raw = typeof r === "string" ? r : (r && r.svg) || "";
+        } catch (_) {}
+      }
+      if (!raw && curSvg) raw = serializeLiveChartSvg(curSvg, win);
+      if (raw) void stageObsidianChartToShareKit(app, doc, raw, meta);
+    });
+
+    stageEl.appendChild(hud);
+    applyInlineTransform();
+  }
+
+  if (!stageEl.__aaChartEventsBound) {
+    stageEl.__aaChartEventsBound = true;
+
+    stageEl.addEventListener(
+      "wheel",
+      (ev) => {
+        const curSvg = stageEl.querySelector("svg");
+        if (!isEligibleAnalyticalChartSvg(curSvg)) return;
+        const isZoomed = Math.abs(st.scale - 1) > 0.01;
+        if (!ev.ctrlKey && !ev.metaKey && !isZoomed) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const factor = ev.deltaY < 0 ? 1.18 : 1 / 1.18;
+        zoomInlineAt(factor, ev.clientX, ev.clientY, !ev.ctrlKey && !ev.metaKey);
+      },
+      { passive: false }
+    );
+
+    let drag = null;
+    stageEl.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0 && ev.button !== 1) return;
+      if (ev.target && typeof ev.target.closest === "function" && ev.target.closest(".aa-chart-hover-actions")) return;
+      const curSvg = stageEl.querySelector("svg");
+      if (!isEligibleAnalyticalChartSvg(curSvg)) return;
+      drag = {
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        origTx: st.tx,
+        origTy: st.ty,
+        panning: false,
+      };
+    });
+
+    stageEl.addEventListener("pointermove", (ev) => {
+      if (!drag || ev.pointerId !== drag.pointerId) return;
+      const dx = ev.clientX - drag.startX;
+      const dy = ev.clientY - drag.startY;
+      if (!drag.panning && Math.hypot(dx, dy) >= 5) {
+        drag.panning = true;
+        stageEl.classList.add("is-aa-panning");
+        try { stageEl.setPointerCapture(ev.pointerId); } catch (_) {}
+      }
+      if (drag.panning) {
+        st.tx = drag.origTx + dx;
+        st.ty = drag.origTy + dy;
+        applyInlineTransform();
+      }
+    });
+
+    const endInlineDrag = (ev) => {
+      if (!drag || (ev && ev.pointerId !== drag.pointerId)) return;
+      if (drag.panning) {
+        st.suppressClickUntil = Date.now() + 90;
+        try { stageEl.releasePointerCapture(drag.pointerId); } catch (_) {}
+      }
+      stageEl.classList.remove("is-aa-panning");
+      drag = null;
+    };
+    stageEl.addEventListener("pointerup", endInlineDrag);
+    stageEl.addEventListener("pointercancel", endInlineDrag);
+
+    stageEl.addEventListener(
+      "click",
+      (ev) => {
+        if (st.suppressClickUntil > Date.now()) {
+          st.suppressClickUntil = 0;
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+        }
+      },
+      true
+    );
+
+    stageEl.addEventListener("dblclick", (ev) => {
+      if (ev.target && typeof ev.target.closest === "function") {
+        if (ev.target.closest(".aa-chart-hover-actions, .qs-hm-cell, .tpt-ego-node, .aa-pipe-svg-node, button, a")) {
+          return;
+        }
+      }
+      const curSvg = stageEl.querySelector("svg");
+      if (!isEligibleAnalyticalChartSvg(curSvg)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const meta = inferChartStageMetadata(stageEl, curSvg);
+      openAporiaChartLightbox(app, Object.assign({}, meta, { sourceEl: stageEl, targetDoc: doc }));
+    });
+  }
+
+  return { resetZoom: resetInlineZoom };
+}
+
+function bindUniversalChartStagesInDoc(doc, app) {
+  if (!doc || typeof doc.querySelectorAll !== "function") return;
+  try {
+    const stages = doc.querySelectorAll(APORIA_CHART_STAGE_SELECTOR);
+    for (let i = 0; i < stages.length; i++) {
+      enhanceAporiaChartStage(app, stages[i]);
+    }
+  } catch (_) {}
+
+  if (doc.__aaChartStagesRev === RIBBON_CONSOLIDATOR_VERSION && typeof doc.__aaChartStagesCleanup === "function") {
+    return;
+  }
+  if (typeof doc.__aaChartStagesCleanup === "function") {
+    try { doc.__aaChartStagesCleanup(); } catch (_) {}
+  }
+
+  const onPointerOver = (ev) => {
+    const t = ev && ev.target;
+    if (!t || typeof t.closest !== "function") return;
+    const hit = t.closest(APORIA_CHART_STAGE_SELECTOR);
+    if (hit) enhanceAporiaChartStage(app, hit);
+  };
+  doc.addEventListener("pointerover", onPointerOver, true);
+  doc.__aaChartStagesRev = RIBBON_CONSOLIDATOR_VERSION;
+  doc.__aaChartStagesCleanup = () => {
+    try { doc.removeEventListener("pointerover", onPointerOver, true); } catch (_) {}
+    delete doc.__aaChartStagesCleanup;
+    delete doc.__aaChartStagesRev;
+  };
+}
+
 function openFrontmatterSchemaModal(app, opts) {
   const o = opts && typeof opts === "object" ? opts : {};
   const modal = new AporiaFrontmatterSchemaModal(app, o);
@@ -14118,6 +14903,9 @@ if (typeof globalThis !== "undefined") {
 module.exports = {
   AporiaFrontmatterSchemaModal,
   openFrontmatterSchemaModal,
+  openAporiaChartLightbox,
+  enhanceAporiaChartStage,
+  bindUniversalChartStagesInDoc,
   ensureFrontmatterPropertyMapLoaded,
   saveFrontmatterPropertyMapToVault,
   ensureSuiteRibbonConsolidator,
