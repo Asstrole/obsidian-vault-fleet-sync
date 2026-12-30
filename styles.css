@@ -2785,11 +2785,13 @@ body.theme-light .vfs-title-block button.vfs-suite-icon-btn.is-suite-fleet { col
 }
 
 .vfs-aa-mark.is-icon-only {
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  min-height: 26px;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
   padding: 0;
+  cursor: pointer;
   justify-content: center;
   border-color: rgba(124, 58, 237, 0.46);
   background: rgba(124, 58, 237, 0.14);
@@ -4172,6 +4174,7 @@ body.theme-light .vfs-guide-kicker {
 
 /* Aporia Atelier Button Specificity Guard */
 button.vfs-aa-mark:not(.clickable-icon) {
+  appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -4201,10 +4204,13 @@ button.vfs-aa-mark:not(.clickable-icon):hover {
 }
 
 button.vfs-aa-mark.is-icon-only:not(.clickable-icon) {
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
   padding: 0;
+  cursor: pointer;
   justify-content: center;
 }
 
@@ -8631,12 +8637,13 @@ button.aa-cart-item-mv:hover {
   overflow: hidden;
 }
 
-.aa-cart-lightbox-bar {
+.aa-cart-lightbox-bar,
+.aa-cart-lightbox-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   padding: 9px 13px;
   border-bottom: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
@@ -8651,16 +8658,49 @@ button.aa-cart-item-mv:hover {
 }
 
 .aa-cart-lightbox-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
   font-size: 12.5px;
   font-weight: 700;
   color: var(--text-normal);
 }
 
+.aa-share-lightbox-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aa-cart-pill.is-ok {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+body.theme-light .aa-cart-pill.is-ok {
+  border-color: rgba(5, 150, 105, 0.42);
+  background: #ecfdf5;
+  color: #047857;
+}
+
 .aa-cart-lightbox-acts {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .aa-cart-lightbox-stage {

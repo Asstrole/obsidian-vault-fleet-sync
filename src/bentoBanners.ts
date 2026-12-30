@@ -550,17 +550,21 @@ export function appendAporiaAtelierMark(
   parent: HTMLElement,
   label: string,
   opts: AporiaAtelierMarkOptions = {}
-): HTMLSpanElement {
+): HTMLElement {
   const { iconOnly = false, inModal = false, cornerStamp = false, pushedRight = false, sealParent } = opts;
   const classes = ["vfs-aa-mark"];
   if (iconOnly) classes.push("is-icon-only");
   if (inModal) classes.push("is-in-modal");
   if (cornerStamp) classes.push("is-corner-stamp");
   if (pushedRight) classes.push("is-pushed-right");
-  const mark = parent.createSpan({ cls: classes.join(" ") });
-  const tipBase = `Aporia Atelier · Scholarly Research Suite — ${label}`;
-  mark.setAttribute("aria-label", tipBase);
+  const mark = parent.createEl("button", {
+    type: "button",
+    cls: classes.join(" "),
+  });
+  const unifiedOrbTip = "Aporia Atelier — Click for Suite Cockpit & Plugins · Right-click for Organon Suite Doctor";
+  mark.setAttribute("aria-label", unifiedOrbTip);
   mark.setAttribute("data-tooltip-position", "top");
+  mark.setAttribute("data-tooltip-delay", "160");
   const theme = parent.ownerDocument.body.classList.contains("theme-light")
     ? "light"
     : "dark";
@@ -613,23 +617,13 @@ export function appendAporiaAtelierMark(
   };
   if (targetCmd) {
     mark.classList.add("is-clickable");
-    mark.setAttribute("role", "button");
-    mark.setAttribute("tabindex", "0");
-    mark.setAttribute(
-      "aria-label",
-      hasCcPlugin
-        ? `${tipBase} · Click to open Command Center`
-        : `${tipBase} · Click to open Quick Guide`
-    );
+    mark.setAttribute("aria-label", unifiedOrbTip);
     const go = (ev: Event): void => {
       ev.preventDefault();
       ev.stopPropagation();
       launchTarget();
     };
     mark.addEventListener("click", go);
-    mark.addEventListener("keydown", (ev: KeyboardEvent) => {
-      if (ev.key === "Enter" || ev.key === " ") go(ev);
-    });
   }
   if (!iconOnly) {
     const sealClasses = ["vfs-aa-corner-seal"];
@@ -639,13 +633,9 @@ export function appendAporiaAtelierMark(
       type: "button",
       cls: sealClasses.join(" "),
     });
-    seal.setAttribute(
-      "aria-label",
-      hasCcPlugin
-        ? `${tipBase} · Click to open Command Center`
-        : `${tipBase} · Click to open Quick Guide`
-    );
+    seal.setAttribute("aria-label", unifiedOrbTip);
     seal.setAttribute("data-tooltip-position", "top");
+    seal.setAttribute("data-tooltip-delay", "160");
     appendSafeSvg(seal, renderAporiaAtelierEmblemSVG(theme, 24));
     seal.addEventListener("click", (ev: MouseEvent) => {
       ev.preventDefault();

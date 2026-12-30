@@ -3670,7 +3670,7 @@
   // ── Universal Share Kit Cart Pure-JS Helpers (IRB Fail-Closed + Pure-JS ZIP) ──
 
   const SHARE_KIT_IRB_BLOCK_PATH_RE =
-    /(?:^|[\\/._-])(?:irb[_-]?local[_-]?only|bug[_-]?feature[_-]?requests|pseudonym(?:s|[_-]?map|[_-]?key)?|participant[_-]?(?:master[_-]?)?(?:key|roster|map)|consent[_-]?(?:key|log|roster)|deident(?:ification)?[_-]?map|master[_-]?(?:key|roster)|private[_-]?accounts|credentials|id_rsa)(?:$|[\\/._-])|\.(?:key|pem|p12|pfx|env)$/i;
+    /(?:^|[\\/._-]+)(?:irb(?:[_-]?key)?[_-]?local[_-]?only|irb[_-]?key|bug[_-]?feature[_-]?requests|pseudonym(?:s|[_-]?map|[_-]?key)?|participant[_-]?(?:master[_-]?)?(?:key|roster|map)|consent[_-]?(?:key|log|roster)|deident(?:ification)?[_-]?map|master[_-]?(?:key|roster)|private[_-]?accounts|credentials|id_rsa)(?:$|[\\/._-])|\.(?:key|pem|p12|pfx|env)$/i;
 
   function isShareKitBlockedIrbPath(rawPath) {
     const s = String(rawPath || "").trim();
@@ -3680,6 +3680,32 @@
 
   function inferShareKitStageMeta(entry) {
     const e = entry && typeof entry === "object" ? entry : {};
+    const explicit = String(e.stageId || "").trim().toLowerCase();
+    if (explicit === "l0" || explicit === "l0-sentinel" || explicit === "l0_sentinel") {
+      return { stageCode: "L0", label: "L0 · Library & Sentinel", tone: "sentinel" };
+    }
+    if (explicit === "l1") {
+      return { stageCode: "L1", label: "L1 · Note-Taker", tone: "notetaker" };
+    }
+    if (explicit === "l1.5" || explicit === "l1_5" || explicit === "l15") {
+      return { stageCode: "L1.5", label: "L1.5 · Qualitative Studio", tone: "qual" };
+    }
+    if (explicit === "l2") {
+      return { stageCode: "L2", label: "L2 · Triage & Visual Book", tone: "triage" };
+    }
+    if (explicit === "l3") {
+      return { stageCode: "L3", label: "L3 · Constellation", tone: "constellation" };
+    }
+    if (explicit === "l3.5" || explicit === "l3_5" || explicit === "l35") {
+      return { stageCode: "L3.5", label: "L3.5 · Evidence Loom", tone: "loom" };
+    }
+    if (explicit === "l4") {
+      return { stageCode: "L4", label: "L4 · Citation Provenance", tone: "provenance" };
+    }
+    if (explicit === "l5" || explicit === "l5-ai" || explicit === "l5_ai" || explicit === "l5-fleet" || explicit === "l5_fleet") {
+      return { stageCode: "L5", label: "L5 · Atelier Organon", tone: "organon" };
+    }
+
     const hint = [
       e.stageId || "",
       e.sourceLabel || "",
@@ -4283,6 +4309,51 @@
   const GUIDE_KBD_RE =
     /^(?:Alt|Ctrl|Cmd|Shift|Meta|Space|Enter|Return|Esc|Escape|Tab|F[1-9]|F1[0-2]|Arrow(?:Up|Down|Left|Right)|[0-9]\s*[–-]\s*[0-9]|j\/k)(?:\+[A-Za-z0-9.…_-]+)*$/i;
 
+  function tokenizeBackticksLinear(str, wrapType, pushCodeOrKbd, tokens) {
+    let i = 0;
+    let textStart = 0;
+    const len = str.length;
+    while (i < len) {
+      if (str.charCodeAt(i) === 96) {
+        let tickCount = 1;
+        while (i + tickCount < len && str.charCodeAt(i + tickCount) === 96) tickCount++;
+        const closer = "`".repeat(tickCount);
+        let j = i + tickCount;
+        let found = -1;
+        while (j <= len - tickCount) {
+          if (
+            str.startsWith(closer, j) &&
+            (j === 0 || str.charCodeAt(j - 1) !== 96) &&
+            (j + tickCount >= len || str.charCodeAt(j + tickCount) !== 96)
+          ) {
+            found = j;
+            break;
+          }
+          j++;
+        }
+        if (found >= 0) {
+          if (i > textStart) {
+            tokens.push({ type: wrapType, value: str.slice(textStart, i) });
+          }
+          let inner = str.slice(i + tickCount, found);
+          if (inner.length >= 2 && inner.startsWith(" ") && inner.endsWith(" ") && inner.trim().length > 0) {
+            inner = inner.slice(1, -1);
+          }
+          pushCodeOrKbd(inner);
+          i = found + tickCount;
+          textStart = i;
+          continue;
+        }
+        i += tickCount;
+        continue;
+      }
+      i++;
+    }
+    if (textStart < len) {
+      tokens.push({ type: wrapType, value: str.slice(textStart) });
+    }
+  }
+
   function tokenizeGuideRichText(rawText) {
     const src = String(rawText == null ? "" : rawText);
     if (!src) return [];
@@ -4291,39 +4362,64 @@
       const isKbd = GUIDE_KBD_RE.test(val.trim()) || /^(?:Alt|Ctrl|Cmd|Shift)\s*\+/i.test(val.trim());
       tokens.push({ type: isKbd ? "kbd" : "code", value: val });
     };
-    const re = /`([^`]+)`|\*\*([^*]+)\*\*/g;
-    let last = 0;
-    let m;
-    while ((m = re.exec(src)) !== null) {
-      if (m.index > last) {
-        tokens.push({ type: "text", value: src.slice(last, m.index) });
+    let i = 0;
+    let textStart = 0;
+    const len = src.length;
+    while (i < len) {
+      if (src.charCodeAt(i) === 96) {
+        let tickCount = 1;
+        while (i + tickCount < len && src.charCodeAt(i + tickCount) === 96) tickCount++;
+        const closer = "`".repeat(tickCount);
+        let j = i + tickCount;
+        let found = -1;
+        while (j <= len - tickCount) {
+          if (
+            src.startsWith(closer, j) &&
+            (j === 0 || src.charCodeAt(j - 1) !== 96) &&
+            (j + tickCount >= len || src.charCodeAt(j + tickCount) !== 96)
+          ) {
+            found = j;
+            break;
+          }
+          j++;
+        }
+        if (found >= 0) {
+          if (i > textStart) {
+            tokens.push({ type: "text", value: src.slice(textStart, i) });
+          }
+          let inner = src.slice(i + tickCount, found);
+          if (inner.length >= 2 && inner.startsWith(" ") && inner.endsWith(" ") && inner.trim().length > 0) {
+            inner = inner.slice(1, -1);
+          }
+          pushCodeOrKbd(inner);
+          i = found + tickCount;
+          textStart = i;
+          continue;
+        }
+        i += tickCount;
+        continue;
       }
-      if (m[1] != null) {
-        pushCodeOrKbd(m[1]);
-      } else if (m[2] != null) {
-        const boldSrc = m[2];
-        if (!boldSrc.includes("`")) {
-          tokens.push({ type: "strong", value: boldSrc });
-        } else {
-          const innerRe = /`([^`]+)`/g;
-          let innerLast = 0;
-          let im;
-          while ((im = innerRe.exec(boldSrc)) !== null) {
-            if (im.index > innerLast) {
-              tokens.push({ type: "strong", value: boldSrc.slice(innerLast, im.index) });
-            }
-            pushCodeOrKbd(im[1]);
-            innerLast = im.index + im[0].length;
+      if (src.charCodeAt(i) === 42 && i + 1 < len && src.charCodeAt(i + 1) === 42) {
+        const closeBold = src.indexOf("**", i + 2);
+        if (closeBold > i + 2) {
+          if (i > textStart) {
+            tokens.push({ type: "text", value: src.slice(textStart, i) });
           }
-          if (innerLast < boldSrc.length) {
-            tokens.push({ type: "strong", value: boldSrc.slice(innerLast) });
+          const boldSrc = src.slice(i + 2, closeBold);
+          if (!boldSrc.includes("`")) {
+            tokens.push({ type: "strong", value: boldSrc });
+          } else {
+            tokenizeBackticksLinear(boldSrc, "strong", pushCodeOrKbd, tokens);
           }
+          i = closeBold + 2;
+          textStart = i;
+          continue;
         }
       }
-      last = m.index + m[0].length;
+      i++;
     }
-    if (last < src.length) {
-      tokens.push({ type: "text", value: src.slice(last) });
+    if (textStart < len) {
+      tokens.push({ type: "text", value: src.slice(textStart) });
     }
     return tokens;
   }
@@ -9799,8 +9895,8 @@
       stageId: "l5-doctor",
       pluginIdObsidian: "atelier-organon",
       pluginIdZotero: "zotero-atelier-organon@asstrole",
-      title: "Organon Suite Doctor (F4) — Triage, Capture Cart v2 & Privacy Guide",
-      subtitle: "Press F4 or click the emerald Stethoscope / [🛒] Cart icons across all 15 UI plugins for $0.00 scoped diagnostics, 160+-selector privacy-blurred snaps, batch Smart Black-out, and zero-login GitHub reporting.",
+      title: "Organon Suite Doctor (F4) — Triage, 2-Compartment [🛒] Atelier Cart & Privacy Guide",
+      subtitle: "Press F4 or click the emerald Stethoscope / [🛒] Cart icons across all 17 UI plugins for $0.00 scoped diagnostics, strict 2-Compartment egress isolation (🎁 Colleague Share Kit vs. 📸 Diagnostic Snaps), 160+-selector privacy-blurred snaps, and zero-login GitHub reporting.",
       tabs: [
         {
           id: "offline-triage",
@@ -9831,7 +9927,7 @@
               heading: "Interactive SCOPE: Picker, Engine Badge & Known-Fix Bar",
               tone: "emerald",
               bullets: [
-                "Press `F4` or click the emerald **Stethoscope** / `[BETA]` badge anywhere. Use `SCOPE:` on `1 · Get Help` to target any of the 16 components while checking the live Engine pill (`🟢 Live AI Ready` or `⚡ $0.00 Offline Rules Engine`) and Known-Fix Pre-Flight strip."
+                "Press `F4` or click the emerald **Stethoscope** / `[BETA]` badge anywhere. Use `SCOPE:` on `1 · Get Help` to target any of the 18 components while checking the live Engine pill (`🟢 Live AI Ready` or `⚡ $0.00 Offline Rules Engine`) and Known-Fix Pre-Flight strip."
               ]
             },
             {
@@ -9866,64 +9962,64 @@
         },
         {
           id: "blur-capture-cart",
-          label: "2 · Blur Veil & Capture Cart v2",
+          label: "2 · 2-Compartment [🛒] Atelier Cart",
           dotDark: "#38bdf8",
           dotLight: "#0284c7",
-          kicker: "TAB 2 · 160+ SELECTOR PRIVACY VEIL · ⊞ 2-COL GRID · ▲/▼ STEP REORDER ([🛒 0/12])",
-          badge: "100% Local Memory",
-          title: "160+-Selector Privacy Blur Veil, 2-Col Grid & Step Reordering",
-          summary: "Capture multi-step workflows across workspaces, popouts, and Zotero dialogs into `[🛒 0/12]` with automatic `160+`-selector DOM blurring, `⊞ 2-Col` gallery view, and `▲/▼` step renumbering.",
+          kicker: "TAB 2 · 🎁 COLLEAGUE SHARE KIT vs. 📸 DIAGNOSTIC SNAPS · STRICT EGRESS ISOLATION ([🛒 N])",
+          badge: "Zero Cross-Bleed",
+          title: "2-Compartment [🛒] Atelier Cart, Visual Peek & 160+-Selector Privacy Veil",
+          summary: "The universal `[🛒 N]` drawer separates local scholarly deliverables (`🎁 Colleague Share Kit` `.zip`/`.md` with `👁️ Visual Peek` & fail-closed IRB Shield) from `📸 Diagnostic Snaps` (`160+`-selector blurred bug screenshots for Suite Doctor / GitHub).",
           diagram: {
             archetype: "four-step-flow",
             tone: "cyan",
-            header: "CLICK 📸 SNAP → 160+ SELECTOR BLUR VEIL → 4 INPUT CHANNELS → ⊞ 2-COL & ▲/▼ CART",
+            header: "🎁 SHARE KIT (LOCAL .ZIP/.MD) ‖ STRICT EGRESS WALL ‖ 📸 DIAGNOSTIC SNAPS (BLUR VEIL → GITHUB)",
             stages: [
-              { kicker: "BLUR VEIL", title: "160+ UI Selectors", line1: "Blurs notes, titles,", line2: "citekeys, SVGs & paths", pill: "Main + All Popouts", tone: "violet" },
-              { kicker: "DSLR SNAP", title: "Eye-Safe Capture", line1: "Electron capturePage /", line2: "Zotero blurred canvas", pill: "Soft Emerald Blink", tone: "emerald" },
-              { kicker: "PASTE / DROP", title: "⚠️ Unredacted Guard", line1: "Snap · 📋 Paste (Ctrl+V)", line2: "Browse · Drag-Drop", pill: "IRB Files Blocked", tone: "cyan" },
-              { kicker: "[🛒 0/12]", title: "⊞ 2-Col & ▲/▼ Steps", line1: "Auto-renumbers 01_..NN_", line2: "& syncs repro captions", pill: "360px–94vw Drawer", tone: "amber" },
+              { kicker: "COMPARTMENT 1", title: "🎁 Colleague Share Kit", line1: "Local .zip & .md bundles", line2: "👁️ Visual Peek · Standalone", pill: "Never Sent to GitHub", tone: "emerald" },
+              { kicker: "COMPARTMENT 2", title: "📸 Diagnostic Snaps", line1: "160+ UI selector blur veil", line2: "Snap · Paste · Blackout", pill: "Never in Share Kits", tone: "violet" },
+              { kicker: "VISUAL PEEK", title: "Inline SVG & Lightbox", line1: "Preview .svg, .qdc, .md", line2: "& ▲/▼ reorder 01_..NN_", pill: "Pure-JS PKZIP .zip", tone: "cyan" },
+              { kicker: "IRB SHIELD", title: "Fail-Closed Guard", line1: "Scrubs active pseudonyms", line2: "& blocks _IRB_Key_Local_Only", pill: "360px–94vw Drawer", tone: "amber" },
             ],
-            footerText: "Every Obsidian & Zotero plugin ships the complete Privacy Blur Veil standalone — even without Organon!",
+            footerText: "Every Obsidian & Zotero plugin operates the 2-Compartment [🛒] Atelier Cart 100% standalone!",
           },
           cards: [
             {
               step: 1,
-              tag: "160+ Veil",
-              heading: "Standalone Multi-Window CSS Privacy Veil Before Capture",
-              tone: "violet",
+              tag: "2 Compartments",
+              heading: "Strict Egress Isolation: 🎁 Colleague Share Kit vs. 📸 Diagnostic Snaps",
+              tone: "emerald",
               bullets: [
-                "Clicking `📸 Snap` hides overlays and activates the `160+`-selector Privacy Blur Veil across main + popout Obsidian windows and all 17 Zotero surfaces — blurring prose, titles, `@citekeys`, filenames, SVG labels, and OS vault paths while keeping UI chrome sharp."
+                "`🎁 Colleague Share Kit` packages IRB-shielded scholarly deliverables (`.zip` with `00_SHARE_KIT_MANIFEST.md` or combined `.md`, `👁️ Visual Peek` lightbox, 100% standalone without Taxonomy Triage) strictly for local colleague sharing — never attached to GitHub issues. `📸 Diagnostic Snaps` holds blurred UI screenshots strictly for Suite Doctor / GitHub."
               ]
             },
             {
               step: 2,
-              tag: "2-Col & Steps",
-              heading: "Responsive ⊞ 2-Col Gallery & ▲/▼ Step Renumbering",
-              tone: "cyan",
+              tag: "160+ Veil",
+              heading: "Standalone Multi-Window CSS Privacy Veil Before Capture",
+              tone: "violet",
               bullets: [
-                "Toggle between `⊞ 2-Col` thumbnail grid and `☰ List` view inside the resizable (`360px–94vw`) **Capture Cart Drawer**, and use `▲` / `▼` to reorder steps with automatic `01_..NN_` filename renumbering."
+                "Clicking `📸 Snap` (`Shift+Click` on `[🛒]`) hides overlays and activates the `160+`-selector Privacy Blur Veil across main + popout Obsidian windows and all Zotero surfaces — blurring prose, titles, `@citekeys`, filenames, SVG labels, and OS vault paths while keeping UI chrome sharp."
               ]
             },
             {
               step: 3,
-              tag: "Unredacted Cue",
-              heading: "Explicit ⚠️ Unredacted Pill on Pasted & Attached Images",
-              tone: "emerald",
+              tag: "2-Col & Steps",
+              heading: "Responsive ⊞ 2-Col Gallery, 👁️ Visual Peek & ▲/▼ Step Renumbering",
+              tone: "cyan",
               bullets: [
-                "External screenshots added via `📋 Paste` (`Ctrl+V`), `📂 Browse Images…`, or drag-and-drop are clearly flagged `⚠️ Unredacted` until redacted via `✨ Smart Black-out` or manual bars."
+                "Inspect inline vector `<svg>`, `.qdc`, Excalidraw, and `.md` deliverables via `👁️ Visual Peek`, toggle `⊞ 2-Col` / `☰ List` in `📸 Diagnostic Snaps`, and use `▲` / `▼` to reorder items with automatic `01_..NN_` manifest renumbering."
               ]
             },
             {
               step: 4,
-              tag: "File Guards",
-              heading: "12 MB Raster Magic-Byte Check & _IRB_Key_Local_Only Block",
+              tag: "IRB Fail-Closed",
+              heading: "Active IRB Pseudonym Scrubbing & _IRB_Key_Local_Only Block",
               tone: "amber",
               bullets: [
-                "Validates PNG/JPEG/WebP/GIF magic headers (`12 MB` cap) and unconditionally blocks `_IRB_Key_Local_Only` or pseudonym-key schema files from ever entering the Cart."
+                "Unconditionally blocks `_IRB_Key_Local_Only` and pseudonym-schema files, aborts fail-closed if a configured IRB key JSON is malformed, scrubs active participant pseudonyms across Share Kit exports, and flags pasted images `⚠️ Unredacted` until redacted."
               ]
             }
           ],
-          tip: "Step captions typed under each Cart screenshot automatically synthesize numbered bug reproduction steps (with Markdown/HTML breakout neutralization)!"
+          tip: "Dual-tone [🛒 N] badges pulse emerald when staging Share Kit deliverables and open directly into whichever compartment you used most recently!"
         },
         {
           id: "blackout-brush",
