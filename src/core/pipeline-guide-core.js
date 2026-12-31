@@ -8,23 +8,59 @@
  * License: MIT
  */
 (function (root, factory) {
+  const isDeadWrapperSafe = (obj) => {
+    try {
+      return Boolean(
+        obj &&
+          typeof Components !== "undefined" &&
+          Components.utils &&
+          typeof Components.utils.isDeadWrapper === "function" &&
+          Components.utils.isDeadWrapper(obj)
+      );
+    } catch (_) {
+      return true;
+    }
+  };
   const api = factory();
+  api._rev = 4;
+  const shouldReplaceLocal = (cur) => !cur || isDeadWrapperSafe(cur) || (Number(cur._rev) || 0) <= api._rev;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
   }
   if (typeof globalThis !== "undefined") {
-    if (!globalThis.AporiaPipelineGuideCore) globalThis.AporiaPipelineGuideCore = api;
+    if (shouldReplaceLocal(globalThis.AporiaPipelineGuideCore)) globalThis.AporiaPipelineGuideCore = api;
   } else if (root && typeof root === "object") {
-    if (!root.AporiaPipelineGuideCore) root.AporiaPipelineGuideCore = api;
+    if (shouldReplaceLocal(root.AporiaPipelineGuideCore)) root.AporiaPipelineGuideCore = api;
   }
   if (typeof window !== "undefined" && window && typeof window === "object") {
     try {
-      if (!window.AporiaPipelineGuideCore) window.AporiaPipelineGuideCore = api;
+      if (shouldReplaceLocal(window.AporiaPipelineGuideCore)) window.AporiaPipelineGuideCore = api;
     } catch (_) {}
   }
-  if (typeof Zotero !== "undefined" && Zotero && (typeof Zotero === "object" || typeof Zotero === "function")) {
+  let zotRef =
+    typeof Zotero !== "undefined" && Zotero && (typeof Zotero === "object" || typeof Zotero === "function")
+      ? Zotero
+      : null;
+  if (!zotRef) {
     try {
-      if (!Zotero.AporiaPipelineGuideCore) Zotero.AporiaPipelineGuideCore = api;
+      if (typeof Components !== "undefined" && Components.classes && Components.classes["@zotero.org/Zotero;1"]) {
+        const zSvc = Components.classes["@zotero.org/Zotero;1"].getService(Components.interfaces.nsISupports);
+        zotRef = (zSvc && zSvc.wrappedJSObject) || null;
+      }
+    } catch (_) {}
+  }
+  if (zotRef && (typeof zotRef === "object" || typeof zotRef === "function")) {
+    try {
+      const curZ = zotRef.AporiaPipelineGuideCore;
+      const isBoot = Boolean((root && root._aaIsBootstrapScope === true) || typeof window === "undefined");
+      if (
+        !curZ ||
+        isDeadWrapperSafe(curZ) ||
+        (Number(curZ._rev) || 0) < api._rev ||
+        (isBoot && (Number(curZ._rev) || 0) <= api._rev)
+      ) {
+        zotRef.AporiaPipelineGuideCore = api;
+      }
     } catch (_) {}
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
@@ -3101,11 +3137,25 @@
     ].join("");
   }
 
-  // ── Canonical 16-Component Level Colors & Dynamic Skeuomorphic Capture Cart ─
+  // ── Canonical 41-Component & Mode Visual Catalog + Dynamic Skeuomorphic Capture Cart ─
+
+  const SUITE_COMPONENT_STAGE_SECTIONS = [
+    { layer: "L0", title: "L0 · Library Ingest, Reader, Templates & Hygiene", colorDark: "#f87171", colorLight: "#dc2626" },
+    { layer: "L1", title: "L1 · 9-Slot Semantic Coding, Digest & Tag Tree", colorDark: "#f59e0b", colorLight: "#d97706" },
+    { layer: "L1.5", title: "L1.5 · Qualitative CAQDAS & REFI-QDA", colorDark: "#e879f9", colorLight: "#a21caf" },
+    { layer: "L2", title: "L2 · Triage, Command Center, Radar, Chronicle & Share Kits", colorDark: "#38bdf8", colorLight: "#0369a1" },
+    { layer: "L3", title: "L3 · Constellation Graph & 5-Lens Synthesis Matrix", colorDark: "#a78bfa", colorLight: "#6d28d9" },
+    { layer: "L3.5", title: "L3.5 · Evidence Loom & R&R Rebuttal Studio", colorDark: "#fb923c", colorLight: "#c2410c" },
+    { layer: "L4", title: "L4 · Citation Provenance & Retraction Audit", colorDark: "#fbbf24", colorLight: "#b45309" },
+    { layer: "L5", title: "L5 · AI Workbench, Suite Doctor, Fleet, Schema & Agent MCP", colorDark: "#c084fc", colorLight: "#7e22ce" },
+  ];
 
   const SUITE_COMPONENT_VISUAL_CATALOG = [
+    // ── L0 · Library, Reader, Templates, Hygiene & Living Frontier (6) ──
     {
       id: "taxonomy-zotero-sync",
+      pluginId: "taxonomy-zotero-sync",
+      isPrimaryPlugin: true,
       repo: "obsidian-taxonomy-zotero-sync",
       name: "Zotero Desk",
       platform: "obsidian",
@@ -3113,7 +3163,7 @@
       layer: "L0",
       stageId: "l0",
       pillLabel: "L0 · LIBRARY",
-      role: "3-pane local Zotero sync, in-tab PDF reader, Dual-PDF split & migration",
+      role: "3-pane local :23119 Zotero sync, [‹][›][◧] Inspector rail, Smart Search & ZotLit/ZotFlow migration",
       colorDark: "#f87171",
       colorLight: "#dc2626",
       bgDark: "rgba(248, 113, 113, 0.14)",
@@ -3121,9 +3171,12 @@
       borderDark: "rgba(248, 113, 113, 0.48)",
       borderLight: "#fca5a5",
       glyph: "library",
+      aliases: ["zotero-desk", "taxonomy-zotero-sync-cc", "taxonomy-zotero-sync-collections", "taxonomy-zotero-sync-inspector"],
     },
     {
       id: "zotero-library-sentinel@asstrole",
+      pluginId: "zotero-library-sentinel@asstrole",
+      isPrimaryPlugin: true,
       repo: "zotero-library-sentinel",
       name: "Library Sentinel",
       platform: "zotero",
@@ -3131,7 +3184,7 @@
       layer: "L0",
       stageId: "l0",
       pillLabel: "L0 · SENTINEL",
-      role: "APA 7 sentence-casing, preprint upgrades, Citation Chaser & cohort watch",
+      role: "Zotero hygiene workbench & Item-Pane card: APA 7 title linter, duplicate/tag merger, PDF normalizer & cohort watch",
       colorDark: "#34d399",
       colorLight: "#059669",
       bgDark: "rgba(52, 211, 153, 0.14)",
@@ -3139,9 +3192,94 @@
       borderDark: "rgba(52, 211, 153, 0.48)",
       borderLight: "#6ee7b7",
       glyph: "sentinel",
+      aliases: ["zls-sentinel-window", "sentinel-window.xhtml"],
     },
     {
+      id: "obsidian-living-frontier",
+      pluginId: "taxonomy-zotero-sync",
+      repo: "obsidian-taxonomy-zotero-sync",
+      name: "Living Frontier & Citation Chaser",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L0",
+      stageId: "l0",
+      pillLabel: "L0 · FRONTIER",
+      role: "OpenAlex discovery, Cited-By/References bidirectional snowballing, Shared _Frontier_Inbox intake & batch PDF/note Citation Chaser",
+      colorDark: "#2dd4bf",
+      colorLight: "#0f766e",
+      bgDark: "rgba(45, 212, 191, 0.14)",
+      bgLight: "#ccfbf1",
+      borderDark: "rgba(45, 212, 191, 0.48)",
+      borderLight: "#5eead4",
+      glyph: "frontier",
+      aliases: ["taxonomy-zotero-sync-frontier", "obsidian-citation-chaser"],
+    },
+    {
+      id: "zotero-living-frontier",
+      pluginId: "zotero-library-sentinel@asstrole",
+      repo: "zotero-library-sentinel",
+      name: "Living Frontier & Citation Chaser",
+      platform: "zotero",
+      platformLabel: "Zotero 7–11",
+      layer: "L0",
+      stageId: "l0",
+      pillLabel: "L0 · FRONTIER",
+      role: "OpenAlex discovery, Cited-By/References bidirectional snowballing, 3-mode Shared _Frontier_Inbox intake & batch PDF Citation Chaser",
+      colorDark: "#2dd4bf",
+      colorLight: "#0f766e",
+      bgDark: "rgba(45, 212, 191, 0.14)",
+      bgLight: "#ccfbf1",
+      borderDark: "rgba(45, 212, 191, 0.48)",
+      borderLight: "#5eead4",
+      glyph: "frontier",
+      aliases: ["living-frontier", "citation-chaser"],
+    },
+    {
+      id: "obsidian-library-sentinel",
+      pluginId: "taxonomy-zotero-sync",
+      repo: "obsidian-taxonomy-zotero-sync",
+      name: "Library Sentinel",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L0",
+      stageId: "l0-sentinel",
+      pillLabel: "L0 · SENTINEL",
+      role: "9-tab Obsidian Hygiene Sentinel sidebar & 6-lamp annunciator: APA 7 linter, #tag collision merger & PDF normalizer",
+      colorDark: "#34d399",
+      colorLight: "#059669",
+      bgDark: "rgba(52, 211, 153, 0.14)",
+      bgLight: "#d1fae5",
+      borderDark: "rgba(52, 211, 153, 0.48)",
+      borderLight: "#6ee7b7",
+      glyph: "sentinel",
+      aliases: ["taxonomy-zotero-sync-sentinel", "taxonomy-zotero-sync-sentinel-sidebar"],
+    },
+    {
+      id: "obsidian-zotero-pdf-reader",
+      pluginId: "taxonomy-zotero-sync",
+      repo: "obsidian-taxonomy-zotero-sync",
+      name: "Zotero Desk PDF Reader & Template Studio",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L0",
+      stageId: "l0",
+      pillLabel: "L0 · READER",
+      role: "Native in-tab PDF/media reader, 9-slot highlighting, Dual-PDF Dialectical Split & Visual Import Template Studio",
+      colorDark: "#fb7185",
+      colorLight: "#be123c",
+      bgDark: "rgba(251, 113, 133, 0.14)",
+      bgLight: "#ffe4e6",
+      borderDark: "rgba(251, 113, 133, 0.48)",
+      borderLight: "#fda4af",
+      glyph: "reader",
+      aliases: ["taxonomy-zotero-sync-pdf", "taxonomy-zotero-sync-pdf-annotations", "taxonomy-zotero-sync-media", "obsidian-template-studio", "template-studio"],
+    },
+
+    // ── L1 · 9-Slot Semantic Coding, Digest & Tag Tree (6) ──
+    {
       id: "taxonomy-notetaker",
+      pluginId: "taxonomy-notetaker",
+      isPrimaryPlugin: true,
       repo: "obsidian-taxonomy-notetaker",
       name: "Taxonomy Note-Taker",
       platform: "obsidian",
@@ -3149,7 +3287,7 @@
       layer: "L1",
       stageId: "l1",
       pillLabel: "L1 · CODING",
-      role: "9-slot semantic coding palette, #subcode chips, WCAG auditor & Digest",
+      role: "Keyboard-first 9-slot semantic coding palette (Alt+1..9), Floating Toolbar, Edge Rail, #subcode chips & WCAG auditor",
       colorDark: "#f59e0b",
       colorLight: "#d97706",
       bgDark: "rgba(245, 158, 11, 0.15)",
@@ -3160,6 +3298,8 @@
     },
     {
       id: "zotero-taxonomy-notetaker@asstrole",
+      pluginId: "zotero-taxonomy-notetaker@asstrole",
+      isPrimaryPlugin: true,
       repo: "zotero-taxonomy-notetaker",
       name: "Taxonomy Note-Taker",
       platform: "zotero",
@@ -3167,7 +3307,7 @@
       layer: "L1",
       stageId: "l1",
       pillLabel: "L1 · CODING",
-      role: "Zotero PDF/Note 9-slot highlighter, Nested Tag Tree & CIE76 color snap",
+      role: "Zotero PDF & ProseMirror Note 9-slot highlighter, floating [Ⓐ] Orb, #subcode chips & CIE76 E-Ink color snap",
       colorDark: "#f59e0b",
       colorLight: "#d97706",
       bgDark: "rgba(245, 158, 11, 0.15)",
@@ -3177,7 +3317,89 @@
       glyph: "coding",
     },
     {
+      id: "obsidian-taxonomy-digest",
+      pluginId: "taxonomy-notetaker",
+      repo: "obsidian-taxonomy-notetaker",
+      name: "Taxonomy Digest",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L1",
+      stageId: "l1",
+      pillLabel: "L1 · DIGEST",
+      role: "Interactive 9-slot color-grouped synthesis card builder, citekey page back-links & Dual-Open note/PDF jumps",
+      colorDark: "#f59e0b",
+      colorLight: "#d97706",
+      bgDark: "rgba(245, 158, 11, 0.15)",
+      bgLight: "#fef3c7",
+      borderDark: "rgba(245, 158, 11, 0.50)",
+      borderLight: "#fcd34d",
+      glyph: "digest",
+    },
+    {
+      id: "zotero-taxonomy-digest",
+      pluginId: "zotero-taxonomy-notetaker@asstrole",
+      repo: "zotero-taxonomy-notetaker",
+      name: "Taxonomy Digest",
+      platform: "zotero",
+      platformLabel: "Zotero 7–11",
+      layer: "L1",
+      stageId: "l1",
+      pillLabel: "L1 · DIGEST",
+      role: "Standalone Zotero 9-slot synthesis card builder across collections & libraries with Dual-Open note/PDF jumps",
+      colorDark: "#f59e0b",
+      colorLight: "#d97706",
+      bgDark: "rgba(245, 158, 11, 0.15)",
+      bgLight: "#fef3c7",
+      borderDark: "rgba(245, 158, 11, 0.50)",
+      borderLight: "#fcd34d",
+      glyph: "digest",
+      aliases: ["digest.xhtml", "zotero-digest"],
+    },
+    {
+      id: "obsidian-nested-tag-tree",
+      pluginId: "taxonomy-constellation",
+      repo: "obsidian-taxonomy-constellation",
+      name: "Nested Tag Tree Explorer",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L1",
+      stageId: "l1",
+      pillLabel: "L1 · TAG TREE",
+      role: "Hierarchical #parent/child vault & Zotero tag explorer with OR/AND filtering & 1-click Constellation focus",
+      colorDark: "#f59e0b",
+      colorLight: "#d97706",
+      bgDark: "rgba(245, 158, 11, 0.15)",
+      bgLight: "#fef3c7",
+      borderDark: "rgba(245, 158, 11, 0.50)",
+      borderLight: "#fcd34d",
+      glyph: "tag-tree",
+    },
+    {
+      id: "zotero-nested-tag-tree",
+      pluginId: "zotero-taxonomy-notetaker@asstrole",
+      repo: "zotero-taxonomy-notetaker",
+      name: "Nested Tag Tree Explorer",
+      platform: "zotero",
+      platformLabel: "Zotero 7–11",
+      layer: "L1",
+      stageId: "l1",
+      pillLabel: "L1 · TAG TREE",
+      role: "Standalone Zotero hierarchical #parent/child tag explorer, subtree rename refactor & cross-PDF Gold links",
+      colorDark: "#f59e0b",
+      colorLight: "#d97706",
+      bgDark: "rgba(245, 158, 11, 0.15)",
+      bgLight: "#fef3c7",
+      borderDark: "rgba(245, 158, 11, 0.50)",
+      borderLight: "#fcd34d",
+      glyph: "tag-tree",
+      aliases: ["tag-tree-window.xhtml", "zotero-tag-tree"],
+    },
+
+    // ── L1.5 · Qualitative CAQDAS & REFI-QDA (2) ──
+    {
       id: "qualitative-studio",
+      pluginId: "qualitative-studio",
+      isPrimaryPlugin: true,
       repo: "obsidian-qualitative-studio",
       name: "Qualitative Studio",
       platform: "obsidian",
@@ -3185,7 +3407,7 @@
       layer: "L1.5",
       stageId: "l15",
       pillLabel: "L1.5 · CAQDAS",
-      role: "Plain-Markdown CAQDAS codebook, waveform transcripts, IRB Shield & .qdpx",
+      role: "6-tab Markdown CAQDAS codebook, waveform transcripts, Co-Occurrence Matrix & Sankey, Triangulation, IRB Shield & .qdpx",
       colorDark: "#e879f9",
       colorLight: "#a21caf",
       bgDark: "rgba(232, 121, 249, 0.14)",
@@ -3193,9 +3415,12 @@
       borderDark: "rgba(232, 121, 249, 0.48)",
       borderLight: "#f0abfc",
       glyph: "caqdas",
+      aliases: ["qualitative-studio-workspace", "qualitative-studio-view"],
     },
     {
       id: "zotero-qualitative-studio@asstrole",
+      pluginId: "zotero-qualitative-studio@asstrole",
+      isPrimaryPlugin: true,
       repo: "zotero-qualitative-studio",
       name: "Qualitative Studio",
       platform: "zotero",
@@ -3203,7 +3428,7 @@
       layer: "L1.5",
       stageId: "l15",
       pillLabel: "L1.5 · CAQDAS",
-      role: "Zotero 6-tab CAQDAS codebook, media transcripts, triangulation, IRB Shield & .qdpx",
+      role: "Zotero 6-tab CAQDAS codebook, media transcripts, saturation/co-occurrence matrix, Triangulation, IRB Shield & .qdpx",
       colorDark: "#e879f9",
       colorLight: "#a21caf",
       bgDark: "rgba(232, 121, 249, 0.14)",
@@ -3211,17 +3436,22 @@
       borderDark: "rgba(232, 121, 249, 0.48)",
       borderLight: "#f0abfc",
       glyph: "caqdas",
+      aliases: ["qualitative-window.xhtml", "zqs-studio-window"],
     },
+
+    // ── L2 · Triage, Command Center, Radar, Chronicle & Share Kits (10) ──
     {
       id: "taxonomy-pdf-triage",
+      pluginId: "taxonomy-pdf-triage",
+      isPrimaryPlugin: true,
       repo: "obsidian-taxonomy-triage",
-      name: "Taxonomy Triage & Command Center",
+      name: "Taxonomy Triage",
       platform: "obsidian",
       platformLabel: "Obsidian",
       layer: "L2",
       stageId: "l2",
       pillLabel: "L2 · TRIAGE",
-      role: "Verbatim 9-slot triage, 8-tab Command Center + Package & Share console & Study Chronicle",
+      role: "Verbatim multimodal AI & $0.00 offline 9-slot PDF/EPUB/HTML/transcript triage, Visual Books, OLED briefs & FSRS Anki .apkg",
       colorDark: "#38bdf8",
       colorLight: "#0369a1",
       bgDark: "rgba(56, 189, 248, 0.14)",
@@ -3232,6 +3462,8 @@
     },
     {
       id: "zotero-taxonomy-triage@asstrole",
+      pluginId: "zotero-taxonomy-triage@asstrole",
+      isPrimaryPlugin: true,
       repo: "zotero-taxonomy-triage",
       name: "Taxonomy Triage",
       platform: "zotero",
@@ -3239,7 +3471,7 @@
       layer: "L2",
       stageId: "l2",
       pillLabel: "L2 · TRIAGE",
-      role: "Zotero Command Center, Research Radar, Write Bridge & 350k NotebookLM",
+      role: "Interactive & batch Zotero PDF/EPUB/snapshot/transcript 9-slot triage, Visual Books, FSRS Anki .apkg & :23119 Write Bridge",
       colorDark: "#38bdf8",
       colorLight: "#0369a1",
       bgDark: "rgba(56, 189, 248, 0.14)",
@@ -3247,9 +3479,169 @@
       borderDark: "rgba(56, 189, 248, 0.48)",
       borderLight: "#7dd3fc",
       glyph: "triage",
+      aliases: ["preview.xhtml", "batch.xhtml", "source-picker.xhtml"],
     },
     {
+      id: "obsidian-command-center",
+      pluginId: "taxonomy-pdf-triage",
+      repo: "obsidian-taxonomy-triage",
+      name: "Aporia Command Center",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L2",
+      stageId: "l2",
+      pillLabel: "L2 · CONSOLE",
+      role: "8-tab orchestration console: Cockpit & Team IRR, Palettes, Objectives, Study Packs, Assets, 350k NotebookLM, Analytics & Handyman",
+      colorDark: "#38bdf8",
+      colorLight: "#0369a1",
+      bgDark: "rgba(56, 189, 248, 0.14)",
+      bgLight: "#e0f2fe",
+      borderDark: "rgba(56, 189, 248, 0.48)",
+      borderLight: "#7dd3fc",
+      glyph: "console",
+      aliases: ["taxonomy-command-center", "tpt-command-center"],
+    },
+    {
+      id: "zotero-command-center",
+      pluginId: "zotero-taxonomy-triage@asstrole",
+      repo: "zotero-taxonomy-triage",
+      name: "Aporia Command Center",
+      platform: "zotero",
+      platformLabel: "Zotero 7–11",
+      layer: "L2",
+      stageId: "l2",
+      pillLabel: "L2 · CONSOLE",
+      role: "Standalone Zotero 8-tab console: Cockpit & Team IRR, Palettes, Objectives, Study Packs, Assets, 350k NotebookLM, Analytics & Handyman",
+      colorDark: "#38bdf8",
+      colorLight: "#0369a1",
+      bgDark: "rgba(56, 189, 248, 0.14)",
+      bgLight: "#e0f2fe",
+      borderDark: "rgba(56, 189, 248, 0.48)",
+      borderLight: "#7dd3fc",
+      glyph: "console",
+      aliases: ["command-center.xhtml", "tpt-command-center-window"],
+    },
+    {
+      id: "obsidian-research-radar",
+      pluginId: "taxonomy-pdf-triage",
+      repo: "obsidian-taxonomy-triage",
+      name: "Research Radar",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L2",
+      stageId: "l2",
+      pillLabel: "L2 · RADAR",
+      role: "Right-Sidebar pre-triage objective alignment dossier, 8-lamp annunciator, ego-graph HUD & 9-slot coding ribbon",
+      colorDark: "#22d3ee",
+      colorLight: "#0e7490",
+      bgDark: "rgba(34, 211, 238, 0.14)",
+      bgLight: "#cffafe",
+      borderDark: "rgba(34, 211, 238, 0.48)",
+      borderLight: "#67e8f9",
+      glyph: "radar",
+      aliases: ["taxonomy-research-radar", "tpt-research-radar"],
+    },
+    {
+      id: "zotero-research-radar",
+      pluginId: "zotero-taxonomy-triage@asstrole",
+      repo: "zotero-taxonomy-triage",
+      name: "Research Radar",
+      platform: "zotero",
+      platformLabel: "Zotero 7–11",
+      layer: "L2",
+      stageId: "l2",
+      pillLabel: "L2 · RADAR",
+      role: "Zotero Item-Pane pre-triage alignment dossier, 8-lamp annunciator, ego-graph HUD, 9-slot ribbon & [Orb] Atelier column",
+      colorDark: "#22d3ee",
+      colorLight: "#0e7490",
+      bgDark: "rgba(34, 211, 238, 0.14)",
+      bgLight: "#cffafe",
+      borderDark: "rgba(34, 211, 238, 0.48)",
+      borderLight: "#67e8f9",
+      glyph: "radar",
+    },
+    {
+      id: "obsidian-study-chronicle",
+      pluginId: "taxonomy-pdf-triage",
+      repo: "obsidian-taxonomy-triage",
+      name: "Study Chronicle",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L2",
+      stageId: "l2",
+      pillLabel: "L2 · CHRONICLE",
+      role: "End-to-end L0 → L5 research audit ledger, 8-stage upstream staleness traffic lights, run pinning, Inspect Mode & Visual Peek",
+      colorDark: "#818cf8",
+      colorLight: "#4338ca",
+      bgDark: "rgba(129, 140, 248, 0.14)",
+      bgLight: "#e0e7ff",
+      borderDark: "rgba(129, 140, 248, 0.48)",
+      borderLight: "#a5b4fc",
+      glyph: "chronicle",
+    },
+    {
+      id: "zotero-study-chronicle",
+      pluginId: "zotero-taxonomy-triage@asstrole",
+      repo: "zotero-taxonomy-triage",
+      name: "Study Chronicle",
+      platform: "zotero",
+      platformLabel: "Zotero 7–11",
+      layer: "L2",
+      stageId: "l2",
+      pillLabel: "L2 · CHRONICLE",
+      role: "Zotero L0 → L5 research audit ledger, 8-stage traffic lights, :23119 cross-app Chronicle sync, Inspect Mode & Visual Peek",
+      colorDark: "#818cf8",
+      colorLight: "#4338ca",
+      bgDark: "rgba(129, 140, 248, 0.14)",
+      bgLight: "#e0e7ff",
+      borderDark: "rgba(129, 140, 248, 0.48)",
+      borderLight: "#a5b4fc",
+      glyph: "chronicle",
+    },
+    {
+      id: "obsidian-package-builder",
+      pluginId: "taxonomy-pdf-triage",
+      repo: "obsidian-taxonomy-triage",
+      name: "6-Bay Package Builder & Share Kit",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L2",
+      stageId: "l2",
+      pillLabel: "L2 · PACKAGE",
+      role: "Global Package & Share 6-bay Colleague .zip builder (/01_Codebook/..06_Study_Chronicle/), Co-Author Diff & Mode-1 [🛒] Cart",
+      colorDark: "#34d399",
+      colorLight: "#059669",
+      bgDark: "rgba(52, 211, 153, 0.14)",
+      bgLight: "#d1fae5",
+      borderDark: "rgba(52, 211, 153, 0.48)",
+      borderLight: "#6ee7b7",
+      glyph: "package",
+    },
+    {
+      id: "zotero-package-builder",
+      pluginId: "zotero-taxonomy-triage@asstrole",
+      repo: "zotero-taxonomy-triage",
+      name: "6-Bay Package Builder & Share Kit",
+      platform: "zotero",
+      platformLabel: "Zotero 7–11",
+      layer: "L2",
+      stageId: "l2",
+      pillLabel: "L2 · PACKAGE",
+      role: "Zotero Package & Share 6-bay Colleague .zip builder, Co-Author Diff & Merge, and Mode-1 [🛒] Colleague Share Cart",
+      colorDark: "#34d399",
+      colorLight: "#059669",
+      bgDark: "rgba(52, 211, 153, 0.14)",
+      bgLight: "#d1fae5",
+      borderDark: "rgba(52, 211, 153, 0.48)",
+      borderLight: "#6ee7b7",
+      glyph: "package",
+    },
+
+    // ── L3 · Constellation Graph & 5-Lens Synthesis Matrix (4) ──
+    {
       id: "taxonomy-constellation",
+      pluginId: "taxonomy-constellation",
+      isPrimaryPlugin: true,
       repo: "obsidian-taxonomy-constellation",
       name: "Taxonomy Constellation",
       platform: "obsidian",
@@ -3257,7 +3649,7 @@
       layer: "L3",
       stageId: "l3",
       pillLabel: "L3 · SYNTHESIS",
-      role: "Louvain topic clusters, Swanson A-B-C bridges, UV Blacklight & Tag Tree",
+      role: "Epistemic synthesis graph: Louvain topic clusters, Swanson A-B-C bridges, Dialectical Pairs, Reviewer #2, Drift & Panoramic Murals",
       colorDark: "#a78bfa",
       colorLight: "#6d28d9",
       bgDark: "rgba(167, 139, 250, 0.15)",
@@ -3265,9 +3657,12 @@
       borderDark: "rgba(167, 139, 250, 0.50)",
       borderLight: "#c4b5fd",
       glyph: "constellation",
+      aliases: ["taxonomy-constellation-view"],
     },
     {
       id: "zotero-taxonomy-constellation@asstrole",
+      pluginId: "zotero-taxonomy-constellation@asstrole",
+      isPrimaryPlugin: true,
       repo: "zotero-taxonomy-constellation",
       name: "Taxonomy Constellation",
       platform: "zotero",
@@ -3275,7 +3670,7 @@
       layer: "L3",
       stageId: "l3",
       pillLabel: "L3 · SYNTHESIS",
-      role: "Zotero epistemic synthesis graph, Dialectical Pairs & Reviewer #2 metrics",
+      role: "Zotero epistemic synthesis graph: Louvain clusters, Swanson A-B-C bridges, Dialectical Pairs, Reviewer #2, Drift & Panoramic Murals",
       colorDark: "#a78bfa",
       colorLight: "#6d28d9",
       bgDark: "rgba(167, 139, 250, 0.15)",
@@ -3283,17 +3678,62 @@
       borderDark: "rgba(167, 139, 250, 0.50)",
       borderLight: "#c4b5fd",
       glyph: "constellation",
+      aliases: ["constellation.xhtml", "tct-constellation-window"],
     },
     {
+      id: "obsidian-synthesis-matrix",
+      pluginId: "taxonomy-constellation",
+      repo: "obsidian-taxonomy-constellation",
+      name: "Synthesis Matrix",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L3",
+      stageId: "l3",
+      pillLabel: "L3 · MATRIX",
+      role: "Interactive 5-Lens Obsidian Bases (.base) corpus evidence table, Readiness gauge, 2-way #tier/#prisma/#stance tags & Passage Inspector",
+      colorDark: "#a78bfa",
+      colorLight: "#5b21b6",
+      bgDark: "rgba(167, 139, 250, 0.15)",
+      bgLight: "#ede9fe",
+      borderDark: "rgba(167, 139, 250, 0.50)",
+      borderLight: "#c4b5fd",
+      glyph: "matrix",
+      aliases: ["taxonomy-synthesis-matrix", "synthesis-matrix-base"],
+    },
+    {
+      id: "zotero-synthesis-matrix",
+      pluginId: "zotero-taxonomy-constellation@asstrole",
+      repo: "zotero-taxonomy-constellation",
+      name: "Synthesis Matrix",
+      platform: "zotero",
+      platformLabel: "Zotero 7–11",
+      layer: "L3",
+      stageId: "l3",
+      pillLabel: "L3 · MATRIX",
+      role: "Native Zotero 5-Lens corpus evidence table, live 2-way #tier/*, #prisma/*, #stance/* Zotero tag sync, Readiness gauge & Passage Inspector",
+      colorDark: "#a78bfa",
+      colorLight: "#5b21b6",
+      bgDark: "rgba(167, 139, 250, 0.15)",
+      bgLight: "#ede9fe",
+      borderDark: "rgba(167, 139, 250, 0.50)",
+      borderLight: "#c4b5fd",
+      glyph: "matrix",
+      aliases: ["synthesis-matrix.xhtml", "tct-synthesis-matrix-window"],
+    },
+
+    // ── L3.5 · Evidence Loom & R&R Rebuttal Studio (2) ──
+    {
       id: "evidence-loom",
+      pluginId: "evidence-loom",
+      isPrimaryPlugin: true,
       repo: "obsidian-evidence-loom",
-      name: "Evidence Loom",
+      name: "Evidence Loom & R&R Studio",
       platform: "obsidian",
       platformLabel: "Obsidian",
       layer: "L3.5",
       stageId: "l35",
       pillLabel: "L3.5 · DRAFTING",
-      role: "Outline Loom, N_eff readiness meters, pure-JS .docx/.tex/.typ & R&R Studio",
+      role: "Zero-CLI manuscript outliner, N_eff diversity meters, Layer 4 Pre-Submission Gate, R&R Rebuttal Studio & .docx/.tex/.qmd/.typ compiler",
       colorDark: "#fb923c",
       colorLight: "#c2410c",
       bgDark: "rgba(251, 146, 60, 0.14)",
@@ -3301,17 +3741,20 @@
       borderDark: "rgba(251, 146, 60, 0.48)",
       borderLight: "#fdba74",
       glyph: "loom",
+      aliases: ["evidence-loom-workspace", "evidence-loom-view"],
     },
     {
       id: "zotero-evidence-loom@asstrole",
+      pluginId: "zotero-evidence-loom@asstrole",
+      isPrimaryPlugin: true,
       repo: "zotero-evidence-loom",
-      name: "Evidence Loom",
+      name: "Evidence Loom & R&R Studio",
       platform: "zotero",
       platformLabel: "Zotero 7–11",
       layer: "L3.5",
       stageId: "l35",
       pillLabel: "L3.5 · DRAFTING",
-      role: "Zotero zero-CLI manuscript outliner, N_eff diversity gauge, pure-JS .docx/.tex/.typ & R&R Studio",
+      role: "Zotero zero-CLI manuscript outliner, N_eff diversity gauge, R&R Rebuttal Studio & pure-JS .docx (CSL_CITATION)/.tex/.qmd/.typ compiler",
       colorDark: "#fb923c",
       colorLight: "#c2410c",
       bgDark: "rgba(251, 146, 60, 0.14)",
@@ -3319,9 +3762,14 @@
       borderDark: "rgba(251, 146, 60, 0.48)",
       borderLight: "#fdba74",
       glyph: "loom",
+      aliases: ["loom-window.xhtml", "zel-loom-window"],
     },
+
+    // ── L4 · Citation Provenance & Retraction Audit (2) ──
     {
       id: "citation-provenance",
+      pluginId: "citation-provenance",
+      isPrimaryPlugin: true,
       repo: "obsidian-citation-provenance",
       name: "Citation Provenance Auditor",
       platform: "obsidian",
@@ -3329,7 +3777,7 @@
       layer: "L4",
       stageId: "l4",
       pillLabel: "L4 · AUDIT",
-      role: "Verbatim quote & page auditor, CM6 gutter pills, .docx/.odt & Retractions",
+      role: "Verbatim quote & printed-page auditor, 8-lamp annunciator, CM6 gutter + 1-click Quick-Fix, .docx/.odt audit & Retractions",
       colorDark: "#fbbf24",
       colorLight: "#b45309",
       bgDark: "rgba(251, 191, 36, 0.15)",
@@ -3337,9 +3785,12 @@
       borderDark: "rgba(251, 191, 36, 0.50)",
       borderLight: "#fcd34d",
       glyph: "audit",
+      aliases: ["citation-provenance-audit"],
     },
     {
       id: "zotero-citation-provenance@asstrole",
+      pluginId: "zotero-citation-provenance@asstrole",
+      isPrimaryPlugin: true,
       repo: "zotero-citation-provenance",
       name: "Citation Provenance",
       platform: "zotero",
@@ -3347,7 +3798,7 @@
       layer: "L4",
       stageId: "l4",
       pillLabel: "L4 · AUDIT",
-      role: "Headless PDF quote verification, Retraction Shield & signed certificates",
+      role: "Zotero Audit Window & Item-Pane Shield: headless PDF quote verification, 6-lamp annunciator, .docx/.odt audit & Retractions",
       colorDark: "#fbbf24",
       colorLight: "#b45309",
       bgDark: "rgba(251, 191, 36, 0.15)",
@@ -3355,9 +3806,14 @@
       borderDark: "rgba(251, 191, 36, 0.50)",
       borderLight: "#fcd34d",
       glyph: "audit",
+      aliases: ["audit-window.xhtml", "zcp-audit-window"],
     },
+
+    // ── L5 · AI Workbench, Blueprint Studio, Suite Doctor, Fleet, Schema & Agent MCP (10) ──
     {
       id: "atelier-organon",
+      pluginId: "atelier-organon",
+      isPrimaryPlugin: true,
       repo: "obsidian-atelier-organon",
       name: "Atelier Organon",
       platform: "obsidian",
@@ -3365,7 +3821,7 @@
       layer: "L5",
       stageId: "l5-ai",
       pillLabel: "L5 · WORKBENCH",
-      role: "Multi-model AI workbench, 7-block Blueprint Studio & F4 Suite Doctor",
+      role: "Multi-model AI workbench (BYOK cloud, Ollama/LM Studio & Desktop CLIs), Fast/Frontier/2-Phase router & protected AO_USER zones",
       colorDark: "#c084fc",
       colorLight: "#7e22ce",
       bgDark: "rgba(192, 132, 252, 0.14)",
@@ -3373,9 +3829,12 @@
       borderDark: "rgba(192, 132, 252, 0.50)",
       borderLight: "#d8b4fe",
       glyph: "organon",
+      aliases: ["atelier-organon-view", "atelier-organon-workbench"],
     },
     {
       id: "zotero-atelier-organon@asstrole",
+      pluginId: "zotero-atelier-organon@asstrole",
+      isPrimaryPlugin: true,
       repo: "zotero-atelier-organon",
       name: "Atelier Organon",
       platform: "zotero",
@@ -3383,7 +3842,7 @@
       layer: "L5",
       stageId: "l5-ai",
       pillLabel: "L5 · WORKBENCH",
-      role: "Page-anchored Zotero AI synthesis blueprints & multi-provider workbench",
+      role: "Page-anchored Zotero multi-model AI workbench, PDF/note context grounding & child-note synthesis",
       colorDark: "#c084fc",
       colorLight: "#7e22ce",
       bgDark: "rgba(192, 132, 252, 0.14)",
@@ -3391,9 +3850,88 @@
       borderDark: "rgba(192, 132, 252, 0.50)",
       borderLight: "#d8b4fe",
       glyph: "organon",
+      aliases: ["organon-window.xhtml", "zao-organon-window"],
+    },
+    {
+      id: "obsidian-blueprint-studio",
+      pluginId: "atelier-organon",
+      repo: "obsidian-atelier-organon",
+      name: "Visual Blueprint Studio",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L5",
+      stageId: "l5-ai",
+      pillLabel: "L5 · BLUEPRINT",
+      role: "7-block structured scholarly prompt & synthesis blueprint builder (ao-blueprint-pack-v1) and /blueprints runner",
+      colorDark: "#c084fc",
+      colorLight: "#7e22ce",
+      bgDark: "rgba(192, 132, 252, 0.14)",
+      bgLight: "#f3e8ff",
+      borderDark: "rgba(192, 132, 252, 0.50)",
+      borderLight: "#d8b4fe",
+      glyph: "blueprint",
+    },
+    {
+      id: "zotero-blueprint-studio",
+      pluginId: "zotero-atelier-organon@asstrole",
+      repo: "zotero-atelier-organon",
+      name: "Visual Blueprint Studio",
+      platform: "zotero",
+      platformLabel: "Zotero 7–11",
+      layer: "L5",
+      stageId: "l5-ai",
+      pillLabel: "L5 · BLUEPRINT",
+      role: "Page-anchored Zotero 7-block scholarly synthesis blueprints (ao-blueprint-pack-v1) and multi-provider runner",
+      colorDark: "#c084fc",
+      colorLight: "#7e22ce",
+      bgDark: "rgba(192, 132, 252, 0.14)",
+      bgLight: "#f3e8ff",
+      borderDark: "rgba(192, 132, 252, 0.50)",
+      borderLight: "#d8b4fe",
+      glyph: "blueprint",
+    },
+    {
+      id: "obsidian-suite-doctor",
+      pluginId: "atelier-organon",
+      repo: "obsidian-atelier-organon",
+      name: "Organon Suite Doctor & Capture Cart",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L5",
+      stageId: "l5-doctor",
+      pillLabel: "L5 · DOCTOR",
+      role: "F4 diagnostics, Mode-2 [🛒] Diagnostic Snaps Cart, 160+-selector Privacy Blur Veil, $0 Smart Black-out & GitHub reporter",
+      colorDark: "#34d399",
+      colorLight: "#047857",
+      bgDark: "rgba(52, 211, 153, 0.14)",
+      bgLight: "#d1fae5",
+      borderDark: "rgba(52, 211, 153, 0.48)",
+      borderLight: "#6ee7b7",
+      glyph: "doctor",
+    },
+    {
+      id: "zotero-suite-doctor",
+      pluginId: "zotero-atelier-organon@asstrole",
+      repo: "zotero-atelier-organon",
+      name: "Organon Suite Doctor & Capture Cart",
+      platform: "zotero",
+      platformLabel: "Zotero 7–11",
+      layer: "L5",
+      stageId: "l5-doctor",
+      pillLabel: "L5 · DOCTOR",
+      role: "F4 Zotero diagnostics, Mode-2 [🛒] Diagnostic Snaps Cart, 110+-selector Privacy Veil, $0 Smart Black-out & GitHub reporter",
+      colorDark: "#34d399",
+      colorLight: "#047857",
+      bgDark: "rgba(52, 211, 153, 0.14)",
+      bgLight: "#d1fae5",
+      borderDark: "rgba(52, 211, 153, 0.48)",
+      borderLight: "#6ee7b7",
+      glyph: "doctor",
     },
     {
       id: "vault-fleet-sync",
+      pluginId: "vault-fleet-sync",
+      isPrimaryPlugin: true,
       repo: "obsidian-vault-fleet-sync",
       name: "Vault Fleet Sync",
       platform: "obsidian",
@@ -3401,7 +3939,7 @@
       layer: "L5",
       stageId: "l5-fleet",
       pillLabel: "L5 · FLEET",
-      role: "Multi-vault plugin/theme/hotkey matrix, AES-256 Secret Relay & isolation",
+      role: "Multi-vault sync matrix for plugins, themes, snippets & hotkeys, Per-Vault Study Chronicle Isolation & AES-256-GCM Secret Relay",
       colorDark: "#a78bfa",
       colorLight: "#6d28d9",
       bgDark: "rgba(167, 139, 250, 0.15)",
@@ -3409,17 +3947,39 @@
       borderDark: "rgba(167, 139, 250, 0.50)",
       borderLight: "#c4b5fd",
       glyph: "fleet",
+      aliases: ["vault-fleet-matrix-view"],
+    },
+    {
+      id: "obsidian-yaml-schema",
+      pluginId: "taxonomy-pdf-triage",
+      repo: "obsidian-taxonomy-triage",
+      name: "YAML Property Map & Open Schema",
+      platform: "obsidian",
+      platformLabel: "Obsidian",
+      layer: "L5",
+      stageId: "l5-fleet",
+      pillLabel: "L5 · SCHEMA",
+      role: "Customizable 20-field YAML frontmatter key mapper (Clean / aporia_* / Legacy), Dry-Run Vault Renamer & SCHEMA.md",
+      colorDark: "#a78bfa",
+      colorLight: "#6d28d9",
+      bgDark: "rgba(167, 139, 250, 0.15)",
+      bgLight: "#ede9fe",
+      borderDark: "rgba(167, 139, 250, 0.50)",
+      borderLight: "#c4b5fd",
+      glyph: "schema",
     },
     {
       id: "aporia-atelier-mcp",
+      pluginId: "aporia-atelier-mcp",
+      isPrimaryPlugin: true,
       repo: "aporia-atelier-mcp",
-      name: "Aporia Atelier MCP",
+      name: "Aporia Atelier MCP & NotebookLM MV3",
       platform: "mcp",
       platformLabel: "Python 3.10+ MCP",
       layer: "L5",
       stageId: "l5-fleet",
       pillLabel: "L5 · MCP",
-      role: "33-tool zero-dependency stdio/HTTP MCP server with IRB & secret scrubbing",
+      role: "33-tool zero-dependency stdio/HTTP MCP server + Manifest V3 notebooklm.google.com extension with IRB & secret scrubbing",
       colorDark: "#60a5fa",
       colorLight: "#1d4ed8",
       bgDark: "rgba(96, 165, 250, 0.14)",
@@ -3430,19 +3990,75 @@
     },
   ];
 
-  function resolveComponentVisualSpec(idOrRepoOrLayer, theme) {
+  const COMPONENT_KNOWN_GLYPHS = new Set([
+    "library",
+    "reader",
+    "sentinel",
+    "frontier",
+    "coding",
+    "digest",
+    "tag-tree",
+    "caqdas",
+    "triage",
+    "console",
+    "radar",
+    "chronicle",
+    "package",
+    "constellation",
+    "matrix",
+    "loom",
+    "audit",
+    "organon",
+    "blueprint",
+    "doctor",
+    "fleet",
+    "schema",
+    "mcp",
+    "cockpit",
+  ]);
+
+  function resolveComponentVisualSpec(idOrRepoOrLayer, theme, platformHint) {
     const isLight = theme === "light";
     const key = String(idOrRepoOrLayer || "").trim().toLowerCase();
-    let hit = SUITE_COMPONENT_VISUAL_CATALOG.find(
-      (c) =>
-        c.id.toLowerCase() === key ||
-        c.repo.toLowerCase() === key ||
-        c.stageId.toLowerCase() === key
-    );
+    const plat = String(platformHint || "").trim().toLowerCase();
+    const matchPlat = (c) => !plat || c.platform === plat;
+    let hit = null;
+    if (key) {
+      hit =
+        SUITE_COMPONENT_VISUAL_CATALOG.find((c) => matchPlat(c) && c.id.toLowerCase() === key) ||
+        SUITE_COMPONENT_VISUAL_CATALOG.find((c) => c.id.toLowerCase() === key) ||
+        SUITE_COMPONENT_VISUAL_CATALOG.find(
+          (c) => matchPlat(c) && Array.isArray(c.aliases) && c.aliases.some((a) => a.toLowerCase() === key)
+        ) ||
+        SUITE_COMPONENT_VISUAL_CATALOG.find(
+          (c) => Array.isArray(c.aliases) && c.aliases.some((a) => a.toLowerCase() === key)
+        ) ||
+        SUITE_COMPONENT_VISUAL_CATALOG.find(
+          (c) =>
+            matchPlat(c) &&
+            c.isPrimaryPlugin &&
+            (c.repo.toLowerCase() === key || String(c.pluginId || "").toLowerCase() === key)
+        ) ||
+        SUITE_COMPONENT_VISUAL_CATALOG.find(
+          (c) => c.isPrimaryPlugin && (c.repo.toLowerCase() === key || String(c.pluginId || "").toLowerCase() === key)
+        ) ||
+        SUITE_COMPONENT_VISUAL_CATALOG.find(
+          (c) => matchPlat(c) && (c.repo.toLowerCase() === key || String(c.pluginId || "").toLowerCase() === key)
+        ) ||
+        SUITE_COMPONENT_VISUAL_CATALOG.find(
+          (c) => c.repo.toLowerCase() === key || String(c.pluginId || "").toLowerCase() === key
+        ) ||
+        SUITE_COMPONENT_VISUAL_CATALOG.find((c) => matchPlat(c) && c.isPrimaryPlugin && c.stageId.toLowerCase() === key) ||
+        SUITE_COMPONENT_VISUAL_CATALOG.find((c) => matchPlat(c) && c.stageId.toLowerCase() === key) ||
+        SUITE_COMPONENT_VISUAL_CATALOG.find((c) => c.stageId.toLowerCase() === key);
+    }
     if (!hit) {
       hit =
+        SUITE_COMPONENT_VISUAL_CATALOG.find((c) => matchPlat(c) && c.isPrimaryPlugin && c.layer.toLowerCase() === key) ||
         SUITE_COMPONENT_VISUAL_CATALOG.find((c) => c.layer.toLowerCase() === key) ||
-        SUITE_COMPONENT_VISUAL_CATALOG.find((c) => c.id === "atelier-organon") ||
+        SUITE_COMPONENT_VISUAL_CATALOG.find(
+          (c) => c.id === (plat === "zotero" ? "zotero-atelier-organon@asstrole" : "atelier-organon")
+        ) ||
         SUITE_COMPONENT_VISUAL_CATALOG[0];
     }
     return Object.assign({}, hit, {
@@ -3457,8 +4073,9 @@
     const theme = o.theme === "light" ? "light" : "dark";
     const rawSz = Number(o.size);
     const sz = Number.isFinite(rawSz) ? Math.min(256, Math.max(8, Math.round(rawSz))) : 26;
+    const rawKey = String(glyphOrId || "").trim().toLowerCase();
     const spec = resolveComponentVisualSpec(glyphOrId, theme);
-    const glyph = String(o.glyph || spec.glyph || "organon");
+    const glyph = String(o.glyph || (COMPONENT_KNOWN_GLYPHS.has(rawKey) ? rawKey : spec.glyph) || "organon");
     const rawColor = typeof o.color === "string" ? o.color.trim() : "";
     const c = /^(?:#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}(?:\s*,\s*\d{1,3}){2}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)|var\(--[a-zA-Z0-9_-]+\)|currentColor)$/i.test(rawColor)
       ? rawColor
@@ -3468,22 +4085,48 @@
     let inner = "";
     if (glyph === "library") {
       inner = `<path d="M8 7.5v11M12 6.5v12M16.2 8l2.3 10.5" stroke="${c}" stroke-width="1.9" stroke-linecap="round"/>`;
+    } else if (glyph === "reader") {
+      inner = `<path d="M13 8.2c-1.8-1.1-4.1-1.3-6.2-.8v10.4c2.1-.5 4.4-.3 6.2.8 1.8-1.1 4.1-1.3 6.2-.8V7.4c-2.1-.5-4.4-.3-6.2.8z" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/><line x1="13" y1="8.3" x2="13" y2="18.5" stroke="${c}" stroke-width="1.45"/>`;
     } else if (glyph === "sentinel" || glyph === "audit") {
       inner = `<path d="M13 5.8l6 2.3v4.4c0 3.7-2.5 6.3-6 7.7-3.5-1.4-6-4-6-7.7V8.1l6-2.3z" fill="none" stroke="${c}" stroke-width="1.75" stroke-linejoin="round"/><path d="M10.3 13l1.9 1.9 3.6-3.7" fill="none" stroke="${c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>`;
+    } else if (glyph === "frontier") {
+      inner = `<circle cx="12" cy="12" r="4.8" fill="none" stroke="${c}" stroke-width="1.65"/><line x1="15.5" y1="15.5" x2="19.3" y2="19.3" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/><path d="M12 9.5v5M9.5 12h5" stroke="${c}" stroke-width="1.45" stroke-linecap="round"/>`;
     } else if (glyph === "coding") {
       inner = `<circle cx="9.2" cy="9.5" r="2.2" fill="#fbbf24"/><circle cx="16.8" cy="9.5" r="2.2" fill="#38bdf8"/><circle cx="9.2" cy="16.5" r="2.2" fill="#34d399"/><circle cx="16.8" cy="16.5" r="2.2" fill="#e879f9"/>`;
+    } else if (glyph === "digest") {
+      inner = `<rect x="6.5" y="6.8" width="13" height="3.6" rx="1.1" fill="none" stroke="${c}" stroke-width="1.5"/><rect x="6.5" y="12.2" width="13" height="6.8" rx="1.2" fill="none" stroke="${c}" stroke-width="1.5"/><circle cx="9.2" cy="15.6" r="1.3" fill="#fbbf24"/><line x1="12" y1="15.6" x2="17" y2="15.6" stroke="${c}" stroke-width="1.4" stroke-linecap="round"/>`;
+    } else if (glyph === "tag-tree") {
+      inner = `<circle cx="8.2" cy="8.5" r="1.8" fill="${c}"/><circle cx="17.5" cy="11.5" r="1.7" fill="${c}"/><circle cx="17.5" cy="17.2" r="1.7" fill="${c}"/><path d="M8.2 10.3v6.9h7.4M8.2 11.5h7.4" fill="none" stroke="${c}" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>`;
     } else if (glyph === "caqdas") {
       inner = `<circle cx="8.5" cy="13" r="2.1" fill="${c}"/><circle cx="17.2" cy="8.5" r="2" fill="${c}"/><circle cx="17.2" cy="17.5" r="2" fill="${c}"/><path d="M10.5 12.2l4.8-2.9M10.5 13.8l4.8 2.9" stroke="${c}" stroke-width="1.65" stroke-linecap="round"/>`;
     } else if (glyph === "triage") {
       inner = `<rect x="6.8" y="6.8" width="5.2" height="5.2" rx="1.3" stroke="${c}" stroke-width="1.65" fill="none"/><rect x="14" y="6.8" width="5.2" height="5.2" rx="1.3" stroke="${c}" stroke-width="1.65" fill="none"/><rect x="6.8" y="14" width="5.2" height="5.2" rx="1.3" stroke="${c}" stroke-width="1.65" fill="none"/><circle cx="16.6" cy="16.6" r="2.4" fill="${c}"/>`;
+    } else if (glyph === "console") {
+      inner = `<rect x="6.3" y="6.8" width="13.4" height="12.4" rx="1.8" fill="none" stroke="${c}" stroke-width="1.55"/><line x1="6.3" y1="10.4" x2="19.7" y2="10.4" stroke="${c}" stroke-width="1.35"/><line x1="11.5" y1="10.4" x2="11.5" y2="19.2" stroke="${c}" stroke-width="1.35"/><circle cx="15.6" cy="14.8" r="1.7" fill="${c}"/>`;
+    } else if (glyph === "radar") {
+      inner = `<circle cx="13" cy="13" r="6.3" fill="none" stroke="${c}" stroke-width="1.5"/><circle cx="13" cy="13" r="3.1" fill="none" stroke="${c}" stroke-width="1.2" stroke-opacity="0.75"/><line x1="13" y1="13" x2="17.5" y2="8.8" stroke="${c}" stroke-width="1.65" stroke-linecap="round"/><circle cx="16.8" cy="9.5" r="1.5" fill="${c}"/>`;
+    } else if (glyph === "chronicle") {
+      inner = `<path d="M8.5 6.8h9v12.4h-9z" fill="none" stroke="${c}" stroke-width="1.55" stroke-linejoin="round"/><circle cx="11" cy="10.2" r="1.15" fill="#34d399"/><line x1="13.3" y1="10.2" x2="15.6" y2="10.2" stroke="${c}" stroke-width="1.35" stroke-linecap="round"/><circle cx="11" cy="13" r="1.15" fill="${c}"/><line x1="13.3" y1="13" x2="15.6" y2="13" stroke="${c}" stroke-width="1.35" stroke-linecap="round"/><circle cx="11" cy="15.8" r="1.15" fill="#fbbf24"/><line x1="13.3" y1="15.8" x2="15.6" y2="15.8" stroke="${c}" stroke-width="1.35" stroke-linecap="round"/>`;
+    } else if (glyph === "package") {
+      inner = `<path d="M13 6.3l6.2 3.3v6.8L13 19.7 6.8 16.4V9.6L13 6.3z" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/><path d="M6.8 9.6L13 12.9l6.2-3.3M13 12.9v6.8" fill="none" stroke="${c}" stroke-width="1.45" stroke-linejoin="round"/>`;
     } else if (glyph === "constellation") {
       inner = `<circle cx="13" cy="7.5" r="2.1" fill="${c}"/><circle cx="7.8" cy="16.8" r="2.1" fill="${c}"/><circle cx="18.2" cy="16.8" r="2.1" fill="${c}"/><path d="M13 9.6L8.8 15M13 9.6L17.2 15M9.9 16.8h6.2" stroke="${c}" stroke-width="1.45" stroke-linecap="round"/>`;
+    } else if (glyph === "matrix") {
+      inner = `<rect x="6.3" y="6.8" width="13.4" height="12.4" rx="1.8" fill="none" stroke="${c}" stroke-width="1.55"/><line x1="6.3" y1="11" x2="19.7" y2="11" stroke="${c}" stroke-width="1.25"/><line x1="6.3" y1="15.1" x2="19.7" y2="15.1" stroke="${c}" stroke-width="1.25"/><line x1="11.3" y1="6.8" x2="11.3" y2="19.2" stroke="${c}" stroke-width="1.25"/><circle cx="14.2" cy="8.9" r="1.15" fill="#fde047"/><circle cx="17.1" cy="13.1" r="1.15" fill="#34d399"/><circle cx="14.2" cy="17.1" r="1.15" fill="#f472b6"/>`;
     } else if (glyph === "loom") {
       inner = `<path d="M7 9.2h12M7 13h12M7 16.8h12M10.2 6.8v12.4M15.8 6.8v12.4" stroke="${c}" stroke-width="1.65" stroke-linecap="round"/>`;
+    } else if (glyph === "blueprint") {
+      inner = `<rect x="6.5" y="6.8" width="5.2" height="4.8" rx="1.1" fill="none" stroke="${c}" stroke-width="1.5"/><rect x="14.3" y="6.8" width="5.2" height="4.8" rx="1.1" fill="none" stroke="${c}" stroke-width="1.5"/><rect x="9.5" y="14.4" width="7" height="4.8" rx="1.1" fill="none" stroke="${c}" stroke-width="1.5"/><path d="M9.1 11.6v1.4h7.8v-1.4M13 13v1.4" fill="none" stroke="${c}" stroke-width="1.4" stroke-linecap="round"/>`;
+    } else if (glyph === "doctor") {
+      inner = `<path d="M6.5 13.3h3.1l1.7-3.8 2.8 7 1.8-3.2h3.6" fill="none" stroke="${c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>`;
     } else if (glyph === "fleet") {
       inner = `<rect x="6.5" y="7.5" width="5.5" height="11" rx="1.4" fill="none" stroke="${c}" stroke-width="1.6"/><rect x="14" y="7.5" width="5.5" height="11" rx="1.4" fill="none" stroke="${c}" stroke-width="1.6"/><path d="M12 11h2M12 15h2" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>`;
+    } else if (glyph === "schema") {
+      inner = `<line x1="6.8" y1="9.2" x2="19.2" y2="9.2" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/><circle cx="10.5" cy="9.2" r="1.8" fill="${c}"/><line x1="6.8" y1="13" x2="19.2" y2="13" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/><circle cx="15.8" cy="13" r="1.8" fill="${c}"/><line x1="6.8" y1="16.8" x2="19.2" y2="16.8" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/><circle cx="11.8" cy="16.8" r="1.8" fill="${c}"/>`;
     } else if (glyph === "mcp") {
       inner = `<path d="M9.5 9.2L6.5 13l3 3.8M16.5 9.2l3 3.8-3 3.8M14.2 7.8l-2.4 10.4" fill="none" stroke="${c}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`;
+    } else if (glyph === "cockpit") {
+      inner = `<path d="M6.8 16.5a6.2 6.2 0 0 1 12.4 0" fill="none" stroke="${c}" stroke-width="1.75" stroke-linecap="round"/><line x1="13" y1="16.5" x2="16.3" y2="11.3" stroke="#34d399" stroke-width="1.75" stroke-linecap="round"/><circle cx="13" cy="16.5" r="1.5" fill="${c}"/>`;
     } else {
       inner = `<circle cx="13" cy="13" r="6.2" fill="none" stroke="${c}" stroke-width="1.65"/><path d="M15.6 10.4l-1.5 4.1-4.1 1.5 1.5-4.1 4.1-1.5z" fill="${c}"/>`;
     }
@@ -7526,10 +8169,10 @@
             {
               step: 4,
               tag: "Living Frontier",
-              heading: "Living Frontier Watchlist Export",
+              heading: "Bidirectional Snowballing & Living Frontier Console",
               tone: "violet",
               bullets: [
-                "Switch to the **Living Frontier** tab to generate a structured Markdown status report of emerging preprints, recent cohort additions, and items awaiting peer-reviewed publication."
+                "Open **Living Frontier** (top-level tab in Zotero Desk or Teal console switch in Zotero Library Sentinel) to query OpenAlex by `🎯 Study Seeds`, run 1-click **Forward (`🔗 Cited By`)** and **Backward (`📚 References`)** citation snowballing, filter via the OA Readiness Annunciator, and import directly into any Personal or Shared `_Frontier_Inbox`."
               ]
             }
           ],
@@ -7625,12 +8268,12 @@
           cards: [
             {
               step: 1,
-              tag: "In-Reader",
-              heading: "Right-Click Any Reference Inside Zotero PDF Reader",
+              tag: "In-Reader & Batch",
+              heading: "Right-Click 1–25 References Inside Obsidian or Zotero PDF Readers",
               tone: "cyan",
               bullets: [
-                "Select any reference string (`12+` characters) in a PDF's bibliography and right-click → **Chase Cited Reference (Library Sentinel)…** (or paste lines directly into the **Citation Chaser** tab).",
-                "Offline parser chips immediately preview extracted DOI, arXiv ID, year, and author tokens before you click `Search`."
+                "Select one reference or an entire multi-line bibliography block (`1–25` entries) inside Zotero's PDF Reader, Zotero Desk's in-tab PDF Reader, or any Obsidian Markdown note and right-click → **Chase Cited Reference(s)…**.",
+                "`parseBibliographyBlock` heals wrapped PDF hyphens, flags `$0.00` offline `✓ IN LIBRARY (@citekey)` matches immediately, and enables 1-click **Verify All New (N)** + **Batch Import** with OA PDFs and `dc:relation` citing links."
               ]
             },
             {
@@ -12272,6 +12915,7 @@
     renderStudioGuideBentoLogoSVG,
     renderStudioGuideTabSVG,
     renderDiagramArchetype,
+    SUITE_COMPONENT_STAGE_SECTIONS,
     SUITE_COMPONENT_VISUAL_CATALOG,
     resolveComponentVisualSpec,
     renderComponentLevelIconSVG,

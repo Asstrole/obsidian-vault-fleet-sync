@@ -1,5 +1,10 @@
 import { App, ButtonComponent, Modal, Setting } from "obsidian";
 import {
+  AvionicsRockerElement,
+  createAvionicsRockerSwitch,
+  replaceSettingDropdownWithAvionicsSelect,
+} from "./avionicsUi";
+import {
   appendSafeSvg,
   renderAutoSyncBeaconSVG,
   renderFleetModalHeader,
@@ -106,8 +111,7 @@ export class AutoSyncArmModal extends Modal {
       text: "What to sync automatically",
     });
 
-    let enableNewInput: HTMLInputElement | null = null;
-    let enableNewLabel: HTMLLabelElement | null = null;
+    let enableNewRocker: AvionicsRockerElement | null = null;
     let validationEl: HTMLDivElement | null = null;
     let armBtnRef: ButtonComponent | null = null;
 
@@ -121,12 +125,12 @@ export class AutoSyncArmModal extends Modal {
         }
       }
 
-      if (enableNewInput && enableNewLabel) {
-        enableNewInput.disabled = !draft.communityPlugins;
+      if (enableNewRocker) {
+        enableNewRocker.disabled = !draft.communityPlugins;
         if (!draft.communityPlugins) {
-          enableNewLabel.addClass("is-disabled");
+          enableNewRocker.addClass("is-disabled");
         } else {
-          enableNewLabel.removeClass("is-disabled");
+          enableNewRocker.removeClass("is-disabled");
         }
       }
 
@@ -146,25 +150,27 @@ export class AutoSyncArmModal extends Modal {
       }
     };
 
-    const addCheckbox = (
+    const addRocker = (
       parent: HTMLElement,
       labelText: string,
       initial: boolean,
       onChange: (checked: boolean) => void
-    ): { label: HTMLLabelElement; input: HTMLInputElement } => {
-      const label = parent.createEl("label", { cls: "vfs-inline-toggle" });
-      const input = label.createEl("input", { type: "checkbox" });
-      input.checked = initial;
-      input.addEventListener("change", () => {
-        onChange(input.checked);
-        updateValidation();
+    ): AvionicsRockerElement => {
+      return createAvionicsRockerSwitch(parent, {
+        cls: "vfs-autosync-rocker",
+        label: labelText,
+        value: initial,
+        onLabel: "ON",
+        offLabel: "OFF",
+        onChange: (checked) => {
+          onChange(checked);
+          updateValidation();
+        },
       });
-      label.createSpan({ text: labelText });
-      return { label, input };
     };
 
     const scopeGrid = scopeCard.createDiv({ cls: "vfs-autosync-checkbox-grid" });
-    addCheckbox(
+    addRocker(
       scopeGrid,
       "Community plugins (new and newer versions)",
       draft.communityPlugins,
@@ -172,7 +178,7 @@ export class AutoSyncArmModal extends Modal {
         draft.communityPlugins = checked;
       }
     );
-    const enableNewRow = addCheckbox(
+    enableNewRocker = addRocker(
       scopeGrid,
       "Enable newly pushed plugins in target vaults",
       draft.enableNewPlugins,
@@ -180,10 +186,8 @@ export class AutoSyncArmModal extends Modal {
         draft.enableNewPlugins = checked;
       }
     );
-    enableNewLabel = enableNewRow.label;
-    enableNewInput = enableNewRow.input;
 
-    addCheckbox(
+    addRocker(
       scopeGrid,
       "CSS snippets (new and newer edits)",
       draft.cssSnippets,
@@ -191,7 +195,7 @@ export class AutoSyncArmModal extends Modal {
         draft.cssSnippets = checked;
       }
     );
-    addCheckbox(
+    addRocker(
       scopeGrid,
       "Themes (new and newer versions)",
       draft.themes,
@@ -199,7 +203,7 @@ export class AutoSyncArmModal extends Modal {
         draft.themes = checked;
       }
     );
-    addCheckbox(
+    addRocker(
       scopeGrid,
       "Show sync notifications",
       draft.showToasts,
@@ -212,8 +216,10 @@ export class AutoSyncArmModal extends Modal {
       .setName("Debounce delay")
       .setDesc(
         "Waits this long after the last file write before syncing, so plugin updates settle cleanly."
-      )
-      .addDropdown((dd) => {
+      );
+    replaceSettingDropdownWithAvionicsSelect(
+      debounceSetting,
+      (dd) => {
         const currentStr = String(draft.debounceMs);
         let matched = false;
         for (const opt of DEBOUNCE_CHOICES) {
@@ -227,7 +233,9 @@ export class AutoSyncArmModal extends Modal {
         dd.onChange((val) => {
           draft.debounceMs = Number(val);
         });
-      });
+      },
+      { app: this.app }
+    );
     debounceSetting.settingEl.addClass("vfs-autosync-debounce-setting");
 
     const vaultsCard = contentEl.createDiv({ cls: "vfs-autosync-modal-section" });
@@ -239,29 +247,30 @@ export class AutoSyncArmModal extends Modal {
 
     for (const v of existingVaults) {
       const paused = !v.config.enabledInFleet;
-      const chip = vaultsGrid.createEl("label", {
-        cls: `vfs-secret-vault-chip${
-          paused || !vaultIncluded.get(v.config.path) ? " is-excluded" : ""
-        }`,
-      });
-      const cb = chip.createEl("input", { type: "checkbox" });
-      cb.checked = !paused && Boolean(vaultIncluded.get(v.config.path));
-      cb.disabled = paused;
-      cb.addEventListener("change", () => {
-        vaultIncluded.set(v.config.path, cb.checked);
-        if (cb.checked) {
-          chip.removeClass("is-excluded");
-        } else {
-          chip.addClass("is-excluded");
-        }
-        updateValidation();
-      });
       const suffix = paused
         ? " (paused in fleet roster)"
         : v.isCurrentVault
         ? " (current)"
         : "";
-      chip.createSpan({ text: `${v.config.name}${suffix}` });
+      const isIncluded = !paused && Boolean(vaultIncluded.get(v.config.path));
+      const chip = createAvionicsRockerSwitch(vaultsGrid, {
+        cls: `vfs-secret-vault-chip${paused || !isIncluded ? " is-excluded" : ""}`,
+        compact: true,
+        label: `${v.config.name}${suffix}`,
+        value: isIncluded,
+        disabled: paused,
+        onLabel: "ON",
+        offLabel: paused ? "PAUSED" : "EXCLUDED",
+        onChange: (checked) => {
+          vaultIncluded.set(v.config.path, checked);
+          if (checked) {
+            chip.removeClass("is-excluded");
+          } else {
+            chip.addClass("is-excluded");
+          }
+          updateValidation();
+        },
+      });
     }
 
     validationEl = contentEl.createDiv({ cls: "vfs-error-text" });

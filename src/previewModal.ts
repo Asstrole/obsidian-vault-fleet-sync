@@ -1,4 +1,5 @@
 import { App, ButtonComponent, Modal, Notice, Setting } from "obsidian";
+import { createAvionicsRockerSwitch } from "./avionicsUi";
 import { renderFleetModalHeader } from "./bentoBanners";
 import { openStudioGuideModal } from "./ui/pipeline-guide-ui";
 import {
@@ -123,12 +124,14 @@ export class SyncPreviewModal extends Modal {
     }
 
     if (mode === "mirror") {
-      const label = wrap.createEl("label", { cls: "vfs-inline-toggle" });
-      const cb = label.createEl("input", { type: "checkbox" });
-      cb.checked = Boolean(this.plan.uninstallExtras);
-      cb.addEventListener("change", () => this.switchPlan("mirror", cb.checked));
-      label.createSpan({
-        text: `Also uninstall plugins, snippets, and themes that ${src} doesn't have (otherwise they are only turned off)`,
+      createAvionicsRockerSwitch(wrap, {
+        cls: "vfs-mirror-uninstall-rocker",
+        compact: true,
+        label: `Also uninstall plugins, snippets, and themes that ${src} doesn't have`,
+        value: Boolean(this.plan.uninstallExtras),
+        onLabel: "ON",
+        offLabel: "OFF",
+        onChange: (next) => this.switchPlan("mirror", next),
       });
     }
   }

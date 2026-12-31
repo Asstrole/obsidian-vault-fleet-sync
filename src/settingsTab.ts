@@ -8,6 +8,7 @@ import {
 import type VaultFleetSyncPlugin from "./main";
 import { AddVaultModal, VaultExclusionsModal } from "./previewModal";
 import { DataJsonSyncMode, SecretPreferredBackend } from "./types";
+import { replaceSettingDropdownWithAvionicsSelect } from "./avionicsUi";
 import {
   appendBetaBadge,
   appendSuiteDoctorButton,
@@ -483,12 +484,13 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
       );
     secretEncryptionSetting.settingEl.dataset.settingId = "secretEncryption";
 
-    new Setting(containerEl)
-      .setName("Secret relay encryption backend")
-      .setDesc(
-        "Prefer Electron safeStorage first, then Linux secret-tool with AES-256-GCM. Keys never enter vault folders or command-line arguments."
-      )
-      .addDropdown((dd) =>
+    replaceSettingDropdownWithAvionicsSelect(
+      new Setting(containerEl)
+        .setName("Secret relay encryption backend")
+        .setDesc(
+          "Prefer Electron safeStorage first, then Linux secret-tool with AES-256-GCM. Keys never enter vault folders or command-line arguments."
+        ),
+      (dd) =>
         dd
           .addOption("auto", "Auto (OS keychain)")
           .addOption("safeStorage", "Electron safeStorage")
@@ -498,15 +500,17 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
             state.secretSync.preferredBackend = val as SecretPreferredBackend;
             await this.plugin.saveFleetState();
             this.display();
-          })
-      );
+          }),
+      { app: this.app }
+    );
 
-    new Setting(containerEl)
-      .setName("Plugin settings (data.json) policy")
-      .setDesc(
-        "Controls whether per-plugin data.json files are included during bulk syncs. Sensitive keys (API keys, tokens, secrets, passwords) are automatically scrubbed or preserved."
-      )
-      .addDropdown((dd) =>
+    replaceSettingDropdownWithAvionicsSelect(
+      new Setting(containerEl)
+        .setName("Plugin settings (data.json) policy")
+        .setDesc(
+          "Controls whether per-plugin data.json files are included during bulk syncs. Sensitive keys (API keys, tokens, secrets, passwords) are automatically scrubbed or preserved."
+        ),
+      (dd) =>
         dd
           .addOption("never", "Never (isolate per-vault data.json)")
           .addOption(
@@ -521,8 +525,9 @@ export class VaultFleetSyncSettingTab extends PluginSettingTab {
           .onChange(async (val) => {
             state.syncCategories.dataJsonMode = val as DataJsonSyncMode;
             await this.plugin.saveFleetState();
-          })
-      );
+          }),
+      { app: this.app }
+    );
 
     const isolateChroniclesSetting = new Setting(containerEl)
       .setName("Isolate Study Chronicles & run history per vault")

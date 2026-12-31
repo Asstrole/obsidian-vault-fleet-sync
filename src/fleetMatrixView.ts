@@ -58,6 +58,10 @@ import {
   renderUnifiedHeader,
 } from "./ui/pipeline-guide-ui";
 import {
+  createAvionicsRockerSwitch,
+  createAvionicsSelect,
+} from "./avionicsUi";
+import {
   bindingsEqual,
   findChordCollisions,
   formatHotkeyChord,
@@ -418,32 +422,37 @@ export class FleetMatrixView extends ItemView {
 
     const srcWrap = headerActions.createDiv({ cls: "vfs-source-picker" });
     srcWrap.createSpan({ cls: "vfs-muted", text: "Source vault:" });
-    const srcSelect = srcWrap.createEl("select", { cls: "dropdown" });
-    setTip(
-      srcSelect,
-      "The reference vault. Sync copies from it into the other active vaults, Match source and the hotkeys matrix compare against it, and its column is outlined in every table. Changing it only changes the view. Nothing is written until you sync.",
-      "bottom"
-    );
-    for (const v of existingVaults) {
-      const opt = srcSelect.createEl("option", {
+    createAvionicsSelect(srcWrap, {
+      app: this.app,
+      cls: "vfs-avio-select",
+      compact: true,
+      kicker: "SOURCE",
+      heading: "REFERENCE SOURCE VAULT",
+      ariaLabel: "Reference source vault",
+      tip: "The reference vault. Sync copies from it into the other active vaults, Match source and the hotkeys matrix compare against it, and its column is outlined in every table. Changing it only changes the view. Nothing is written until you sync.",
+      tipPos: "bottom",
+      value: this.selectedSourceVaultPath,
+      options: existingVaults.map((v) => ({
         value: v.config.path,
-        text: v.isCurrentVault ? `${v.config.name} (this vault)` : v.config.name,
-      });
-      if (v.config.path === this.selectedSourceVaultPath) {
-        opt.selected = true;
-      }
-    }
-    srcSelect.addEventListener("change", () => {
-      this.selectedSourceVaultPath = srcSelect.value;
-      this.app.workspace.requestSaveLayout();
-      this.render();
+        label: v.isCurrentVault ? `${v.config.name} (this vault)` : v.config.name,
+        badge: v.isCurrentVault ? "CURRENT" : v.config.profile.toUpperCase(),
+      })),
+      onChange: (val) => {
+        this.selectedSourceVaultPath = val;
+        this.app.workspace.requestSaveLayout();
+        this.render();
+      },
     });
 
     const autoArmed = Boolean(state.autoSync?.enabled);
     const autoPill = headerActions.createEl("button", {
+      type: "button",
       cls: autoArmed
         ? "vfs-autosync-pill is-armed"
         : "vfs-autosync-pill is-off",
+      attr: {
+        "aria-pressed": autoArmed ? "true" : "false",
+      },
     });
     const autoPillIcon = autoPill.createSpan({ cls: "vfs-autosync-pill-icon" });
     appendSafeSvg(
@@ -452,7 +461,11 @@ export class FleetMatrixView extends ItemView {
     );
     autoPill.createSpan({
       cls: autoArmed ? "vfs-autosync-pill-label" : "vfs-autosync-pill-text",
-      text: autoArmed ? "Auto-sync armed" : "Live auto-sync: off",
+      text: "Auto-Sync",
+    });
+    autoPill.createSpan({
+      cls: "vfs-autosync-pill-state",
+      text: autoArmed ? "ARMED" : "OFF",
     });
     setTip(
       autoPill,
@@ -544,38 +557,47 @@ export class FleetMatrixView extends ItemView {
         )
       : [];
 
-    const nav = contentEl.createDiv({ cls: "vfs-tabs" });
+    const nav = contentEl.createDiv({
+      cls: "vfs-tabs",
+      attr: { role: "tablist", "aria-label": "Vault Fleet Sync sections" },
+    });
     const tabs: Array<{ id: MatrixTab; label: string }> = [
       {
         id: "plugins",
-        label: `🧩 Community plugins (${snapshot.plugins.length})`,
+        label: `Plugins (${snapshot.plugins.length})`,
       },
       {
         id: "appearance",
-        label: `🎨 Snippets & themes (${snapshot.snippets.length + snapshot.themes.length})`,
+        label: `Appearance (${snapshot.snippets.length + snapshot.themes.length})`,
       },
       {
         id: "core",
-        label: `⚙️ Core & hotkeys (${snapshot.corePlugins.length} · ${snapshot.hotkeys.length})`,
+        label: "Core & Hotkeys",
       },
       {
         id: "suite",
-        label: "✨ Suite & blueprints",
+        label: "Suite & Blueprints",
       },
       {
         id: "secrets",
-        label: `🔑 Secrets & keys (${secretRows.length})`,
+        label: `Secrets (${secretRows.length})`,
       },
       {
         id: "vaults",
-        label: `🗂️ Vault names & backups (${snapshot.vaults.length})`,
+        label: `Vaults & Backups (${snapshot.vaults.length})`,
       },
     ];
 
     for (const tab of tabs) {
+      const isActive = this.activeTab === tab.id;
       const btn = nav.createEl("button", {
-        cls: `vfs-tab-btn${this.activeTab === tab.id ? " is-active" : ""}`,
+        type: "button",
+        cls: `vfs-tab-btn${isActive ? " is-active" : ""}`,
         text: tab.label,
+        attr: {
+          role: "tab",
+          "aria-selected": isActive ? "true" : "false",
+        },
       });
       btn.addEventListener("click", () => {
         this.activeTab = tab.id;
@@ -1172,9 +1194,14 @@ export class FleetMatrixView extends ItemView {
     ];
 
     for (const opt of filterOpts) {
+      const isActive = this.driftFilter === opt.id;
       const p = pills.createEl("button", {
-        cls: `vfs-pill${this.driftFilter === opt.id ? " is-active" : ""}`,
+        type: "button",
+        cls: `vfs-pill${isActive ? " is-active" : ""}`,
         text: opt.label,
+        attr: {
+          "aria-pressed": isActive ? "true" : "false",
+        },
       });
       p.addEventListener("click", () => {
         this.driftFilter = opt.id;
@@ -3879,25 +3906,21 @@ export class FleetMatrixView extends ItemView {
 
       const cardActions = card.createDiv({ cls: "vfs-vault-card-actions" });
 
-      const toggleLabel = cardActions.createEl("label", {
-        cls: "vfs-inline-toggle",
-      });
-      const cb = toggleLabel.createEl("input", { type: "checkbox" });
-      cb.checked = !isMissing && v.config.enabledInFleet;
-      cb.disabled = v.isCurrentVault || isMissing;
-      cb.addEventListener("change", () => {
-        void (async () => {
-          v.config.enabledInFleet = cb.checked;
-          await this.plugin.saveFleetState();
-          this.render();
-        })();
-      });
-      toggleLabel.createSpan({
-        text: isMissing
-          ? "Missing on disk"
-          : v.config.enabledInFleet
-          ? "Active in fleet"
-          : "Paused",
+      createAvionicsRockerSwitch(cardActions, {
+        cls: "vfs-fleet-rocker",
+        compact: true,
+        label: isMissing ? "Missing on disk" : "Active in fleet",
+        value: !isMissing && v.config.enabledInFleet,
+        onLabel: "ON",
+        offLabel: isMissing ? "MISSING" : "PAUSED",
+        disabled: v.isCurrentVault || isMissing,
+        onChange: (next) => {
+          void (async () => {
+            v.config.enabledInFleet = next;
+            await this.plugin.saveFleetState();
+            this.render();
+          })();
+        },
       });
 
       const rightBtns = cardActions.createDiv({ cls: "vfs-btn-row" });
@@ -3984,19 +4007,23 @@ export class FleetMatrixView extends ItemView {
     );
 
     const bkControls = bkHeader.createDiv({ cls: "vfs-btn-row" });
-    const bkSelect = bkControls.createEl("select", { cls: "dropdown" });
-    for (const v of snapshot.vaults) {
-      const opt = bkSelect.createEl("option", {
+    createAvionicsSelect(bkControls, {
+      app: this.app,
+      cls: "vfs-avio-select",
+      compact: true,
+      kicker: "VAULT",
+      heading: "ROLLBACK SNAPSHOTS VAULT",
+      ariaLabel: "Select vault for rollback snapshots",
+      value: this.selectedBackupVaultPath,
+      options: snapshot.vaults.map((v) => ({
         value: v.config.path,
-        text: v.config.name,
-      });
-      if (v.config.path === this.selectedBackupVaultPath) {
-        opt.selected = true;
-      }
-    }
-    bkSelect.addEventListener("change", () => {
-      this.selectedBackupVaultPath = bkSelect.value;
-      this.render();
+        label: v.config.name,
+        badge: v.isCurrentVault ? "CURRENT" : undefined,
+      })),
+      onChange: (val) => {
+        this.selectedBackupVaultPath = val;
+        this.render();
+      },
     });
 
     if (backups.length > 0) {
@@ -4223,7 +4250,7 @@ export class FleetMatrixView extends ItemView {
       { id: "taxonomy-pdf-triage", layer: "L2", name: "Taxonomy Triage", slug: "Asstrole/obsidian-taxonomy-triage" },
       { id: "taxonomy-constellation", layer: "L3", name: "Taxonomy Constellation", slug: "Asstrole/obsidian-taxonomy-constellation" },
       { id: "evidence-loom", layer: "L3.5", name: "Evidence Loom", slug: "Asstrole/obsidian-evidence-loom" },
-      { id: "citation-provenance", layer: "L4", name: "Citation Provenance Auditor", slug: "Asstrole/obsidian-citation-provenance" },
+      { id: "citation-provenance", layer: "L4", name: "Citation Provenance", slug: "Asstrole/obsidian-citation-provenance" },
       { id: "atelier-organon", layer: "L5", name: "Atelier Organon", slug: "Asstrole/obsidian-atelier-organon" },
       { id: "vault-fleet-sync", layer: "L5", name: "Vault Fleet Sync", slug: "Asstrole/obsidian-vault-fleet-sync" },
     ];
@@ -4538,15 +4565,17 @@ export class FleetMatrixView extends ItemView {
       cls: "vfs-chronicle-shield-desc",
       text: "Keeps each vault's active Study Chronicle and run history (chronicle-history.json) independent across research vaults, even when syncing plugins or data.json.",
     });
-    const chronIsoLabel = chronIsoRow.createEl("label", {
-      cls: "vfs-chronicle-toggle-pill",
-    });
-    const chronIsoCb = chronIsoLabel.createEl("input", { type: "checkbox" });
-    chronIsoCb.checked = isChronIsolated;
-    chronIsoLabel.createSpan({ text: "Isolate per vault" });
-    chronIsoCb.addEventListener("change", () => {
-      state.syncCategories.isolateStudyChroniclesPerVault = chronIsoCb.checked;
-      void this.plugin.saveFleetState().then(() => this.render());
+    createAvionicsRockerSwitch(chronIsoRow, {
+      cls: "vfs-chronicle-rocker",
+      label: "Isolate per vault",
+      value: isChronIsolated,
+      onLabel: "ON",
+      offLabel: "OFF",
+      tip: "Isolate each vault's active Study Chronicle and run history (chronicle-history.json)",
+      onChange: (next) => {
+        state.syncCategories.isolateStudyChroniclesPerVault = next;
+        void this.plugin.saveFleetState().then(() => this.render());
+      },
     });
 
     const suiteRows = scanFleetSuiteAssets(
@@ -4580,15 +4609,19 @@ export class FleetMatrixView extends ItemView {
     for (const row of suiteRows) {
       const tr = sTbody.createEl("tr");
       const tdCh = tr.createEl("td", { cls: "vfs-suite-ch-cell" });
-      const lbl = tdCh.createEl("label", { cls: "vfs-inline-toggle" });
-      const cb = lbl.createEl("input", { type: "checkbox" });
-      cb.checked = this.selectedSuiteChannels.has(row.channelId);
-      cb.addEventListener("change", () => {
-        if (cb.checked) this.selectedSuiteChannels.add(row.channelId);
-        else this.selectedSuiteChannels.delete(row.channelId);
-        suitePreviewBtn.disabled = !sourceVault || this.selectedSuiteChannels.size === 0;
+      createAvionicsRockerSwitch(tdCh, {
+        cls: "vfs-suite-ch-rocker",
+        compact: true,
+        label: row.label,
+        value: this.selectedSuiteChannels.has(row.channelId),
+        onLabel: "ON",
+        offLabel: "OFF",
+        onChange: (next) => {
+          if (next) this.selectedSuiteChannels.add(row.channelId);
+          else this.selectedSuiteChannels.delete(row.channelId);
+          suitePreviewBtn.disabled = !sourceVault || this.selectedSuiteChannels.size === 0;
+        },
       });
-      lbl.createSpan({ cls: "vfs-item-title", text: row.label });
       tdCh.createDiv({ cls: "vfs-suite-ch-desc", text: row.description });
 
       const tdStatus = tr.createEl("td", { cls: "vfs-status-cell" });
@@ -4683,16 +4716,22 @@ export class FleetMatrixView extends ItemView {
     const bpCard = container.createDiv({ cls: "vfs-blueprint-panel" });
     const bpRow = bpCard.createDiv({ cls: "vfs-blueprint-controls" });
     bpRow.createSpan({ cls: "vfs-muted", text: "Target vault for blueprint apply:" });
-    const tgtSelect = bpRow.createEl("select", { cls: "dropdown" });
-    for (const v of existingVaults) {
-      const opt = tgtSelect.createEl("option", {
+    createAvionicsSelect(bpRow, {
+      app: this.app,
+      cls: "vfs-avio-select",
+      compact: true,
+      kicker: "TARGET",
+      heading: "BLUEPRINT TARGET VAULT",
+      ariaLabel: "Target vault for blueprint apply",
+      value: this.blueprintTargetVaultPath,
+      options: existingVaults.map((v) => ({
         value: v.config.path,
-        text: v.config.isolatedVault ? `${v.config.name} (isolated)` : v.config.name,
-      });
-      if (v.config.path === this.blueprintTargetVaultPath) opt.selected = true;
-    }
-    tgtSelect.addEventListener("change", () => {
-      this.blueprintTargetVaultPath = tgtSelect.value;
+        label: v.config.isolatedVault ? `${v.config.name} (isolated)` : v.config.name,
+        badge: v.config.isolatedVault ? "ISOLATED" : v.config.profile.toUpperCase(),
+      })),
+      onChange: (val) => {
+        this.blueprintTargetVaultPath = val;
+      },
     });
 
     const bpTextarea = bpCard.createEl("textarea", {
@@ -4912,51 +4951,63 @@ export class FleetMatrixView extends ItemView {
       }
 
       const tdRole = tr.createEl("td");
-      const roleSel = tdRole.createEl("select", { cls: "dropdown" });
       const roles: Array<{ id: VaultRoleProfile; label: string }> = [
         { id: "full", label: "Full" },
         { id: "lite", label: "Lite" },
         { id: "reference", label: "Reference" },
         { id: "custom", label: "Custom" },
       ];
-      for (const r of roles) {
-        const opt = roleSel.createEl("option", { value: r.id, text: r.label });
-        if (v.config.profile === r.id) opt.selected = true;
-      }
-      roleSel.addEventListener("change", () => {
-        void (async () => {
-          v.config.profile = roleSel.value as VaultRoleProfile;
-          await this.plugin.saveFleetState();
-          this.render();
-        })();
+      createAvionicsSelect(tdRole, {
+        app: this.app,
+        cls: "vfs-avio-select is-role-select",
+        compact: true,
+        heading: `VAULT ROLE · ${v.config.name}`,
+        ariaLabel: `Role preset for ${v.config.name}`,
+        value: v.config.profile,
+        options: roles.map((r) => ({ value: r.id, label: r.label })),
+        onChange: (val) => {
+          void (async () => {
+            v.config.profile = val as VaultRoleProfile;
+            await this.plugin.saveFleetState();
+            this.render();
+          })();
+        },
       });
 
       const tdInh = tr.createEl("td", { cls: "vfs-status-cell" });
-      const inhCb = tdInh.createEl("input", { type: "checkbox" });
-      inhCb.setAttribute("aria-label", `Inherit global policy for ${v.config.name}`);
-      inhCb.checked = v.config.inheritGlobalPolicy !== false;
-      inhCb.addEventListener("change", () => {
-        void (async () => {
-          v.config.inheritGlobalPolicy = inhCb.checked;
-          await this.plugin.saveFleetState();
-          this.render();
-        })();
+      createAvionicsRockerSwitch(tdInh, {
+        cls: "vfs-matrix-rocker",
+        compact: true,
+        label: "Inherit",
+        value: v.config.inheritGlobalPolicy !== false,
+        onLabel: "ON",
+        offLabel: "OFF",
+        tip: `Inherit global policy for ${v.config.name}`,
+        onChange: (next) => {
+          void (async () => {
+            v.config.inheritGlobalPolicy = next;
+            await this.plugin.saveFleetState();
+            this.render();
+          })();
+        },
       });
 
       const tdIso = tr.createEl("td", { cls: "vfs-status-cell" });
-      const isoCb = tdIso.createEl("input", { type: "checkbox" });
-      isoCb.setAttribute("aria-label", `Isolate ${v.config.name} from fleet writes`);
-      isoCb.checked = Boolean(v.config.isolatedVault);
-      setTip(
-        isoCb,
-        "Blocks bulk sync, suite sync, blueprint apply, and auto-sync for this vault."
-      );
-      isoCb.addEventListener("change", () => {
-        void (async () => {
-          v.config.isolatedVault = isoCb.checked;
-          await this.plugin.saveFleetState();
-          this.render();
-        })();
+      createAvionicsRockerSwitch(tdIso, {
+        cls: "vfs-matrix-rocker",
+        compact: true,
+        label: "Shield",
+        value: Boolean(v.config.isolatedVault),
+        onLabel: "ON",
+        offLabel: "OFF",
+        tip: `Isolate ${v.config.name}: blocks bulk sync, suite sync, blueprint apply, and auto-sync for this vault.`,
+        onChange: (next) => {
+          void (async () => {
+            v.config.isolatedVault = next;
+            await this.plugin.saveFleetState();
+            this.render();
+          })();
+        },
       });
 
       const tdEff = tr.createEl("td");
@@ -5077,16 +5128,18 @@ export class FleetMatrixView extends ItemView {
       disabled: boolean,
       onChange: (val: boolean) => Promise<void>
     ): void => {
-      const wrap = togglesRow.createEl("label", {
-        cls: `vfs-inline-toggle${disabled ? " is-disabled" : ""}`,
+      createAvionicsRockerSwitch(togglesRow, {
+        cls: `vfs-secret-relay-rocker${disabled ? " is-disabled" : ""}`,
+        compact: true,
+        label,
+        value: checked,
+        disabled,
+        onLabel: "ON",
+        offLabel: "OFF",
+        onChange: (val) => {
+          void onChange(val);
+        },
       });
-      const cb = wrap.createEl("input", { type: "checkbox" });
-      cb.checked = checked;
-      cb.disabled = disabled;
-      cb.addEventListener("change", () => {
-        void onChange(cb.checked);
-      });
-      wrap.createSpan({ text: label });
     };
 
     makeToggle(
@@ -5412,20 +5465,20 @@ export class FleetMatrixView extends ItemView {
 
     const accessStrip = container.createDiv({ cls: "vfs-secrets-vault-strip" });
     for (const v of snapshot.vaults) {
-      const chip = accessStrip.createEl("label", {
+      createAvionicsRockerSwitch(accessStrip, {
         cls: `vfs-secret-vault-chip${v.config.excludeFromSecrets ? " is-excluded" : ""}`,
-      });
-      const cb = chip.createEl("input", { type: "checkbox" });
-      cb.checked = !v.config.excludeFromSecrets;
-      cb.addEventListener("change", () => {
-        void (async () => {
-          v.config.excludeFromSecrets = !cb.checked;
-          await this.plugin.saveFleetState();
-          this.render();
-        })();
-      });
-      chip.createSpan({
-        text: `${v.config.name}${v.isCurrentVault ? " (Current)" : ""}`,
+        compact: true,
+        label: `${v.config.name}${v.isCurrentVault ? " (Current)" : ""}`,
+        value: !v.config.excludeFromSecrets,
+        onLabel: "ON",
+        offLabel: "EXCLUDED",
+        onChange: (next) => {
+          void (async () => {
+            v.config.excludeFromSecrets = !next;
+            await this.plugin.saveFleetState();
+            this.render();
+          })();
+        },
       });
     }
   }

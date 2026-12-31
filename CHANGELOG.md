@@ -3,6 +3,10 @@
 All notable changes to Vault Fleet Sync are documented here.
 
 
+## [2.0.10] - 2027-01-01
+
+- 100% Wayland zero-<select> custom Avionics selectors, shared createAvionicsSelect Modal Escape-key isolation, 4-Archetype Avionics de-pilling across Fleet Matrix & Snapshot drawers, and 41-module in-suite Component Picker parity.
+
 ## [2.0.9] - 2026-12-31
 
 - Shared Avionics Dual-Open cluster helpers, atomic .tmp/.bak cross-session Atelier Cart persistence with boot self-healing, and upward-flipped Suite Orb menu clearance.

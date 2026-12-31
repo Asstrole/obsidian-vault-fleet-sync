@@ -17,9 +17,11 @@ try {
 const _ownPipeCore = false
   ? null
   : require("../core/pipeline-guide-core.js");
-const pipeCore = (typeof AporiaPipelineGuideCore !== "undefined" && AporiaPipelineGuideCore)
+const pipeCore = (typeof AporiaPipelineGuideCore !== "undefined" &&
+  AporiaPipelineGuideCore &&
+  (Number(AporiaPipelineGuideCore._rev) || 0) > (Number(_ownPipeCore && _ownPipeCore._rev) || 0))
   ? AporiaPipelineGuideCore
-  : _ownPipeCore;
+  : (_ownPipeCore || (typeof AporiaPipelineGuideCore !== "undefined" ? AporiaPipelineGuideCore : null));
 
 const Modal = obsidian.Modal || class ModalFallback {};
 const Notice = obsidian.Notice || function NoticeFallback() {};
@@ -118,7 +120,7 @@ function isTopmostModalInDoc(modalOrEl) {
   if (
     typeof doc.querySelector === "function" &&
     doc.querySelector(
-      ".aa-cart-drawer-backdrop, .aa-cart-lightbox-backdrop, .ao-doc-lightbox-backdrop, .ao-floating-popover, .tpt-layout-popover:not([hidden]), .el-inline-dialog-backdrop, body > .menu"
+      ".aa-avio-popover, .tzs-avio-popover, .aa-cart-drawer-backdrop, .aa-cart-lightbox-backdrop, .ao-doc-lightbox-backdrop, .ao-floating-popover, .tpt-layout-popover:not([hidden]), .el-inline-dialog-backdrop, body > .menu"
     )
   ) {
     return false;
@@ -1726,6 +1728,19 @@ const CANONICAL_SUITE_DOCK_DEFS = [
     tip: "L0 · Library Sentinel — Open Right Sidebar (APA 7, Preprints, Filenames & Hygiene)",
     openMethod: "openSentinelSidebar",
     commandId: "taxonomy-zotero-sync:open-sentinel-sidebar",
+  },
+  {
+    target: "living-frontier",
+    stage: "L0",
+    pluginId: "taxonomy-zotero-sync",
+    viewTypes: ["taxonomy-zotero-sync-cc", "taxonomy-zotero-sync-view"],
+    icon: "search",
+    tone: "radar",
+    label: "Living Frontier",
+    tip: "L0 · Living Frontier & Citation Chaser — Open Bidirectional OpenAlex Discovery & Batch Bibliography Chaser",
+    openMethod: "openCommandCenter",
+    openArg: "frontier",
+    commandId: "taxonomy-zotero-sync:open-living-frontier",
   },
   {
     target: "taxonomy-notetaker",
@@ -9450,6 +9465,118 @@ function appendCaptureCartButton(parent, app, opts) {
 
 // ── Branded Level-Colored Pop-Up Target Component Picker Modal ───────────────
 
+const COMP_PICKER_V2_CSS_REV = "2";
+const COMP_PICKER_V2_CSS_TEXT = [
+  ".modal.aa-comp-picker-modal { width: min(920px, 95vw); max-width: 95vw; }",
+  ".modal.aa-comp-picker-modal .aa-comp-search { width: 270px; }",
+  ".aa-comp-stage-rail { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--background-modifier-border); }",
+  ".aa-comp-stage-kicker { font-family: var(--font-monospace); font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-right: 3px; }",
+  "button.aa-comp-stage-chip:not(.clickable-icon), .aa-comp-stage-chip { display: inline-flex; align-items: center; justify-content: center; height: 24px; min-height: 24px; padding: 0 8px; border-radius: 5.5px; font-family: var(--font-monospace); font-size: 10px; font-weight: 700; letter-spacing: 0.03em; border: 1px solid var(--background-modifier-border); background: var(--background-secondary); color: var(--text-muted); box-shadow: none; cursor: pointer; transition: border-color 120ms ease, background 120ms ease, color 120ms ease; }",
+  "button.aa-comp-stage-chip:not(.clickable-icon):hover, .aa-comp-stage-chip:hover { border-color: var(--aa-stage-chip-c, var(--interactive-accent)); color: var(--text-normal); }",
+  "button.aa-comp-stage-chip.is-active:not(.clickable-icon), .aa-comp-stage-chip.is-active { border-color: var(--aa-stage-chip-c, #a78bfa); background: var(--aa-stage-chip-bg, rgba(167, 139, 250, 0.16)); color: var(--aa-stage-chip-c, var(--text-normal)); }",
+  ".aa-comp-sec-wrap { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }",
+  ".aa-comp-sec-wrap:last-child { margin-bottom: 4px; }",
+  ".aa-comp-sec-head { display: flex; align-items: center; gap: 7px; padding: 2px 2px 1px; }",
+  ".aa-comp-sec-dot { width: 6px; height: 6px; border-radius: 2px; background: var(--aa-sec-c, #a78bfa); flex-shrink: 0; }",
+  ".aa-comp-sec-title { font-family: var(--font-monospace); font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--aa-sec-c, var(--text-normal)); white-space: nowrap; }",
+  ".aa-comp-sec-rule { flex: 1 1 0; height: 1px; background: var(--background-modifier-border); opacity: 0.78; min-width: 16px; }",
+  ".aa-comp-sec-count { font-family: var(--font-monospace); font-size: 9.5px; font-weight: 700; padding: 1px 5.5px; border-radius: 4.5px; border: 1px solid var(--background-modifier-border); background: var(--background-secondary); color: var(--text-muted); flex-shrink: 0; }",
+  ".modal.aa-comp-picker-modal .aa-comp-lvl-pill, button.aa-comp-trigger-btn .aa-comp-lvl-pill, .aa-comp-trigger-btn .aa-comp-lvl-pill, .modal.aa-comp-picker-modal .aa-comp-plat-chip, button.aa-comp-trigger-btn .aa-comp-plat-chip, .aa-comp-trigger-btn .aa-comp-plat-chip, .modal.aa-comp-picker-modal .aa-comp-detected-chip { border-radius: 4.5px; }",
+].join("\n");
+
+function ensureComponentPickerV2Styles(doc) {
+  const d = doc || (typeof document !== "undefined" ? document : null);
+  if (!d || !d.head || typeof d.createElement !== "function") return;
+  let el = typeof d.getElementById === "function" ? d.getElementById("aporia-comp-picker-v2-css") : null;
+  if (!el) {
+    el = d.createElement("style");
+    el.id = "aporia-comp-picker-v2-css";
+    el.setAttribute("data-aa-rev", COMP_PICKER_V2_CSS_REV);
+    el.textContent = COMP_PICKER_V2_CSS_TEXT;
+    d.head.appendChild(el);
+  } else if (el.getAttribute("data-aa-rev") !== COMP_PICKER_V2_CSS_REV) {
+    el.setAttribute("data-aa-rev", COMP_PICKER_V2_CSS_REV);
+    el.textContent = COMP_PICKER_V2_CSS_TEXT;
+  }
+}
+
+function inferObsidianSubModeId(app, opts, targetDoc) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const rawPid = String(o.sourcePluginId || "").trim();
+  const catalog = Array.isArray(pipeCore && pipeCore.SUITE_COMPONENT_VISUAL_CATALOG)
+    ? pipeCore.SUITE_COMPONENT_VISUAL_CATALOG
+    : [];
+  const exactEntry = rawPid ? catalog.find((c) => c && c.id === rawPid) : null;
+  if (exactEntry && !exactEntry.isPrimaryPlugin) {
+    return exactEntry.id;
+  }
+  const srcEl = o.sourceEl && typeof o.sourceEl.closest === "function" ? o.sourceEl : null;
+  const doc = targetDoc || getDoc(srcEl);
+  let candidateId = "";
+  const rawName = String(o.sourcePluginName || "");
+  if (/synthesis\s+matrix/i.test(rawName)) candidateId = "obsidian-synthesis-matrix";
+  else if (/nested\s+tag\s+tree|tag\s+tree\s+explorer/i.test(rawName)) candidateId = "obsidian-nested-tag-tree";
+  else if (/taxonomy\s+digest|\bdigest\b/i.test(rawName)) candidateId = "obsidian-taxonomy-digest";
+  else if (/research\s+radar/i.test(rawName)) candidateId = "obsidian-research-radar";
+  else if (/package\s+builder|share\s+kit/i.test(rawName)) candidateId = "obsidian-package-builder";
+  else if (/study\s+chronicle/i.test(rawName)) candidateId = "obsidian-study-chronicle";
+  else if (/command\s+center|handyman/i.test(rawName)) candidateId = "obsidian-command-center";
+  else if (/living\s+frontier|citation\s+chaser|bibliography\s+chaser/i.test(rawName)) candidateId = "obsidian-living-frontier";
+  else if (/library\s+sentinel/i.test(rawName)) candidateId = "obsidian-library-sentinel";
+  else if (/template\s+studio|pdf\s+reader/i.test(rawName)) candidateId = "obsidian-zotero-pdf-reader";
+  else if (/blueprint\s+studio/i.test(rawName)) candidateId = "obsidian-blueprint-studio";
+  else if (/yaml\s+property\s+map|open\s+schema/i.test(rawName)) candidateId = "obsidian-yaml-schema";
+
+  if (!candidateId && srcEl) {
+    if (srcEl.closest(".tct-bases-matrix-root")) candidateId = "obsidian-synthesis-matrix";
+    else if (srcEl.closest(".tct-tag-tree-modal")) candidateId = "obsidian-nested-tag-tree";
+    else if (srcEl.closest(".tnt-digest-modal, .tnt-digest-root")) candidateId = "obsidian-taxonomy-digest";
+    else if (srcEl.closest(".tpt-radar-browser-modal")) candidateId = "obsidian-research-radar";
+    else if (srcEl.closest(".tzs-tpl-studio-modal")) candidateId = "obsidian-zotero-pdf-reader";
+    else if (srcEl.closest(".tzs-frontier-shell, .tzs-frontier-deck")) candidateId = "obsidian-living-frontier";
+    else if (srcEl.closest(".aa-fm-schema-modal")) candidateId = "obsidian-yaml-schema";
+    else if (srcEl.closest(".tpt-cc-handyman-modal")) candidateId = "obsidian-command-center";
+  }
+  if (!candidateId && doc && typeof doc.querySelector === "function") {
+    if (doc.querySelector(".tct-tag-tree-modal")) candidateId = "obsidian-nested-tag-tree";
+    else if (doc.querySelector(".tnt-digest-modal")) candidateId = "obsidian-taxonomy-digest";
+    else if (doc.querySelector(".aa-fm-schema-modal")) candidateId = "obsidian-yaml-schema";
+    else if (doc.querySelector(".tpt-radar-browser-modal")) candidateId = "obsidian-research-radar";
+    else if (doc.querySelector(".tzs-tpl-studio-modal")) candidateId = "obsidian-zotero-pdf-reader";
+    else if (doc.querySelector(".tpt-cc-handyman-modal")) candidateId = "obsidian-command-center";
+  }
+  if (!candidateId && app && app.workspace && typeof app.workspace.getMostRecentLeaf === "function") {
+    const leaf = app.workspace.getMostRecentLeaf();
+    const vt = leaf && leaf.view && typeof leaf.view.getViewType === "function" ? String(leaf.view.getViewType() || "") : "";
+    const activeTab = String((leaf && leaf.view && leaf.view.activeTab) || "");
+    if (vt === "taxonomy-research-radar" || vt === "tpt-research-radar") candidateId = "obsidian-research-radar";
+    else if (vt === "taxonomy-zotero-sync-sentinel" || vt === "taxonomy-zotero-sync-sentinel-sidebar") candidateId = "obsidian-library-sentinel";
+    else if ((vt === "taxonomy-zotero-sync-cc" || vt === "taxonomy-zotero-sync-view") && /frontier|chaser/i.test(activeTab)) candidateId = "obsidian-living-frontier";
+    else if (vt === "taxonomy-zotero-sync-pdf" || vt === "taxonomy-zotero-sync-pdf-annotations" || vt === "taxonomy-zotero-sync-media") candidateId = "obsidian-zotero-pdf-reader";
+    else if (
+      vt === "taxonomy-synthesis-matrix" ||
+      (vt === "bases" &&
+        ((leaf.view && leaf.view.containerEl && typeof leaf.view.containerEl.querySelector === "function" && leaf.view.containerEl.querySelector(".tct-bases-matrix-root")) ||
+          (leaf.view && leaf.view.file && leaf.view.file.extension === "base")))
+    ) {
+      candidateId = "obsidian-synthesis-matrix";
+    } else if (vt === "taxonomy-command-center" || vt === "tpt-command-center") {
+      if (/package|share/i.test(activeTab)) candidateId = "obsidian-package-builder";
+      else if (/chronicle/i.test(activeTab)) candidateId = "obsidian-study-chronicle";
+      else candidateId = "obsidian-command-center";
+    } else if ((vt === "atelier-organon-view" || vt === "atelier-organon-workbench") && /blueprint/i.test(activeTab)) {
+      candidateId = "obsidian-blueprint-studio";
+    }
+  }
+  if (candidateId) {
+    const subSpec = catalog.find((c) => c && c.id === candidateId);
+    if (subSpec && (!rawPid || subSpec.pluginId === rawPid || subSpec.repo === rawPid)) {
+      return subSpec.id;
+    }
+  }
+  return rawPid || "taxonomy-pdf-triage";
+}
+
 class SuiteComponentPickerModal extends Modal {
   constructor(app, opts) {
     super(app);
@@ -9457,6 +9584,7 @@ class SuiteComponentPickerModal extends Modal {
     this.selectedId = String(this.opts.selectedId || "atelier-organon");
     this.detectedId = String(this.opts.detectedId || "");
     this.platformFilter = "all";
+    this.stageFilter = "all";
     this.query = "";
   }
 
@@ -9490,9 +9618,15 @@ class SuiteComponentPickerModal extends Modal {
   render() {
     const box = this.contentEl;
     box.empty();
+    ensureComponentPickerV2Styles(getDoc(box));
     const theme = getTheme(box);
     const isLight = theme === "light";
     const catalog = pipeCore.SUITE_COMPONENT_VISUAL_CATALOG;
+    const stageSections = Array.isArray(pipeCore.SUITE_COMPONENT_STAGE_SECTIONS)
+      ? pipeCore.SUITE_COMPONENT_STAGE_SECTIONS
+      : [];
+    const resolvedSelId = this.selectedId ? pipeCore.resolveComponentVisualSpec(this.selectedId, theme).id : "";
+    const resolvedDetId = this.detectedId ? pipeCore.resolveComponentVisualSpec(this.detectedId, theme).id : "";
 
     // Row 1: Unified Branded Bento Header + [BETA] [Orb]
     const uhead = renderUnifiedHeader(box, this.app, {
@@ -9504,7 +9638,7 @@ class SuiteComponentPickerModal extends Modal {
       microLabel: "SUITE",
       bentoSvg: pipeCore.renderPipelineHeaderBentoSVG(theme),
       title: "Choose Aporia Atelier Component",
-      subtitle: "Every component is color-keyed to its L0 → L5 Research Pipeline stage for instant visual routing.",
+      subtitle: `Color-keyed across L0 → L5 Research Pipeline stages (${catalog.length} plugins & workspace modes across Obsidian, Zotero 7–11, and CLI / MCP).`,
     });
     const headRight = uhead.rightEl;
     appendBetaBadge(headRight, this.app, {
@@ -9523,7 +9657,7 @@ class SuiteComponentPickerModal extends Modal {
     });
     appendSafeSvg(orb, renderAporiaEmblemSvg(theme, 24));
 
-    // Row 2: Command-Center-Style Underline Filter Tabs + Live Search
+    // Row 2: Command-Center-Style Underline Platform Tabs + Live Search
     const bar = box.createDiv({ cls: "aa-comp-filter-bar" });
     const tabs = bar.createDiv({ cls: "aa-underline-tabs" });
     const tabDefs = [
@@ -9548,68 +9682,131 @@ class SuiteComponentPickerModal extends Modal {
       type: "search",
       cls: "aa-comp-search",
       value: this.query,
-      attr: { placeholder: "Filter by name, level (L0..L5), or role…", "aria-label": "Filter Aporia Atelier components" },
+      attr: {
+        placeholder: "Filter by name, mode (Matrix, Radar…), L0..L5, or role…",
+        "aria-label": "Filter Aporia Atelier components and workspace modes",
+      },
     });
 
+    // Row 3: Avionics 5.5px Stage Filter Rail (All Stages | L0 .. L5)
+    if (stageSections.length > 0) {
+      const stageRail = box.createDiv({ cls: "aa-comp-stage-rail" });
+      stageRail.createSpan({ cls: "aa-comp-stage-kicker", text: "STAGE:" });
+      const allChip = stageRail.createEl("button", {
+        type: "button",
+        cls: `aa-comp-stage-chip${this.stageFilter === "all" ? " is-active" : ""}`,
+        text: "All Stages",
+      });
+      allChip.setAttribute("aria-pressed", this.stageFilter === "all" ? "true" : "false");
+      allChip.addEventListener("click", () => {
+        this.stageFilter = "all";
+        this.render();
+      });
+      for (const sec of stageSections) {
+        const countInPlat = catalog.filter(
+          (c) => c.layer === sec.layer && (this.platformFilter === "all" || c.platform === this.platformFilter)
+        ).length;
+        if (!countInPlat) continue;
+        const active = this.stageFilter === sec.layer;
+        const chip = stageRail.createEl("button", {
+          type: "button",
+          cls: `aa-comp-stage-chip${active ? " is-active" : ""}`,
+          text: `${sec.layer} (${countInPlat})`,
+        });
+        chip.setAttribute("aria-pressed", active ? "true" : "false");
+        const chipColor = isLight ? sec.colorLight : sec.colorDark;
+        setCssVar(chip, "--aa-stage-chip-c", chipColor);
+        setCssVar(chip, "--aa-stage-chip-bg", isLight ? "rgba(109, 40, 217, 0.08)" : "rgba(167, 139, 250, 0.14)");
+        chip.addEventListener("click", () => {
+          this.stageFilter = active ? "all" : sec.layer;
+          this.render();
+        });
+      }
+    }
+
     const gridHost = box.createDiv({ cls: "aa-comp-grid-host" });
+
+    const renderCardInto = (grid, item) => {
+      const spec = pipeCore.resolveComponentVisualSpec(item.id, theme);
+      const isSel = Boolean(resolvedSelId && item.id === resolvedSelId);
+      const isDet = Boolean(resolvedDetId && item.id === resolvedDetId);
+      const card = grid.createEl("button", {
+        type: "button",
+        cls: `aa-comp-card${isSel ? " is-selected" : ""}`,
+      });
+      setCssVar(card, "--aa-comp-c", spec.accent);
+      setCssVar(card, "--aa-comp-bg", spec.bg);
+      setCssVar(card, "--aa-comp-bd", spec.border);
+
+      const iconWrap = card.createDiv({ cls: "aa-comp-card-icon" });
+      appendSafeSvg(iconWrap, pipeCore.renderComponentLevelIconSVG(item.id, { theme, size: 30 }));
+
+      const bodyCol = card.createDiv({ cls: "aa-comp-card-body" });
+      const topRow = bodyCol.createDiv({ cls: "aa-comp-card-top" });
+      const pill = topRow.createSpan({ cls: "aa-comp-lvl-pill", text: item.pillLabel });
+      setCssVar(pill, "--aa-comp-c", spec.accent);
+      setCssVar(pill, "--aa-comp-bg", spec.bg);
+      setCssVar(pill, "--aa-comp-bd", spec.border);
+
+      topRow.createSpan({ cls: "aa-comp-plat-chip", text: item.platformLabel });
+      if (isDet) {
+        topRow.createSpan({ cls: "aa-comp-detected-chip", text: "Active View" });
+      }
+      if (isSel) {
+        topRow.createSpan({ cls: "aa-comp-check-chip", text: "✓ Selected" });
+      }
+
+      bodyCol.createDiv({ cls: "aa-comp-card-name", text: item.name });
+      bodyCol.createDiv({ cls: "aa-comp-card-role", text: item.role });
+
+      card.addEventListener("click", () => {
+        if (typeof this.opts.onSelect === "function") {
+          this.opts.onSelect(item);
+        }
+        this.close();
+      });
+    };
 
     const drawGrid = () => {
       gridHost.empty();
       const q = this.query.trim().toLowerCase();
       const filtered = catalog.filter((c) => {
         if (this.platformFilter !== "all" && c.platform !== this.platformFilter) return false;
+        if (this.stageFilter !== "all" && c.layer !== this.stageFilter) return false;
         if (q) {
-          const hay = `${c.name} ${c.layer} ${c.pillLabel} ${c.platformLabel} ${c.repo} ${c.role}`.toLowerCase();
+          const aliasesStr = Array.isArray(c.aliases) ? c.aliases.join(" ") : "";
+          const hay = `${c.name} ${c.layer} ${c.pillLabel} ${c.platformLabel} ${c.repo} ${c.role} ${aliasesStr}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
 
       if (!filtered.length) {
-        gridHost.createDiv({ cls: "aa-comp-empty", text: "No components match your filter." });
+        gridHost.createDiv({ cls: "aa-comp-empty", text: "No plugins or workspace modes match your filter." });
         return;
       }
 
-      const grid = gridHost.createDiv({ cls: "aa-comp-grid" });
-      for (const item of filtered) {
-        const spec = pipeCore.resolveComponentVisualSpec(item.id, theme);
-        const isSel = item.id.toLowerCase() === this.selectedId.toLowerCase() || item.repo.toLowerCase() === this.selectedId.toLowerCase();
-        const isDet = this.detectedId && (item.id.toLowerCase() === this.detectedId.toLowerCase() || item.repo.toLowerCase() === this.detectedId.toLowerCase());
-        const card = grid.createEl("button", {
-          type: "button",
-          cls: `aa-comp-card${isSel ? " is-selected" : ""}`,
-        });
-        setCssVar(card, "--aa-comp-c", spec.accent);
-        setCssVar(card, "--aa-comp-bg", spec.bg);
-        setCssVar(card, "--aa-comp-bd", spec.border);
-
-        const iconWrap = card.createDiv({ cls: "aa-comp-card-icon" });
-        appendSafeSvg(iconWrap, pipeCore.renderComponentLevelIconSVG(item.id, { theme, size: 30 }));
-
-        const bodyCol = card.createDiv({ cls: "aa-comp-card-body" });
-        const topRow = bodyCol.createDiv({ cls: "aa-comp-card-top" });
-        const pill = topRow.createSpan({ cls: "aa-comp-lvl-pill", text: item.pillLabel });
-        setCssVar(pill, "--aa-comp-c", spec.accent);
-        setCssVar(pill, "--aa-comp-bg", spec.bg);
-        setCssVar(pill, "--aa-comp-bd", spec.border);
-
-        topRow.createSpan({ cls: "aa-comp-plat-chip", text: item.platformLabel });
-        if (isDet) {
-          topRow.createSpan({ cls: "aa-comp-detected-chip", text: "Active Screen" });
-        }
-        if (isSel) {
-          topRow.createSpan({ cls: "aa-comp-check-chip", text: "✓ Selected" });
-        }
-
-        bodyCol.createDiv({ cls: "aa-comp-card-name", text: item.name });
-        bodyCol.createDiv({ cls: "aa-comp-card-role", text: item.role });
-
-        card.addEventListener("click", () => {
-          if (typeof this.opts.onSelect === "function") {
-            this.opts.onSelect(item);
+      if (stageSections.length > 0) {
+        for (const sec of stageSections) {
+          const secItems = filtered.filter((c) => c.layer === sec.layer);
+          if (!secItems.length) continue;
+          const secWrap = gridHost.createDiv({ cls: "aa-comp-sec-wrap" });
+          const secHead = secWrap.createDiv({ cls: "aa-comp-sec-head" });
+          setCssVar(secHead, "--aa-sec-c", isLight ? sec.colorLight : sec.colorDark);
+          secHead.createSpan({ cls: "aa-comp-sec-dot" });
+          secHead.createSpan({ cls: "aa-comp-sec-title", text: sec.title });
+          secHead.createSpan({ cls: "aa-comp-sec-rule" });
+          secHead.createSpan({ cls: "aa-comp-sec-count", text: String(secItems.length) });
+          const grid = secWrap.createDiv({ cls: "aa-comp-grid" });
+          for (const item of secItems) {
+            renderCardInto(grid, item);
           }
-          this.close();
-        });
+        }
+      } else {
+        const grid = gridHost.createDiv({ cls: "aa-comp-grid" });
+        for (const item of filtered) {
+          renderCardInto(grid, item);
+        }
       }
     };
 
@@ -9638,14 +9835,18 @@ class SuiteComponentPickerModal extends Modal {
     foot.createDiv({
       cls: "aa-pipe-cell-muted",
       text: isLight
-        ? "Tip: Level colors match every Stage Pill and Suite Dock icon across Obsidian & Zotero."
-        : "Tip: Level colors match every Stage Pill and Suite Dock icon across Obsidian & Zotero.",
+        ? "Tip: Sub-modes (Synthesis Matrix, Command Center, Radar, Digest, Tag Tree) route issues automatically to their parent repository."
+        : "Tip: Sub-modes (Synthesis Matrix, Command Center, Radar, Digest, Tag Tree) route issues automatically to their parent repository.",
     });
     foot.createDiv({ cls: "aa-pipe-footer-spacer" });
     const cancelBtn = foot.createEl("button", { type: "button", cls: "aa-pipe-nav-btn", text: "Cancel" });
     cancelBtn.addEventListener("click", () => this.close());
 
     scheduleInWin(getDoc(searchInp), () => {
+      const selCard = gridHost.querySelector(".aa-comp-card.is-selected");
+      if (selCard && typeof selCard.scrollIntoView === "function") {
+        try { selCard.scrollIntoView({ block: "nearest" }); } catch (_) {}
+      }
       if (searchInp.isConnected) {
         try { searchInp.focus(); } catch (_) {}
       }
@@ -9661,6 +9862,7 @@ function openSuiteComponentPickerModal(app, opts) {
 
 function renderTargetComponentTriggerButton(parent, app, opts) {
   const o = opts && typeof opts === "object" ? opts : {};
+  ensureComponentPickerV2Styles(getDoc(parent));
   const theme = getTheme(parent);
   let currentSpec = pipeCore.resolveComponentVisualSpec(o.selectedId || "atelier-organon", theme);
 
@@ -9756,9 +9958,9 @@ class AporiaOfflineIssueModal extends Modal {
     box.empty();
     const theme = getTheme(box);
     const isLight = theme === "light";
-    const pid = String(this.opts.sourcePluginId || "taxonomy-pdf-triage");
+    const pid = inferObsidianSubModeId(this.app, this.opts, this.targetDoc);
     let selectedEntry = pipeCore.resolveComponentVisualSpec(pid, theme);
-    const sourceInfo = FALLBACK_REPO_MAP[pid] || { repo: selectedEntry.repo, name: this.opts.sourcePluginName || selectedEntry.name };
+    const sourceInfo = FALLBACK_REPO_MAP[pid] || { repo: selectedEntry.repo, name: selectedEntry.isPrimaryPlugin ? (this.opts.sourcePluginName || selectedEntry.name) : selectedEntry.name };
     const manifests = (this.app && this.app.plugins && this.app.plugins.manifests) || {};
     const suiteLines = Object.keys(FALLBACK_REPO_MAP)
       .filter((id) => Boolean(manifests[id]))
@@ -9838,7 +10040,7 @@ class AporiaOfflineIssueModal extends Modal {
     const helpUl = helpCard.createEl("ul", { cls: "aa-pipe-wf-list" });
     [
       "Automatic Scrubber: Zero note prose is ever collected automatically, and the scrubber strips API keys, local paths, obsidian:// URIs, emails, and Zotero numeric library IDs.",
-      "Level-Colored Component Picker: Click the Target Component card below to pick any of the 18 Aporia Atelier components grouped by L0–L5 stage color.",
+      "Level-Colored Component Picker: Click the Target Component card below to pick any of the 41 Aporia Atelier plugins & workspace modes grouped by L0–L5 stage color.",
       "Capture Cart Integration: Snap blurred UI screenshots from any screen into your Capture Cart, then copy or download redacted PNGs for GitHub.",
     ].forEach((txt) => helpUl.createEl("li", { text: txt }));
 
@@ -13773,7 +13975,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 24;
+const RIBBON_CONSOLIDATOR_VERSION = 27;
 const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
   "taxonomy-pdf-triage",
   "taxonomy-zotero-sync",
@@ -13909,6 +14111,22 @@ function getSuiteOrbPipelineSpecs() {
       viewTypes: ["taxonomy-zotero-sync-sentinel", "taxonomy-zotero-sync-sentinel-sidebar"],
       commandId: "taxonomy-zotero-sync:open-sentinel-sidebar",
       openMethod: "openSentinelSidebar",
+    },
+    {
+      id: "living-frontier",
+      levelCode: "L0",
+      sortOrder: 1.5,
+      chronCode: "L0",
+      stageId: "l0",
+      tone: "radar",
+      icon: "search",
+      label: "Living Frontier",
+      role: "OpenAlex & Chaser",
+      pluginId: "taxonomy-zotero-sync",
+      viewTypes: ["taxonomy-zotero-sync-cc", "taxonomy-zotero-sync-view"],
+      commandId: "taxonomy-zotero-sync:open-living-frontier",
+      openMethod: "openCommandCenter",
+      openArg: "frontier",
     },
     {
       id: "taxonomy-notetaker",
@@ -15017,6 +15235,25 @@ async function handleSuiteObsidianProtocolAction(app, rawParams) {
 
   if (rawTarget === "pipeline-guide" || rawTarget === "guide") {
     openPipelineGuideModal(app, String(p.stageId || "l0"), null, String(p.page || "overview"));
+    return true;
+  }
+
+  if (
+    (rawTarget === "living-frontier" || rawTarget === "frontier" || rawTarget === "citation-chaser" || rawTarget === "chaser") &&
+    plugins["taxonomy-zotero-sync"]
+  ) {
+    const tzs = plugins["taxonomy-zotero-sync"];
+    const subMode =
+      rawTarget === "citation-chaser" || rawTarget === "chaser" || tabHint === "chaser"
+        ? "chaser"
+        : "frontier";
+    if (rawKey && tzs.browserState) {
+      const scope = rawLibId && rawLibId !== "0" && rawLibId !== "1" ? "groups/" + rawLibId : "users/0";
+      tzs.browserState.selectedItemId = scope + ":" + rawKey;
+    }
+    if (typeof tzs.openCommandCenter === "function") {
+      await tzs.openCommandCenter("frontier", subMode);
+    }
     return true;
   }
 
@@ -16825,6 +17062,925 @@ function renderObsidianDualOpenCluster(host, spec) {
   return cluster;
 }
 
+/* ── Suite-Wide Avionics Selector Popover & 4-Archetype Primitives (9-Way Shared) ── */
+
+let _activeAvionicsPopoverCleanup = null;
+
+function closeActiveAvionicsPopovers() {
+  if (typeof _activeAvionicsPopoverCleanup === "function") {
+    const fn = _activeAvionicsPopoverCleanup;
+    _activeAvionicsPopoverCleanup = null;
+    try {
+      fn();
+    } catch (_) {}
+  }
+}
+
+function detectAvionicsEffectiveTheme(anchorEl, doc) {
+  try {
+    if (anchorEl && typeof anchorEl.closest === "function") {
+      const themedRoot = anchorEl.closest("[data-tzs-theme], [data-aa-theme], [data-theme]");
+      if (themedRoot) {
+        const t =
+          themedRoot.getAttribute("data-aa-theme") ||
+          themedRoot.getAttribute("data-tzs-theme") ||
+          themedRoot.getAttribute("data-theme") ||
+          "";
+        if (t === "light") return "light";
+        if (t === "dark" || t === "oled") return "dark";
+      }
+    }
+    if (doc && doc.body && doc.body.classList && doc.body.classList.contains("theme-light")) {
+      return "light";
+    }
+  } catch (_) {}
+  return "dark";
+}
+
+function normalizeAvionicsOptionList(rawOptions) {
+  if (!rawOptions) return [];
+  if (!Array.isArray(rawOptions) && typeof rawOptions === "object") {
+    return Object.entries(rawOptions).map(([k, v]) => ({
+      value: String(k),
+      label: String(v == null ? k : v),
+      desc: "",
+      swatchHex: "",
+      badge: "",
+      disabled: false,
+    }));
+  }
+  const list = Array.isArray(rawOptions) ? rawOptions : [];
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (item === null || item === undefined) continue;
+    if (Array.isArray(item)) {
+      out.push({
+        value: String(item[0] == null ? "" : item[0]),
+        label: String(item[1] == null ? item[0] : item[1]),
+        desc: item[2] ? String(item[2]) : "",
+        swatchHex: item[3] ? String(item[3]) : "",
+        badge: item[4] ? String(item[4]) : "",
+        disabled: false,
+      });
+    } else if (typeof item === "object") {
+      const val = item.value !== undefined ? item.value : item.id;
+      out.push({
+        value: String(val == null ? "" : val),
+        label: String(item.label != null ? item.label : (item.text != null ? item.text : val)),
+        desc: item.desc ? String(item.desc) : "",
+        swatchHex: item.swatchHex ? String(item.swatchHex) : "",
+        badge: item.badge ? String(item.badge) : "",
+        disabled: Boolean(item.disabled),
+      });
+    } else {
+      out.push({
+        value: String(item),
+        label: String(item),
+        desc: "",
+        swatchHex: "",
+        badge: "",
+        disabled: false,
+      });
+    }
+  }
+  return out;
+}
+
+function createAvionicsSelect(parentEl, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const doc = getDoc(parentEl);
+  let options = normalizeAvionicsOptionList(o.options);
+  let currentValue =
+    o.value !== undefined && o.value !== null
+      ? String(o.value)
+      : options[0]
+      ? options[0].value
+      : "";
+  if (options.length > 0 && !options.some((x) => x.value === currentValue) && o.allowUnlistedValue !== true) {
+    currentValue = options[0].value;
+  }
+  const extraChangeHandlers = [];
+  if (typeof o.onChange === "function") extraChangeHandlers.push(o.onChange);
+
+  const clsParts = ["aa-avio-select-btn", "tzs-avio-select-btn"];
+  if (o.cls) clsParts.push(String(o.cls).trim());
+  if (o.compact) clsParts.push("is-compact");
+
+  const btn =
+    parentEl && typeof parentEl.createEl === "function"
+      ? parentEl.createEl("button", {
+          type: "button",
+          cls: clsParts.join(" "),
+        })
+      : (() => {
+          const b = doc.createElement("button");
+          b.type = "button";
+          b.className = clsParts.join(" ");
+          if (parentEl && o.mount !== false && typeof parentEl.appendChild === "function") {
+            parentEl.appendChild(b);
+          }
+          return b;
+        })();
+
+  if (o.id) btn.id = String(o.id);
+  if (o.disabled) btn.disabled = true;
+  btn.setAttribute("aria-haspopup", "listbox");
+  btn.setAttribute("aria-expanded", "false");
+  if (o.ariaLabel) {
+    btn.setAttribute("aria-label", String(o.ariaLabel));
+  }
+  if (o.tip || o.title) {
+    const tipStr = String(o.tip || o.title);
+    btn.setAttribute("aria-label", tipStr);
+    btn.setAttribute("data-tooltip-position", o.tipPos || "top");
+    btn.setAttribute("data-tooltip-delay", "180");
+  }
+
+  let kickerEl = null;
+  if (o.kicker) {
+    kickerEl = doc.createElement("span");
+    kickerEl.className = "aa-avio-sel-kicker tzs-avio-sel-kicker";
+    kickerEl.textContent = String(o.kicker);
+    btn.appendChild(kickerEl);
+  }
+
+  const swatchEl = doc.createElement("span");
+  swatchEl.className = "aa-avio-sel-swatch tzs-avio-sel-swatch is-hidden";
+  btn.appendChild(swatchEl);
+
+  const valEl = doc.createElement("span");
+  valEl.className = "aa-avio-sel-val tzs-avio-sel-val";
+  btn.appendChild(valEl);
+
+  const caretEl = doc.createElement("span");
+  caretEl.className = "aa-avio-sel-caret tzs-avio-sel-caret";
+  caretEl.textContent = "▾";
+  btn.appendChild(caretEl);
+
+  const syncButtonDisplay = () => {
+    const activeOpt = options.find((x) => x.value === currentValue) || (o.allowUnlistedValue ? null : options[0]) || null;
+    valEl.textContent = activeOpt
+      ? activeOpt.label
+      : currentValue && o.allowUnlistedValue
+      ? currentValue
+      : o.placeholder || "Select…";
+    if (activeOpt && activeOpt.swatchHex) {
+      swatchEl.classList.remove("is-hidden");
+      swatchEl.style.backgroundColor = activeOpt.swatchHex;
+    } else {
+      swatchEl.classList.add("is-hidden");
+      swatchEl.style.backgroundColor = "";
+    }
+  };
+  syncButtonDisplay();
+
+  const fireChange = (pickedOpt) => {
+    try {
+      const WinEv = (doc && doc.defaultView && doc.defaultView.Event) || Event;
+      btn.dispatchEvent(new WinEv("change", { bubbles: true }));
+    } catch (_) {}
+    for (let i = 0; i < extraChangeHandlers.length; i++) {
+      try {
+        extraChangeHandlers[i](currentValue, pickedOpt || null);
+      } catch (_) {}
+    }
+  };
+
+  const openPopover = () => {
+    if (btn.disabled || !options.length) return;
+    if (btn.getAttribute("aria-expanded") === "true") {
+      closeActiveAvionicsPopovers();
+      return;
+    }
+    closeActiveAvionicsPopovers();
+
+    const hostDoc = getDoc(btn);
+    const hostWin = (hostDoc && hostDoc.defaultView) || (typeof window !== "undefined" ? window : null);
+    if (!hostDoc || !hostDoc.body) return;
+
+    const theme = detectAvionicsEffectiveTheme(btn, hostDoc);
+    btn.setAttribute("aria-expanded", "true");
+    btn.classList.add("is-open");
+
+    const pop = hostDoc.createElement("div");
+    pop.className = "aa-avio-popover tzs-avio-popover";
+    pop.setAttribute("data-aa-theme", theme);
+    pop.setAttribute("data-tzs-theme", theme);
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", String(o.heading || o.kicker || o.ariaLabel || "Select Option"));
+
+    const head = hostDoc.createElement("div");
+    head.className = "aa-avio-pop-head tzs-avio-pop-head";
+    const headTitle = hostDoc.createElement("span");
+    headTitle.className = "aa-avio-pop-kicker tzs-avio-pop-kicker";
+    headTitle.textContent = String(o.heading || o.kicker || o.ariaLabel || "INSTRUMENT SELECTOR").toUpperCase();
+    head.appendChild(headTitle);
+
+    const headCount = hostDoc.createElement("span");
+    headCount.className = "aa-avio-pop-count tzs-avio-pop-count";
+    headCount.textContent = String(options.length);
+    head.appendChild(headCount);
+    pop.appendChild(head);
+
+    const showSearch = o.searchable === true || (o.searchable !== false && options.length >= 7);
+    let searchInput = null;
+    let filterQuery = "";
+    if (showSearch) {
+      const sWrap = hostDoc.createElement("div");
+      sWrap.className = "aa-avio-pop-search-wrap tzs-avio-pop-search-wrap";
+      searchInput = hostDoc.createElement("input");
+      searchInput.type = "text";
+      searchInput.className = "aa-avio-pop-search tzs-avio-pop-search";
+      searchInput.placeholder = o.searchPlaceholder || "Filter options…";
+      sWrap.appendChild(searchInput);
+      pop.appendChild(sWrap);
+    }
+
+    const listEl = hostDoc.createElement("div");
+    listEl.className = "aa-avio-pop-list tzs-avio-pop-list";
+    listEl.setAttribute("role", "listbox");
+    pop.appendChild(listEl);
+
+    let filtered = options.slice();
+    let focusIdx = Math.max(0, filtered.findIndex((x) => x.value === currentValue));
+
+    const commitChoice = (opt) => {
+      if (!opt || opt.disabled) return;
+      const changed = opt.value !== currentValue;
+      currentValue = opt.value;
+      syncButtonDisplay();
+      closeActiveAvionicsPopovers();
+      try {
+        btn.focus();
+      } catch (_) {}
+      if (changed || o.fireOnSameSelect) {
+        fireChange(opt);
+      }
+    };
+
+    const renderOptions = () => {
+      while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+      const q = filterQuery.trim().toLowerCase();
+      filtered = q
+        ? options.filter((x) =>
+            (x.label + " " + (x.desc || "") + " " + (x.badge || "") + " " + x.value).toLowerCase().includes(q)
+          )
+        : options.slice();
+      headCount.textContent = q ? filtered.length + "/" + options.length : String(options.length);
+
+      if (!filtered.length) {
+        const empty = hostDoc.createElement("div");
+        empty.className = "aa-avio-pop-empty tzs-avio-pop-empty";
+        empty.textContent = "No matching options.";
+        listEl.appendChild(empty);
+        return;
+      }
+
+      if (focusIdx >= filtered.length) focusIdx = filtered.length - 1;
+      if (focusIdx < 0) focusIdx = 0;
+
+      for (let i = 0; i < filtered.length; i++) {
+        const opt = filtered[i];
+        const isCurrent = opt.value === currentValue;
+        const isFocused = i === focusIdx;
+        const row = hostDoc.createElement("button");
+        row.type = "button";
+        row.className =
+          "aa-avio-opt tzs-avio-opt" +
+          (isCurrent ? " is-selected" : "") +
+          (isFocused ? " is-kb-focus" : "") +
+          (opt.disabled ? " is-disabled" : "");
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", isCurrent ? "true" : "false");
+        if (opt.disabled) row.disabled = true;
+
+        if (opt.swatchHex) {
+          const sw = hostDoc.createElement("span");
+          sw.className = "aa-avio-opt-swatch tzs-avio-opt-swatch";
+          sw.style.backgroundColor = opt.swatchHex;
+          row.appendChild(sw);
+        } else {
+          const led = hostDoc.createElement("span");
+          led.className = "aa-avio-opt-led tzs-avio-opt-led" + (isCurrent ? " is-on" : "");
+          row.appendChild(led);
+        }
+
+        const copyCol = hostDoc.createElement("span");
+        copyCol.className = "aa-avio-opt-copy tzs-avio-opt-copy";
+        const lbl = hostDoc.createElement("span");
+        lbl.className = "aa-avio-opt-lbl tzs-avio-opt-lbl";
+        lbl.textContent = opt.label;
+        copyCol.appendChild(lbl);
+        if (opt.desc) {
+          const d = hostDoc.createElement("span");
+          d.className = "aa-avio-opt-desc tzs-avio-opt-desc";
+          d.textContent = opt.desc;
+          copyCol.appendChild(d);
+        }
+        row.appendChild(copyCol);
+
+        if (opt.badge) {
+          const b = hostDoc.createElement("span");
+          b.className = "aa-avio-opt-badge tzs-avio-opt-badge";
+          b.textContent = opt.badge;
+          row.appendChild(b);
+        }
+        if (isCurrent) {
+          const chk = hostDoc.createElement("span");
+          chk.className = "aa-avio-opt-check tzs-avio-opt-check";
+          chk.textContent = "✓";
+          row.appendChild(chk);
+        }
+
+        row.addEventListener("mouseenter", () => {
+          focusIdx = i;
+        });
+        row.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          commitChoice(opt);
+        });
+        listEl.appendChild(row);
+        if (isFocused && typeof row.scrollIntoView === "function") {
+          try {
+            row.scrollIntoView({ block: "nearest" });
+          } catch (_) {}
+        }
+      }
+    };
+
+    renderOptions();
+    const modalContainer =
+      btn && typeof btn.closest === "function" ? btn.closest(".modal-container") : null;
+    const mountParent = modalContainer || hostDoc.body;
+    mountParent.appendChild(pop);
+
+    const positionPopover = () => {
+      if (btn.isConnected === false || pop.isConnected === false) {
+        closeActiveAvionicsPopovers();
+        return;
+      }
+      const rect = btn.getBoundingClientRect();
+      const vw = (hostWin && hostWin.innerWidth) || (hostDoc.documentElement && hostDoc.documentElement.clientWidth) || 1024;
+      const vh = (hostWin && hostWin.innerHeight) || (hostDoc.documentElement && hostDoc.documentElement.clientHeight) || 768;
+      const minW = Math.max(210, Math.min(380, Math.round(rect.width || 210)));
+      pop.style.minWidth = minW + "px";
+      const popRect = pop.getBoundingClientRect();
+      const pw = Math.max(minW, Math.round(popRect.width || minW));
+      const ph = Math.round(popRect.height || 240);
+
+      let left = Math.round(rect.left);
+      if (left + pw > vw - 10) left = Math.max(10, vw - pw - 10);
+      if (left < 10) left = 10;
+
+      const spaceBelow = vh - rect.bottom - 10;
+      const spaceAbove = rect.top - 10;
+      let top = Math.round(rect.bottom + 5);
+      if (ph > spaceBelow && spaceAbove > spaceBelow) {
+        top = Math.max(10, Math.round(rect.top - Math.min(ph, spaceAbove) - 5));
+      }
+      pop.style.left = left + "px";
+      pop.style.top = top + "px";
+      const verifyRect = pop.getBoundingClientRect();
+      if (Math.abs(verifyRect.left - left) > 1 || Math.abs(verifyRect.top - top) > 1) {
+        pop.style.left = Math.round(left + (left - verifyRect.left)) + "px";
+        pop.style.top = Math.round(top + (top - verifyRect.top)) + "px";
+      }
+    };
+    positionPopover();
+
+    const appRef =
+      o.app ||
+      (hostWin && hostWin.app) ||
+      (typeof globalThis !== "undefined" && globalThis.app) ||
+      null;
+    let pushedScope = null;
+    if (
+      typeof Scope === "function" &&
+      appRef &&
+      appRef.keymap &&
+      typeof appRef.keymap.pushScope === "function" &&
+      typeof appRef.keymap.popScope === "function"
+    ) {
+      try {
+        pushedScope = new Scope(appRef.keymap);
+        pushedScope.register([], "Escape", () => {
+          closeActiveAvionicsPopovers();
+          try {
+            btn.focus();
+          } catch (_) {}
+          return false;
+        });
+        appRef.keymap.pushScope(pushedScope);
+      } catch (_) {
+        pushedScope = null;
+      }
+    }
+
+    const onKeyDown = (ev) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+        closeActiveAvionicsPopovers();
+        try {
+          btn.focus();
+        } catch (_) {}
+        return;
+      }
+      if (!filtered.length) return;
+      if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        focusIdx = Math.min(filtered.length - 1, focusIdx + 1);
+        renderOptions();
+      } else if (ev.key === "ArrowUp") {
+        ev.preventDefault();
+        focusIdx = Math.max(0, focusIdx - 1);
+        renderOptions();
+      } else if (ev.key === "Home" && !searchInput) {
+        ev.preventDefault();
+        focusIdx = 0;
+        renderOptions();
+      } else if (ev.key === "End" && !searchInput) {
+        ev.preventDefault();
+        focusIdx = Math.max(0, filtered.length - 1);
+        renderOptions();
+      } else if (ev.key === "Enter") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const hit = filtered[focusIdx];
+        if (hit) commitChoice(hit);
+      }
+    };
+
+    const onPointerDownOutside = (ev) => {
+      const t = ev && ev.target;
+      if (t && (pop.contains(t) || btn.contains(t))) return;
+      closeActiveAvionicsPopovers();
+    };
+
+    const onResizeOrBlur = () => closeActiveAvionicsPopovers();
+
+    if (searchInput) {
+      searchInput.addEventListener("input", () => {
+        filterQuery = searchInput.value || "";
+        focusIdx = 0;
+        renderOptions();
+        positionPopover();
+      });
+    }
+    pop.addEventListener("keydown", onKeyDown, true);
+    hostDoc.addEventListener("pointerdown", onPointerDownOutside, true);
+    if (hostWin && typeof hostWin.addEventListener === "function") {
+      hostWin.addEventListener("keydown", onKeyDown, true);
+      hostWin.addEventListener("resize", onResizeOrBlur);
+      hostWin.addEventListener("blur", onResizeOrBlur);
+    } else {
+      hostDoc.addEventListener("keydown", onKeyDown, true);
+    }
+
+    _activeAvionicsPopoverCleanup = () => {
+      btn.setAttribute("aria-expanded", "false");
+      btn.classList.remove("is-open");
+      if (pushedScope && appRef && appRef.keymap && typeof appRef.keymap.popScope === "function") {
+        try {
+          appRef.keymap.popScope(pushedScope);
+        } catch (_) {}
+        pushedScope = null;
+      }
+      try {
+        hostDoc.removeEventListener("pointerdown", onPointerDownOutside, true);
+        hostDoc.removeEventListener("keydown", onKeyDown, true);
+      } catch (_) {}
+      if (hostWin && typeof hostWin.removeEventListener === "function") {
+        try {
+          hostWin.removeEventListener("keydown", onKeyDown, true);
+          hostWin.removeEventListener("resize", onResizeOrBlur);
+          hostWin.removeEventListener("blur", onResizeOrBlur);
+        } catch (_) {}
+      }
+      if (pop.parentNode) {
+        pop.parentNode.removeChild(pop);
+      }
+    };
+
+    if (searchInput) {
+      scheduleInWin(hostDoc, () => {
+        if (searchInput.isConnected !== false) searchInput.focus();
+      }, 10);
+    } else {
+      const firstRow = listEl.querySelector(".aa-avio-opt.is-selected") || listEl.querySelector(".aa-avio-opt");
+      if (firstRow && typeof firstRow.focus === "function") {
+        scheduleInWin(hostDoc, () => {
+          if (firstRow.isConnected !== false) firstRow.focus();
+        }, 10);
+      }
+    }
+  };
+
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    openPopover();
+  });
+  btn.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      openPopover();
+    }
+  });
+
+  Object.defineProperty(btn, "value", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return currentValue;
+    },
+    set(nextVal) {
+      currentValue = String(nextVal == null ? "" : nextVal);
+      syncButtonDisplay();
+    },
+  });
+
+  Object.defineProperty(btn, "options", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return options.map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+        text: opt.label,
+        textContent: opt.label,
+      }));
+    },
+  });
+
+  Object.defineProperty(btn, "selectedIndex", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return options.findIndex((opt) => opt.value === currentValue);
+    },
+  });
+
+  btn.selectEl = btn;
+
+  btn.setAvionicsOptions = (nextOptions, nextVal) => {
+    options = normalizeAvionicsOptionList(nextOptions);
+    if (nextVal !== undefined && nextVal !== null) {
+      currentValue = String(nextVal);
+    } else if (options.length > 0 && !options.some((x) => x.value === currentValue) && o.allowUnlistedValue !== true) {
+      currentValue = options[0].value;
+    }
+    syncButtonDisplay();
+    return btn;
+  };
+
+  btn.addOption = (val, label, extra) => {
+    const ext = extra && typeof extra === "object" ? extra : {};
+    const vStr = String(val == null ? "" : val);
+    const lStr = String(label == null ? vStr : label);
+    const existingIdx = options.findIndex((x) => x.value === vStr);
+    const entry = {
+      value: vStr,
+      label: lStr,
+      desc: ext.desc ? String(ext.desc) : "",
+      swatchHex: ext.swatchHex ? String(ext.swatchHex) : "",
+      badge: ext.badge ? String(ext.badge) : "",
+      disabled: Boolean(ext.disabled),
+    };
+    if (existingIdx >= 0) options[existingIdx] = entry;
+    else options.push(entry);
+    if (!currentValue && options.length === 1) currentValue = vStr;
+    syncButtonDisplay();
+    return btn;
+  };
+
+  btn.addOptions = (recordOrList) => {
+    const added = normalizeAvionicsOptionList(recordOrList);
+    for (let i = 0; i < added.length; i++) {
+      btn.addOption(added[i].value, added[i].label, added[i]);
+    }
+    return btn;
+  };
+
+  btn.setValue = (val) => {
+    btn.value = val;
+    return btn;
+  };
+
+  btn.getValue = () => currentValue;
+
+  btn.onChange = (fn) => {
+    if (typeof fn === "function") extraChangeHandlers.push(fn);
+    return btn;
+  };
+
+  btn.setDisabled = (dis) => {
+    btn.disabled = Boolean(dis);
+    return btn;
+  };
+
+  return btn;
+}
+
+function replaceSettingDropdownWithAvionicsSelect(setting, builderOrOpts, extraOpts) {
+  if (!setting) return setting;
+  const ext = extraOpts && typeof extraOpts === "object" ? extraOpts : {};
+  const host = setting.controlEl || setting.settingEl || setting;
+  const inferredHeading =
+    ext.heading ||
+    (setting.nameEl && setting.nameEl.textContent ? String(setting.nameEl.textContent).trim() : "") ||
+    "Select Option";
+  if (typeof builderOrOpts === "function") {
+    const btn = createAvionicsSelect(
+      host,
+      Object.assign(
+        {
+          cls: "aa-setting-avio-sel",
+          heading: inferredHeading,
+          ariaLabel: inferredHeading,
+          options: [],
+        },
+        ext
+      )
+    );
+    builderOrOpts(btn);
+    return setting;
+  }
+  const selOpts = builderOrOpts && typeof builderOrOpts === "object" ? builderOrOpts : {};
+  createAvionicsSelect(
+    host,
+    Object.assign(
+      {
+        cls: "aa-setting-avio-sel",
+        heading: inferredHeading,
+        ariaLabel: inferredHeading,
+      },
+      ext,
+      selOpts
+    )
+  );
+  return setting;
+}
+
+function createAvionicsRockerSwitch(parentEl, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const doc = getDoc(parentEl);
+  let isOn = Boolean(o.value !== undefined ? o.value : o.checked);
+  const onText = o.onLabel != null ? String(o.onLabel) : "ON";
+  const offText = o.offLabel != null ? String(o.offLabel) : "OFF";
+
+  const clsParts = ["aa-rocker-switch"];
+  if (isOn) clsParts.push("is-on");
+  if (o.compact) clsParts.push("is-compact");
+  if (o.cls) clsParts.push(String(o.cls).trim());
+
+  const btn =
+    parentEl && typeof parentEl.createEl === "function"
+      ? parentEl.createEl("button", { type: "button", cls: clsParts.join(" ") })
+      : (() => {
+          const b = doc.createElement("button");
+          b.type = "button";
+          b.className = clsParts.join(" ");
+          if (parentEl && o.mount !== false && typeof parentEl.appendChild === "function") {
+            parentEl.appendChild(b);
+          }
+          return b;
+        })();
+
+  if (o.id) btn.id = String(o.id);
+  if (o.disabled) btn.disabled = true;
+  btn.setAttribute("aria-pressed", isOn ? "true" : "false");
+  if (o.tip || o.title) {
+    btn.setAttribute("aria-label", String(o.tip || o.title));
+    btn.setAttribute("data-tooltip-position", o.tipPos || "top");
+    btn.setAttribute("data-tooltip-delay", "170");
+  }
+
+  const ledEl = doc.createElement("span");
+  ledEl.className = "aa-rocker-led";
+  btn.appendChild(ledEl);
+
+  const lblEl = doc.createElement("span");
+  lblEl.className = "aa-rocker-lbl";
+  lblEl.textContent = String(o.label || "");
+  btn.appendChild(lblEl);
+
+  let stateEl = null;
+  if (!o.hideStateStamp) {
+    stateEl = doc.createElement("span");
+    stateEl.className = "aa-rocker-state";
+    stateEl.textContent = isOn ? onText : offText;
+    btn.appendChild(stateEl);
+  }
+
+  const syncUi = () => {
+    btn.classList.toggle("is-on", isOn);
+    btn.setAttribute("aria-pressed", isOn ? "true" : "false");
+    if (stateEl) stateEl.textContent = isOn ? onText : offText;
+  };
+
+  btn.addEventListener("click", (ev) => {
+    if (btn.disabled) return;
+    ev.preventDefault();
+    if (o.stopPropagation) ev.stopPropagation();
+    isOn = !isOn;
+    syncUi();
+    try {
+      const WinEv = (doc && doc.defaultView && doc.defaultView.Event) || Event;
+      btn.dispatchEvent(new WinEv("change", { bubbles: true }));
+    } catch (_) {}
+    if (typeof o.onChange === "function") {
+      o.onChange(isOn, ev);
+    }
+  });
+
+  Object.defineProperty(btn, "checked", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return isOn;
+    },
+    set(v) {
+      isOn = Boolean(v);
+      syncUi();
+    },
+  });
+
+  btn.setRockerState = (v) => {
+    isOn = Boolean(v);
+    syncUi();
+    return btn;
+  };
+
+  return btn;
+}
+
+function renderSemicircularAvionicsGaugeSvg(opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const rawVal = Number.isFinite(Number(o.value)) ? Number(o.value) : 0;
+  const maxVal = Number.isFinite(Number(o.max)) && Number(o.max) > 0 ? Number(o.max) : 100;
+  const ratio = Math.max(0, Math.min(1, rawVal / maxVal));
+  const pct100 = Math.round(ratio * 100);
+  const isLight = o.theme === "light";
+  const arcColor =
+    o.accentHex ||
+    (pct100 >= 85
+      ? isLight
+        ? "#059669"
+        : "#34d399"
+      : pct100 >= 50
+      ? isLight
+        ? "#d97706"
+        : "#fbbf24"
+      : isLight
+      ? "#dc2626"
+      : "#f87171");
+  const trackColor = isLight ? "#cbd5e1" : "rgba(148,163,184,0.22)";
+  const textColor = isLight ? "#0f172a" : "#f8fafc";
+  const subColor = isLight ? "#475569" : "#94a3b8";
+
+  const cx = 56;
+  const cy = 50;
+  const r = 38;
+  const startX = cx - r;
+  const startY = cy;
+  const endAngle = Math.PI * (1 - ratio);
+  const endX = (cx + r * Math.cos(endAngle)).toFixed(2);
+  const endY = (cy - r * Math.sin(endAngle)).toFixed(2);
+  const needleR = r - 7;
+  const nx = (cx + needleR * Math.cos(endAngle)).toFixed(2);
+  const ny = (cy - needleR * Math.sin(endAngle)).toFixed(2);
+  const displayVal = String(o.displayValue != null ? o.displayValue : `${pct100}%`)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  const subLbl = String(o.subLabel != null ? o.subLabel : "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+  const activePath =
+    ratio <= 0.004
+      ? ""
+      : `<path d="M ${startX} ${startY} A ${r} ${r} 0 0 1 ${endX} ${endY}" fill="none" stroke="${arcColor}" stroke-width="6.5" stroke-linecap="round"/>`;
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 66" width="${Number(o.width) || 104}" height="${Number(o.height) || 61}" data-aa-no-chart-hud="true">`,
+    `<path d="M ${startX} ${startY} A ${r} ${r} 0 0 1 ${cx + r} ${cy}" fill="none" stroke="var(--background-modifier-border, ${trackColor})" stroke-width="6.5" stroke-linecap="round"/>`,
+    activePath,
+    `<line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="${arcColor}" stroke-width="2" stroke-linecap="round" opacity="0.9"/>`,
+    `<circle cx="${cx}" cy="${cy}" r="3.4" fill="${arcColor}"/>`,
+    `<text x="${cx}" y="${subLbl ? 41 : 45}" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="800" fill="var(--text-normal, ${textColor})">${displayVal}</text>`,
+    subLbl
+      ? `<text x="${cx}" y="62" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.8" font-weight="800" letter-spacing="0.06em" fill="var(--text-muted, ${subColor})">${subLbl}</text>`
+      : "",
+    `</svg>`,
+  ].join("");
+}
+
+function mountAvionicsSvg(hostEl, svgMarkup) {
+  if (!hostEl || !svgMarkup) return null;
+  const doc = getDoc(hostEl);
+  const ParserCtor = (doc && doc.defaultView && doc.defaultView.DOMParser) || (typeof DOMParser === "function" ? DOMParser : null);
+  if (!doc || !ParserCtor) return null;
+  try {
+    const parsed = new ParserCtor().parseFromString(String(svgMarkup), "image/svg+xml");
+    const root = parsed && parsed.documentElement;
+    if (!root || String(root.nodeName || "").toLowerCase() !== "svg") return null;
+    root.removeAttribute("aria-label");
+    const imported = typeof doc.importNode === "function" ? doc.importNode(root, true) : root;
+    while (hostEl.firstChild) hostEl.removeChild(hostEl.firstChild);
+    hostEl.appendChild(imported);
+    return imported;
+  } catch (_) {
+    return null;
+  }
+}
+
+function bindObsidianShareKitToggle(btn, app, spec) {
+  if (!btn || !app) return btn;
+  const o = spec && typeof spec === "object" ? spec : {};
+  const doc = getDoc(btn);
+  const win = (doc && doc.defaultView) || (typeof window !== "undefined" ? window : null);
+  const idleLabel = String(o.labelIdle || "🎁 + Share Kit");
+  const loadedLabel = String(o.labelLoaded || "✓ Share Kit");
+  btn.classList.add("aa-share-toggle-btn");
+
+  const checkLoaded = () => {
+    try {
+      const store = getObsidianShareKitCartStore(app);
+      const items = (store && Array.isArray(store.items) && store.items) || [];
+      if (typeof o.matchItem === "function") {
+        return items.some((it) => it && o.matchItem(it));
+      }
+      if (o.fileName) {
+        return items.some((it) => it && (it.fileName === o.fileName || it.relPath === o.fileName));
+      }
+      if (o.itemKey) {
+        return items.some((it) => it && (it.key === o.itemKey || it.id === o.itemKey || it.dedupeKey === o.itemKey));
+      }
+    } catch (_) {}
+    return false;
+  };
+
+  const syncVisual = () => {
+    const loaded = checkLoaded();
+    btn.classList.toggle("is-loaded-toggle", loaded);
+    btn.setAttribute("aria-pressed", loaded ? "true" : "false");
+    btn.textContent = loaded ? loadedLabel : idleLabel;
+    if (o.tipIdle || o.tipLoaded) {
+      btn.setAttribute("aria-label", loaded ? String(o.tipLoaded || "Click again to remove from Share Kit") : String(o.tipIdle || "Stage into Colleague Share Kit"));
+    }
+  };
+  syncVisual();
+
+  btn.addEventListener("click", async (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (checkLoaded()) {
+      const pred =
+        typeof o.matchItem === "function"
+          ? o.matchItem
+          : o.fileName
+          ? (it) => Boolean(it && (it.fileName === o.fileName || it.relPath === o.fileName))
+          : (it) => Boolean(it && (it.key === o.itemKey || it.id === o.itemKey || it.dedupeKey === o.itemKey));
+      unstageUniversalShareKitAssets(app, pred, { anchorEl: btn });
+      syncVisual();
+      if (typeof o.onToggled === "function") o.onToggled(false);
+      return;
+    }
+    const built = typeof o.buildAssets === "function" ? await o.buildAssets() : o.assets;
+    const list = Array.isArray(built) ? built : built ? [built] : [];
+    if (list.length) {
+      await stageUniversalShareKitAssets(app, list, {
+        anchorEl: btn,
+        sourcePluginId: o.sourcePluginId || "",
+        sourcePluginName: o.sourcePluginName || "",
+        stageId: o.stageId || "",
+      });
+    }
+    syncVisual();
+    if (typeof o.onToggled === "function") o.onToggled(true);
+  });
+
+  if (win && typeof win.addEventListener === "function") {
+    const onCartChange = () => {
+      if (btn.isConnected === false) {
+        try {
+          win.removeEventListener("aporia-capture-cart-changed", onCartChange);
+        } catch (_) {}
+        return;
+      }
+      syncVisual();
+    };
+    win.addEventListener("aporia-capture-cart-changed", onCartChange);
+  }
+  btn.syncShareKitToggle = syncVisual;
+  return btn;
+}
+
 if (typeof globalThis !== "undefined") {
   globalThis.__aaOpenFrontmatterSchemaModal = openFrontmatterSchemaModal;
 }
@@ -16881,6 +18037,13 @@ module.exports = {
   openObsidianPdfTarget,
   pairButtonWithDualOpenPopout,
   renderObsidianDualOpenCluster,
+  createAvionicsSelect,
+  closeActiveAvionicsPopovers,
+  replaceSettingDropdownWithAvionicsSelect,
+  createAvionicsRockerSwitch,
+  renderSemicircularAvionicsGaugeSvg,
+  mountAvionicsSvg,
+  bindObsidianShareKitToggle,
   stageUniversalShareKitAssets,
   unstageUniversalShareKitAssets,
   clearUniversalShareKitCart,
