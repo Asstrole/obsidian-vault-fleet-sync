@@ -11,11 +11,11 @@
 <img src="docs/layer-badge.svg" height="26" alt="MULTI-VAULT · FLEET">
 
 <p><strong>Multi-Vault Synchronization Suite Plugin for Aporia Atelier</strong><br>
-<sub>Obsidian Desktop · <code>v2.0.11</code> · Local-First · Verbatim-Grounded</sub></p>
+<sub>Obsidian Desktop · <code>v2.0.12</code> · Local-First · Verbatim-Grounded</sub></p>
 
 <p><sub><a href="https://github.com/Asstrole/obsidian-taxonomy-zotero-sync">L0 · Zotero Desk</a> · <a href="https://github.com/Asstrole/zotero-library-sentinel">L0 · Sentinel</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-notetaker">L1 · Note-Taker</a> · <a href="https://github.com/Asstrole/obsidian-qualitative-studio">L1.5 · Qualitative</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-triage">L2 · Triage</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-constellation">L3 · Constellation</a> · <a href="https://github.com/Asstrole/obsidian-evidence-loom">L3.5 · Loom</a> · <a href="https://github.com/Asstrole/obsidian-citation-provenance">L4 · Provenance</a> · <a href="https://github.com/Asstrole/obsidian-atelier-organon">L5 · Organon</a> · <strong>Fleet Sync</strong> · <a href="https://github.com/Asstrole/aporia-atelier-mcp">MCP</a></sub></p>
 
-<p><sub><strong>Jump to:</strong> <a href="#whats-new-in-v2011">What's New</a> · <a href="#installation">Install</a> · <a href="#why-vault-fleet-sync">Features</a> · <a href="#network-filesystem--privacy-disclosure">Privacy &amp; Security</a> · <a href="TESTING.md">Testing &amp; Status</a> · <a href="#citing-in-academic-work-apa-7th--bibtex">Cite (APA 7)</a> · <a href="CHANGELOG.md">Changelog</a></sub></p>
+<p><sub><strong>Jump to:</strong> <a href="#whats-new-in-v2012">What's New</a> · <a href="#installation">Install</a> · <a href="#why-vault-fleet-sync">Features</a> · <a href="#network-filesystem--privacy-disclosure">Privacy &amp; Security</a> · <a href="TESTING.md">Testing &amp; Status</a> · <a href="#citing-in-academic-work-apa-7th--bibtex">Cite (APA 7)</a> · <a href="CHANGELOG.md">Changelog</a></sub></p>
 
 </div>
 
@@ -35,6 +35,11 @@
 **Vault Fleet Sync** is a desktop Obsidian plugin for managing and synchronizing community plugins, CSS snippets, installed themes, core plugin toggles, and hotkeys across multiple local vaults from a single interactive **Vault × Extension Fleet Matrix**.
 
 ![Vault Fleet Sync v2.0.0 Interactive Fleet Matrix, Suite Blueprints & Secret Relay](docs/fleet-matrix-v2-preview.svg)
+
+### What's New in v2.0.12
+
+- **Slim Avionics Sidebar Accordion Sync & Illuminated Channel Tabs:** Synced the `9`-way single-line sidebar accordion rack (`pipeline-guide-ui.js` & `APORIA_UNIFIED_HEADER_CSS`), illuminated `.aa-underline-tab.is-active` channel keys, content-aware bounded sidebar height rebalancing, and dynamic `.status-bar` bottom clearance.
+- **VS-Code-Style Native Top-Tab Click-to-Fold (`aporia-ui-prefs.json`):** Synced click-to-fold support on native Obsidian sidebar icon strips alongside the updated in-suite Study Chronicle `[?]` guide copy.
 
 ### What's New in v2.0.11
 
@@ -173,14 +178,14 @@ npm test
 Machine-readable citation metadata is available in [`CITATION.cff`](CITATION.cff) (used by GitHub's *Cite this repository* sidebar), and offline test scope plus Public Beta limitations are documented in [`TESTING.md`](TESTING.md).
 
 **APA 7th Edition (§10.10 Computer Software):**
-> Aporia Atelier. (2026). *Vault Fleet Sync* (Version 2.0.11) [Computer software]. https://github.com/Asstrole/obsidian-vault-fleet-sync
+> Aporia Atelier. (2026). *Vault Fleet Sync* (Version 2.0.12) [Computer software]. https://github.com/Asstrole/obsidian-vault-fleet-sync
 
 **BibTeX:**
 ```bibtex
 @software{aporia_atelier_obsidian_vault_fleet_sync_2026,
   author  = {{Aporia Atelier}},
   title   = {Vault Fleet Sync},
-  version = {2.0.11},
+  version = {2.0.12},
   year    = {2026},
   url     = {https://github.com/Asstrole/obsidian-vault-fleet-sync},
   license = {MIT}

@@ -6422,8 +6422,8 @@ body.theme-light button.aa-cart-item-rm:not(.clickable-icon):hover {
 [data-aa-tone="notetaker"] { --aa-uh-title-c: #f59e0b; }
 [data-aa-tone="qual"] { --aa-uh-title-c: #e879f9; }
 [data-aa-tone="triage"],
-[data-aa-tone="cc"] { --aa-uh-title-c: #38bdf8; }
-[data-aa-tone="radar"] { --aa-uh-title-c: #2dd4bf; }
+[data-aa-tone="cc"],
+[data-aa-tone="radar"] { --aa-uh-title-c: #38bdf8; }
 [data-aa-tone="constellation"] { --aa-uh-title-c: #a78bfa; }
 [data-aa-tone="loom"] { --aa-uh-title-c: #fb923c; }
 [data-aa-tone="provenance"],
@@ -6470,7 +6470,7 @@ body.theme-light [data-aa-tone="cc"],
 body.theme-light [data-aa-tone="radar"],
 .theme-light [data-aa-tone="radar"],
 [data-theme="light"] [data-aa-tone="radar"],
-[data-aa-theme="light"] [data-aa-tone="radar"] { --aa-uh-title-c: #0f766e; }
+[data-aa-theme="light"] [data-aa-tone="radar"] { --aa-uh-title-c: #0369a1; }
 
 body.theme-light [data-aa-tone="constellation"],
 .theme-light [data-aa-tone="constellation"],
@@ -6785,6 +6785,24 @@ body.theme-light .aa-uhead.is-sidebar button.aa-uhead-stack-btn:not(.clickable-i
   color: var(--aa-uh-title-c, #1e1b4b);
 }
 
+/* VS-Code-Style Click-Active-Icon-to-Fold for Native Obsidian Multi-Tab Sidebar Strips (e.g. Backlinks/Outline/Tags) */
+body :is(.mod-right-split, .mod-left-split) > .workspace-tabs.aa-native-tabs-folded {
+  flex: 0 0 var(--aa-folded-native-tabs-h, 40px);
+  height: var(--aa-folded-native-tabs-h, 40px);
+  max-height: var(--aa-folded-native-tabs-h, 40px);
+  min-height: 36px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+body :is(.mod-right-split, .mod-left-split) > .workspace-tabs.aa-native-tabs-folded > .workspace-tab-container {
+  display: none;
+}
+
+body :is(.mod-right-split, .mod-left-split) > .workspace-tabs.aa-native-tabs-folded > .workspace-tab-header-container .workspace-tab-header.is-active .workspace-tab-header-inner {
+  opacity: 0.58;
+}
+
 /* Reclaim 40px empty Obsidian tab-header bar on stacked lower solo Aporia sidebar cards (keeping .mod-top visible so top cards align with workspace tabs and clear frameless window controls) */
 body :is(.mod-right-split, .mod-left-split) .workspace-tabs.aa-tabs-solo-aporia:not(.mod-top):not(.mod-top-right-space):not(.mod-top-left-space) > .workspace-tab-header-container {
   display: none;
@@ -6795,7 +6813,7 @@ body :is(.mod-right-split, .mod-left-split) :is(.tzs-sent-head-card, .tzs-insp-h
 }
 
 body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content.aa-leaf-sidebar-collapsed .view-content {
-  padding-bottom: 5px;
+  padding-bottom: 3px;
   overflow: hidden;
   height: auto;
 }
@@ -6807,32 +6825,42 @@ body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content.aa-leaf-side
 }
 
 body :is(.mod-right-split, .mod-left-split) .workspace-tabs.aa-tabs-sidebar-collapsed {
-  flex: 0 0 var(--aa-collapsed-sidebar-h, 68px);
-  height: var(--aa-collapsed-sidebar-h, 68px);
-  max-height: var(--aa-collapsed-sidebar-h, 68px);
-  min-height: 64px;
+  flex: 0 0 var(--aa-collapsed-sidebar-h, 35px);
+  height: var(--aa-collapsed-sidebar-h, 35px);
+  max-height: var(--aa-collapsed-sidebar-h, 35px);
+  min-height: 31px;
   overflow: hidden;
 }
 
-/* Bottom-most collapsed right-sidebar card clears Obsidian's floating .status-bar (~31px) so Row 2 (▸ twirl) is always visible */
+/* Bottom-most collapsed right-sidebar card clears Obsidian's floating .status-bar (~31px) so slim drawer bar is always visible */
 body .mod-right-split > .workspace-tabs.aa-tabs-sidebar-collapsed.aa-tabs-has-status-pad:last-child {
-  min-height: 100px;
+  min-height: 64px;
   padding-bottom: var(--aa-collapsed-status-pad, 34px);
   box-sizing: border-box;
 }
 
+/* Bottom-most EXPANDED right-sidebar card clears Obsidian's floating .status-bar (~31px) so bottom buttons (e.g. Organon / Blueprints & Send) never clip */
+body .mod-right-split > .workspace-tabs.aa-tabs-expanded-status-pad:not(.aa-tabs-sidebar-collapsed):last-child > .workspace-tab-container > .workspace-leaf > .workspace-leaf-content > .view-content {
+  padding-bottom: var(--aa-expanded-status-pad, 40px);
+}
+
+body .mod-right-split > .workspace-tabs.aa-tabs-expanded-status-pad:not(.aa-tabs-sidebar-collapsed):last-child .tzs-sidebar-pane > .tzs-sidebar-body {
+  padding-bottom: var(--aa-expanded-status-pad, 40px);
+}
+
+body .aa-uhead.is-sidebar .aa-uhead-title,
 body .aa-uhead.is-sidebar .aa-uhead-title.is-collapsed-expand-cue,
 body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar.is-sidebar-collapsed,
 body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar .aa-uhead-bento {
   cursor: pointer;
 }
 
-/* Multi-tab sidebar groups keep Obsidian's 40px tab strip visible, so enforce a 106px floor that never clips Row 2 (▸ twirl) */
+/* Multi-tab sidebar groups keep Obsidian's 40px tab strip visible, so enforce a 70px floor for slim bar + tab strip */
 body :is(.mod-right-split, .mod-left-split) .workspace-tabs.aa-tabs-sidebar-collapsed:not(.aa-tabs-solo-aporia) {
-  flex: 0 0 var(--aa-collapsed-sidebar-h, 108px);
-  height: var(--aa-collapsed-sidebar-h, 108px);
-  max-height: var(--aa-collapsed-sidebar-h, 108px);
-  min-height: 106px;
+  flex: 0 0 var(--aa-collapsed-sidebar-h, 74px);
+  height: var(--aa-collapsed-sidebar-h, 74px);
+  max-height: var(--aa-collapsed-sidebar-h, 74px);
+  min-height: 70px;
 }
 
 body .aa-uhead .aa-uhead-logo-col .aa-stage-pill.is-micro .aa-stage-dot,
@@ -6909,6 +6937,50 @@ body .aa-uhead.is-in-modal .aa-uhead-stack .aa-uhead-title {
   text-overflow: clip;
   overflow-wrap: break-word;
   line-height: 1.22;
+}
+
+body .aa-uhead .aa-uhead-stack .aa-uhead-title.has-brand-nameplate,
+body .aa-uhead-host .aa-uhead-stack .aa-uhead-title.has-brand-nameplate {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body .aa-uhead.is-modal .aa-uhead-stack .aa-uhead-title.has-brand-nameplate,
+body .aa-uhead.is-in-modal .aa-uhead-stack .aa-uhead-title.has-brand-nameplate {
+  flex-wrap: wrap;
+}
+
+body .aa-uhead-brand-nameplate {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  line-height: 0;
+  border-radius: 5.5px;
+  cursor: pointer;
+  transition: filter 120ms ease, transform 100ms ease;
+}
+
+body .aa-uhead-brand-nameplate:hover {
+  filter: brightness(1.1);
+}
+
+body .aa-uhead-brand-nameplate svg {
+  height: 21.5px;
+  width: auto;
+  display: block;
+}
+
+body .aa-uhead-title-tail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body .aa-uhead.is-modal .aa-uhead-title-tail,
+body .aa-uhead.is-in-modal .aa-uhead-title-tail {
+  overflow: visible;
+  text-overflow: clip;
 }
 
 body .aa-uhead .aa-uhead-stack .aa-uhead-title .aa-uhead-brand-prefix,
@@ -7366,7 +7438,7 @@ body button.aa-suite-btn.is-dock-triage,
 body button.aa-zsuite-btn.is-dock-cc,
 body button.aa-zsuite-btn.is-dock-triage { color: #38bdf8; }
 body button.aa-suite-btn.is-dock-radar,
-body button.aa-zsuite-btn.is-dock-radar { color: #2dd4bf; }
+body button.aa-zsuite-btn.is-dock-radar { color: #38bdf8; }
 body button.aa-suite-btn.is-dock-constellation,
 body button.aa-zsuite-btn.is-dock-constellation { color: #a78bfa; }
 body button.aa-suite-btn.is-dock-loom,
@@ -7417,7 +7489,7 @@ body.theme-light button.aa-suite-btn.is-dock-triage,
 body.theme-light button.aa-suite-btn.is-dock-radar,
 .theme-light button.aa-zsuite-btn.is-dock-radar,
 [data-theme="light"] button.aa-zsuite-btn.is-dock-radar,
-[data-aa-theme="light"] button.aa-zsuite-btn.is-dock-radar { color: #0f766e; }
+[data-aa-theme="light"] button.aa-zsuite-btn.is-dock-radar { color: #0284c7; }
 
 body.theme-light button.aa-suite-btn.is-dock-constellation,
 .theme-light button.aa-zsuite-btn.is-dock-constellation,
@@ -7570,8 +7642,8 @@ body .aa-floating-suite-popover[data-aa-tone="doctor"] { --aa-uh-title-c: #34d39
 body .aa-floating-suite-popover[data-aa-tone="notetaker"] { --aa-uh-title-c: #f59e0b; }
 body .aa-floating-suite-popover[data-aa-tone="qual"] { --aa-uh-title-c: #e879f9; }
 body .aa-floating-suite-popover[data-aa-tone="triage"],
-body .aa-floating-suite-popover[data-aa-tone="cc"] { --aa-uh-title-c: #38bdf8; }
-body .aa-floating-suite-popover[data-aa-tone="radar"] { --aa-uh-title-c: #2dd4bf; }
+body .aa-floating-suite-popover[data-aa-tone="cc"],
+body .aa-floating-suite-popover[data-aa-tone="radar"] { --aa-uh-title-c: #38bdf8; }
 body .aa-floating-suite-popover[data-aa-tone="constellation"] { --aa-uh-title-c: #a78bfa; }
 body .aa-floating-suite-popover[data-aa-tone="loom"] { --aa-uh-title-c: #fb923c; }
 body .aa-floating-suite-popover[data-aa-tone="provenance"],
@@ -7593,8 +7665,8 @@ body.theme-light .aa-floating-suite-popover[data-aa-tone="doctor"] { --aa-uh-tit
 body.theme-light .aa-floating-suite-popover[data-aa-tone="notetaker"] { --aa-uh-title-c: #b45309; }
 body.theme-light .aa-floating-suite-popover[data-aa-tone="qual"] { --aa-uh-title-c: #a21caf; }
 body.theme-light .aa-floating-suite-popover[data-aa-tone="triage"],
-body.theme-light .aa-floating-suite-popover[data-aa-tone="cc"] { --aa-uh-title-c: #0369a1; }
-body.theme-light .aa-floating-suite-popover[data-aa-tone="radar"] { --aa-uh-title-c: #0f766e; }
+body.theme-light .aa-floating-suite-popover[data-aa-tone="cc"],
+body.theme-light .aa-floating-suite-popover[data-aa-tone="radar"] { --aa-uh-title-c: #0369a1; }
 body.theme-light .aa-floating-suite-popover[data-aa-tone="constellation"] { --aa-uh-title-c: #5b21b6; }
 body.theme-light .aa-floating-suite-popover[data-aa-tone="loom"] { --aa-uh-title-c: #c2410c; }
 body.theme-light .aa-floating-suite-popover[data-aa-tone="provenance"],
@@ -7765,232 +7837,158 @@ body :is(.aa-uhead.is-sidebar, .aa-uhead.is-slim) :is(.aa-uhead-right, .ao-heade
   flex-shrink: 0;
 }
 
-@container (max-width: 340px) {
-  body .aa-uhead.is-sidebar {
-    padding: 0;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-left {
-    gap: 6px;
-    min-width: 0;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento,
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento svg {
-    width: 50px;
-    height: 30px;
-    max-width: 50px;
-    max-height: 30px;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col > button.aa-stage-pill.is-micro:not(.clickable-icon),
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col > button.aa-stage-pill.is-micro {
-    max-width: 50px;
-    font-size: 6.1px;
-    padding: 0 2.5px;
-    gap: 2px;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-stack {
-    min-width: 0;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-stack .aa-uhead-title {
-    font-size: 9.4px;
-    letter-spacing: 0.02em;
-    line-height: 1.1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) {
-    gap: 2px;
-    flex-wrap: nowrap;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) {
-    width: 21px;
-    height: 21px;
-    min-width: 21px;
-    min-height: 21px;
-    padding: 0;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) :is(svg, img) {
-    width: 13px;
-    height: 13px;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) {
-    width: auto;
-    min-width: 21px;
-    height: 21px;
-    min-height: 21px;
-    padding: 0 3px;
-    gap: 1.5px;
-    font-size: 8.5px;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) svg {
-    width: 24px;
-    height: 14px;
-  }
+/* ── Single-Line Slim Avionics Sidebar Drawer Bar (Docked Right/Left Sidebars — 1/2 Height Accordion Rack) ── */
+body :is(.mod-right-split, .mod-left-split) .tzs-insp-head-wrap {
+  padding: 4px 6px 2px;
 }
 
-@container (max-width: 265px) {
-  body .aa-uhead.is-sidebar {
-    padding: 0;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-left {
-    gap: 5px;
-    min-width: 0;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento,
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento svg {
-    width: 48px;
-    height: 29px;
-    max-width: 48px;
-    max-height: 29px;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col > button.aa-stage-pill.is-micro:not(.clickable-icon),
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col > button.aa-stage-pill.is-micro {
-    max-width: 48px;
-    font-size: 5.9px;
-    padding: 0 2px;
-    gap: 1.5px;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-stack {
-    min-width: 0;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-stack .aa-uhead-title {
-    font-size: 8.8px;
-    letter-spacing: 0.02em;
-    line-height: 1.08;
-    min-height: 18px;
-    white-space: normal;
-    overflow-wrap: normal;
-    word-break: normal;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) {
-    gap: 1.5px;
-    flex-wrap: nowrap;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) {
-    width: 19px;
-    height: 19px;
-    min-width: 19px;
-    min-height: 19px;
-    padding: 0;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) :is(svg, img) {
-    width: 12px;
-    height: 12px;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) {
-    width: auto;
-    min-width: 19px;
-    height: 19px;
-    min-height: 19px;
-    padding: 0 2.5px;
-    gap: 1px;
-    font-size: 8px;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) svg {
-    width: 23px;
-    height: 13px;
-  }
+body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content .view-content.ao-view-root:not(.is-full-tab),
+body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content .view-content.cpa-view:not(.is-full-tab),
+body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content .view-content.tpt-radar-root,
+body :is(.mod-right-split, .mod-left-split) .workspace-leaf-content .view-content.tzs-sent-root {
+  padding: 4px 6px 12px 6px;
 }
 
-@container (max-width: 226px) {
-  body .aa-uhead.is-sidebar .aa-uhead-left {
-    gap: 4px;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento,
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento svg {
-    width: var(--aa-uh-bento-narrow-w, 44px);
-    height: var(--aa-uh-bento-narrow-h, 27px);
-    max-width: var(--aa-uh-bento-narrow-w, 44px);
-    max-height: var(--aa-uh-bento-narrow-h, 27px);
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col > button.aa-stage-pill.is-micro:not(.clickable-icon),
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col > button.aa-stage-pill.is-micro {
-    max-width: var(--aa-uh-bento-narrow-w, 44px);
-    font-size: var(--aa-uh-pill-narrow-font, 5.6px);
-    padding: 0 1.5px;
-    gap: 1.4px;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-stack .aa-uhead-title {
-    font-size: var(--aa-uh-title-narrow-size, 8.5px);
-    letter-spacing: 0.015em;
-    line-height: 1.06;
-    min-height: 18px;
-    white-space: normal;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) {
-    gap: 1.5px;
-    flex-wrap: nowrap;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) {
-    width: 18px;
-    height: 18px;
-    min-width: 18px;
-    min-height: 18px;
-    padding: 0;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) :is(svg, img) {
-    width: 11.5px;
-    height: 11.5px;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) {
-    width: auto;
-    min-width: 18px;
-    height: 18px;
-    min-height: 18px;
-    padding: 0 2px;
-    gap: 1px;
-    font-size: 8px;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) svg {
-    width: 22px;
-    height: 12.5px;
-  }
+body :is(.mod-right-split, .mod-left-split) :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-header-card, .tpt-radar-head, .ao-header).aa-uhead-host-card {
+  padding: 3px 6px 3px 7px;
+  border-radius: 6px;
+  border-left: 2.5px solid var(--aa-uh-card-accent, var(--aa-uh-title-c, #a78bfa));
+  min-height: 26px;
+  gap: 0;
+  justify-content: center;
 }
 
-@container (max-width: 210px) {
-  body .aa-uhead.is-sidebar {
-    padding: 0;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-left {
-    gap: 3.5px;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento,
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col .aa-uhead-bento svg {
-    width: 40px;
-    height: 25px;
-    max-width: 40px;
-    max-height: 25px;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col > button.aa-stage-pill.is-micro:not(.clickable-icon),
-  body .aa-uhead.is-sidebar .aa-uhead-logo-col > button.aa-stage-pill.is-micro {
-    max-width: 40px;
-    font-size: 5.2px;
-    padding: 0 1.5px;
-    gap: 1.2px;
-  }
-  body .aa-uhead.is-sidebar .aa-uhead-stack .aa-uhead-title {
-    font-size: 8.1px;
-    letter-spacing: 0.015em;
-    line-height: 1.06;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(button.aa-doctor-icon-btn, button.aa-guide-icon-btn, button.tzs-aa-mark, button.cpa-aa-mark, button.tpt-aa-mark, button.ao-aa-mark, button.ao-header-seal-btn, button.tzs-sent-icon-btn, button.tzs-insp-icon-btn, button.tpt-radar-head-btn):not(.clickable-icon) {
-    width: 17px;
-    height: 17px;
-    min-width: 17px;
-    min-height: 17px;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) {
-    height: 17px;
-    min-height: 17px;
-    padding: 0 2px;
-  }
-  body .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.clickable-icon) svg {
-    width: 20px;
-    height: 11.5px;
+body.theme-light :is(.mod-right-split, .mod-left-split) :is(.tzs-sent-head-card, .tzs-insp-head-card, .tzs-col-head-card, .cpa-header-card, .tpt-radar-head, .ao-header).aa-uhead-host-card {
+  border-left: 2.5px solid var(--aa-uh-title-c, var(--aa-uh-card-accent, #6d28d9));
+}
+
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  padding: 0;
+}
+
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar .aa-uhead-logo-col,
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar .aa-uhead-subrow {
+  display: none;
+}
+
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar > .aa-uhead-left,
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar .aa-uhead-stack,
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar .aa-uhead-title-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar button.aa-uhead-twirl-btn:not(.clickable-icon) {
+  order: -1;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 4px;
+}
+
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar .aa-uhead-stack .aa-uhead-title {
+  font-size: 10.4px;
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  line-height: 1.1;
+  min-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 3px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* Retire 5x redundant global header buttons on slim docked sidebar bars (all reachable via Left Ribbon [Ⓐ] Orb & Right-Click Header Menu) */
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(
+  button.aa-doctor-icon-btn,
+  button.aa-guide-icon-btn,
+  button.tzs-aa-mark,
+  button.cpa-aa-mark,
+  button.tpt-aa-mark,
+  button.ao-aa-mark,
+  button.ao-header-seal-btn
+):not(.clickable-icon),
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) [data-aporia-orb],
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn:not(.has-items):not(.clickable-icon),
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn.has-items:not(.is-top-sidebar-cart):not(.clickable-icon) {
+  display: none;
+}
+
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-uhead-stack-btn:not(.clickable-icon) {
+  order: 10;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 4px;
+}
+
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(
+  button.tzs-sent-icon-btn,
+  button.tzs-insp-icon-btn,
+  button.tpt-radar-head-btn,
+  button.aa-subrow-tool-btn
+):not(.clickable-icon) {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) :is(
+  button.tzs-sent-icon-btn,
+  button.tzs-insp-icon-btn,
+  button.tpt-radar-head-btn,
+  button.aa-subrow-tool-btn
+):not(.clickable-icon) svg {
+  width: 11.5px;
+  height: 11.5px;
+}
+
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn.has-items.is-top-sidebar-cart:not(.clickable-icon) {
+  order: 5;
+  width: auto;
+  min-width: 20px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0 3px;
+  border-radius: 4px;
+}
+
+body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar :is(.aa-uhead-right, .ao-header-top-right) button.aa-capture-cart-btn.has-items.is-top-sidebar-cart:not(.clickable-icon) svg {
+  width: 22px;
+  height: 13px;
+}
+
+@container (max-width: 250px) {
+  body :is(.mod-right-split, .mod-left-split) .aa-uhead.is-sidebar .aa-uhead-stack .aa-uhead-title {
+    font-size: 9.6px;
+    letter-spacing: 0.035em;
   }
 }
 
@@ -8081,6 +8079,40 @@ body.theme-light .aa-sguide-tip {
 
 body .aa-sguide-num {
   border-radius: 5.5px;
+}
+
+body button.aa-underline-tab:not(.clickable-icon),
+body .aa-underline-tab {
+  border: 1px solid transparent;
+  border-bottom: 2.5px solid transparent;
+  border-radius: 6px 6px 0 0;
+}
+
+body button.aa-underline-tab.is-active:not(.clickable-icon),
+body .aa-underline-tab.is-active {
+  color: #f8fafc;
+  font-weight: 750;
+  border-color: color-mix(in srgb, var(--aa-uh-card-accent, #10b981) 46%, transparent);
+  border-bottom: 2.5px solid var(--aa-uh-card-accent, #10b981);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--aa-uh-card-accent, #10b981) 24%, transparent) 0%,
+    color-mix(in srgb, var(--aa-uh-card-accent, #10b981) 12%, transparent) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+body.theme-light button.aa-underline-tab.is-active:not(.clickable-icon),
+body.theme-light .aa-underline-tab.is-active {
+  color: #0f172a;
+  border-color: color-mix(in srgb, var(--aa-uh-card-accent, #047857) 36%, #cbd5e1);
+  border-bottom: 2.5px solid var(--aa-uh-card-accent, #047857);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--aa-uh-card-accent, #047857) 14%, #ffffff) 0%,
+    color-mix(in srgb, var(--aa-uh-card-accent, #047857) 7%, #ffffff) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
 }
 
 body .aa-cart-drawer {
@@ -8605,7 +8637,7 @@ body.theme-light .menu.tpt-study-status-menu .tpt-smenu-role.is-drifted { color:
 .menu.tpt-study-status-menu [data-lvl-tone="l15"] { --tpt-lvl-c: #e879f9; --tpt-lvl-bg: rgba(232, 121, 249, 0.14); --tpt-lvl-bd: rgba(232, 121, 249, 0.45); }
 .menu.tpt-study-status-menu [data-lvl-tone="l2"],
 .menu.tpt-study-status-menu [data-lvl-tone="pack"] { --tpt-lvl-c: #38bdf8; --tpt-lvl-bg: rgba(56, 189, 248, 0.14); --tpt-lvl-bd: rgba(56, 189, 248, 0.45); }
-.menu.tpt-study-status-menu [data-lvl-tone="radar"] { --tpt-lvl-c: #2dd4bf; --tpt-lvl-bg: rgba(45, 212, 191, 0.14); --tpt-lvl-bd: rgba(45, 212, 191, 0.45); }
+.menu.tpt-study-status-menu [data-lvl-tone="radar"] { --tpt-lvl-c: #38bdf8; --tpt-lvl-bg: rgba(56, 189, 248, 0.14); --tpt-lvl-bd: rgba(56, 189, 248, 0.45); }
 .menu.tpt-study-status-menu [data-lvl-tone="l3"],
 .menu.tpt-study-status-menu [data-lvl-tone="chronicle"],
 .menu.tpt-study-status-menu [data-lvl-tone="yaml"] { --tpt-lvl-c: #a78bfa; --tpt-lvl-bg: rgba(167, 139, 250, 0.15); --tpt-lvl-bd: rgba(167, 139, 250, 0.46); }
@@ -8622,7 +8654,7 @@ body.theme-light .menu.tpt-study-status-menu [data-lvl-tone="l4"] { --tpt-lvl-c:
 body.theme-light .menu.tpt-study-status-menu [data-lvl-tone="l15"] { --tpt-lvl-c: #a21caf; --tpt-lvl-bg: #fae8ff; --tpt-lvl-bd: #f0abfc; }
 body.theme-light .menu.tpt-study-status-menu [data-lvl-tone="l2"],
 body.theme-light .menu.tpt-study-status-menu [data-lvl-tone="pack"] { --tpt-lvl-c: #0369a1; --tpt-lvl-bg: #e0f2fe; --tpt-lvl-bd: #7dd3fc; }
-body.theme-light .menu.tpt-study-status-menu [data-lvl-tone="radar"] { --tpt-lvl-c: #0f766e; --tpt-lvl-bg: #ccfbf1; --tpt-lvl-bd: #5eead4; }
+body.theme-light .menu.tpt-study-status-menu [data-lvl-tone="radar"] { --tpt-lvl-c: #0369a1; --tpt-lvl-bg: #e0f2fe; --tpt-lvl-bd: #7dd3fc; }
 body.theme-light .menu.tpt-study-status-menu [data-lvl-tone="l3"],
 body.theme-light .menu.tpt-study-status-menu [data-lvl-tone="chronicle"],
 body.theme-light .menu.tpt-study-status-menu [data-lvl-tone="yaml"] { --tpt-lvl-c: #6d28d9; --tpt-lvl-bg: #ede9fe; --tpt-lvl-bd: #c4b5fd; }

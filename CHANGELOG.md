@@ -3,6 +3,11 @@
 All notable changes to Vault Fleet Sync are documented here.
 
 
+## [2.0.12] - 2027-01-01
+
+- **Slim Avionics Sidebar Accordion Sync & Illuminated Channel Tabs:** Synced the `9`-way single-line sidebar accordion rack (`pipeline-guide-ui.js` & `APORIA_UNIFIED_HEADER_CSS`), illuminated `.aa-underline-tab.is-active` channel keys, content-aware bounded sidebar height rebalancing, and dynamic `.status-bar` bottom clearance.
+- **VS-Code-Style Native Top-Tab Click-to-Fold (`aporia-ui-prefs.json`):** Synced click-to-fold support on native Obsidian sidebar icon strips alongside the updated in-suite Study Chronicle `[?]` guide copy.
+
 ## [2.0.11] - 2027-01-01
 
 - Synced 17-way Pipeline & Visual Studio Guide catalog (api._rev = 5: L0 Living Frontier/Chaser, L3 5-Lens Synthesis Matrix, L5 41-Module Picker) and updated GitHub README documentation & APA 7 / BibTeX metadata.
