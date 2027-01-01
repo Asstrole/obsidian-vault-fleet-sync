@@ -22,7 +22,7 @@
     }
   };
   const api = factory();
-  api._rev = 4;
+  api._rev = 5;
   const shouldReplaceLocal = (cur) => !cur || isDeadWrapperSafe(cur) || (Number(cur._rev) || 0) <= api._rev;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
@@ -84,13 +84,13 @@
       obsidianPluginName: "Zotero Desk",
       obsidianOpenCmd: "taxonomy-zotero-sync:open-command-center",
       zoteroPluginName: "Library Sentinel",
-      receivesFrom: "Raw PDFs, Zotero 7–11 Personal & Group libraries, tablet/e-ink annotations, and bibliography lists.",
-      doesHere: "Browse 3-pane libraries over localhost:23119, read/code PDFs in-tab, customize Literature Note templates, lint APA 7 titles, merge tag case-collisions, normalize PDF filenames, upgrade preprints, and chase references.",
+      receivesFrom: "Raw PDFs, Zotero 7–11 Personal & Group libraries, OpenAlex seed/snowball queries, tablet/e-ink annotations, and multi-line bibliography blocks.",
+      doesHere: "Browse 3-pane libraries over localhost:23119, read/code PDFs in-tab with Dual-Open [⧉] pop-out parity, discover & snowball OpenAlex literature via Living Frontier into 3-Mode Personal/Shared _Frontier_Inbox collections, batch-chase 1–25 bibliography entries, lint APA 7 titles, merge tag case-collisions, normalize PDF filenames, and upgrade preprints.",
       handsOffTo: "Clean Literature Notes (with anti-overwrite sync zones) and PDFs ready for Layer 1 Coding and Layer 2 AI Triage.",
       workflows: [
-        "Open Zotero Desk to sync Personal & Group libraries directly from Zotero Desktop with zero cloud lock-in.",
-        "Run Hygiene Sentinel to fix APA 7 titles, #llm/#LLM tag collisions, and messy arXiv PDF filenames before citing.",
-        "Use Dual-PDF Dialectical Split to place two conflicting papers side-by-side and emit provenance-ready quote pairs.",
+        "Open Zotero Desk (Library, Living Frontier, Dual-PDF, E-Ink, Hygiene, Migration) to sync Personal & Group libraries locally over :23119 with zero cloud lock-in.",
+        "Use Living Frontier & Batch Citation Chaser to run 🎯 Study Seed or Forward/Backward OpenAlex snowballing and harvest 1–25 pasted/selected references into _Frontier_Inbox with OA PDFs & APA 7 titles.",
+        "Run 7-channel Library Sentinel Hygiene to fix APA 7 titles, #llm/#LLM tag collisions, preprints, and messy publisher PDF filenames before citing.",
       ],
       methodsNote: "Bibliographic records, PDF attachments, and citekey metadata were organized locally via Zotero 7–11 and audited for APA 7 title casing, duplicate entries, and preprint publication updates prior to coding.",
     },
@@ -180,8 +180,8 @@
       layerCode: "L3",
       shortLabel: "L3 · SYNTHESIS",
       stepLabel: "L3 Synthesis",
-      stageName: "Cross-Corpus Synthesis & Graph",
-      tagline: "100% offline Louvain topic clusters, Swanson A-B-C structural bridges, Dialectical Pairs, and Panoramic Murals.",
+      stageName: "Cross-Corpus Synthesis, 5-Lens Matrix & Graph",
+      tagline: "100% offline 5-Lens Interactive Synthesis Matrix, Louvain topic clusters, Swanson A-B-C structural bridges, Dialectical Pairs, and Panoramic Murals.",
       colorDark: "#a78bfa",
       colorLight: "#5b21b6",
       bgDark: "rgba(167, 139, 250, 0.15)",
@@ -191,14 +191,14 @@
       obsidianPluginId: "taxonomy-constellation",
       obsidianPluginName: "Taxonomy Constellation",
       obsidianOpenCmd: "taxonomy-constellation:open-constellation",
-      zoteroPluginName: "Taxonomy Constellation (Zotero)",
+      zoteroPluginName: "Taxonomy Constellation & Matrix (Zotero)",
       receivesFrom: "Coded Literature Notes, 9-slot highlights, Gold cross-PDF links, and L2 Triage summaries across your corpus.",
-      doesHere: "Map how papers cluster (Louvain modularity), surface unbridged Swanson A-B-C structural holes, compare competing findings in Dialectical Pairs, explore nested Tag Trees, and render 5-Zone Panoramic Synthesis Murals.",
-      handsOffTo: "Synthesized bridge cards, Dialectical Pairs, and thematic cluster assignments ready to weave into L3.5 Evidence Loom.",
+      doesHere: "Compare papers across 5 scholarly lenses in the Interactive Synthesis Matrix (Obsidian .base & standalone Zotero window with live 2-way #tier/*, #prisma/*, #stance/* tag parity), map Louvain clusters, surface Swanson A-B-C structural holes, compose Dialectical Pairs, and render 5-Zone Panoramic Synthesis Murals.",
+      handsOffTo: "Synthesized bridge cards, 5-Lens Matrix tables, Dialectical Pairs, and thematic cluster assignments ready to weave into L3.5 Evidence Loom.",
       workflows: [
-        "Open Constellation to detect literature clusters, maverick outliers, and unanswered research gaps across dozens of papers.",
-        "Inspect Swanson A-B-C bridges to uncover non-obvious conceptual connections between separate subfields.",
-        "Export clean synthesis bridge notes directly into your outline folders for Evidence Loom.",
+        "Open the 5-Lens Synthesis Matrix (Obsidian Synthesis_Matrix.base or Zotero Tools → Open Synthesis Matrix) to assign 2-way Reading Tiers, PRISMA screening stages, and Toulmin stances while inspecting verbatim passages.",
+        "Open Constellation Graph & hold Shift (UV Blacklight) to uncover Swanson A-B-C bridges, maverick outliers, and unanswered Slot 7 gaps across subfields.",
+        "Compose Dual-Paper Dialectical Pairs or export 5-Zone Panoramic Murals and .md/.csv synthesis matrices straight into Evidence Loom.",
       ],
       methodsNote: "Cross-corpus thematic patterns, conceptual bridges across non-citing subfields, and contrasting empirical positions were examined offline across coded passages to inform synthesis.",
     },
@@ -6376,6 +6376,7 @@
       "command-center": { g1: "#0284c7", g2: "#6d28d9", glyph: "doc-lines", c1: p.cyan, c2: p.violet, c3: p.emerald, label: "Aporia Atelier Command" },
       "research-radar": { g1: "#0284c7", g2: "#0d9488", glyph: "radar", c1: p.teal, c2: p.cyan, c3: p.emerald, label: "Research Radar" },
       "taxonomy-constellation": { g1: "#7c3aed", g2: "#4338ca", glyph: "graph", c1: p.violet, c2: p.cyan, c3: p.amber, label: "Taxonomy Constellation" },
+      "synthesis-matrix": { g1: "#7c3aed", g2: "#4f46e5", glyph: "matrix-gauge", c1: p.violet, c2: p.emerald, c3: p.cyan, label: "Synthesis Matrix" },
       "evidence-loom": { g1: "#ea580c", g2: "#b45309", glyph: "loom", c1: p.copper, c2: p.amber, c3: p.emerald, label: "Evidence Loom" },
       "citation-provenance": { g1: "#d97706", g2: "#b45309", glyph: "shield", c1: p.amber, c2: p.emerald, c3: p.cyan, label: "Citation Provenance" },
       "atelier-organon": { g1: "#6366f1", g2: "#7c3aed", glyph: "compass", c1: p.indigo, c2: p.violet, c3: p.emerald, label: "Atelier Organon" },
@@ -6439,6 +6440,8 @@
       hubGlyph = `<circle cx="12.2" cy="14" r="1.25" fill="#ffffff"/><circle cx="19.4" cy="14" r="1.25" fill="#ffffff"/><path d="M12.4 14.4 V19.4 A3.4 3.4 0 0 0 19.2 19.4 V14.4" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round"/><path d="M15.8 22.8 V26.4 A4.4 4.4 0 0 0 24.6 26.4 V23.4" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round"/><circle cx="24.6" cy="20.4" r="2.9" fill="#ffffff" fill-opacity="0.2" stroke="#ffffff" stroke-width="1.6"/>`;
     } else if (cfg.glyph === "template") {
       hubGlyph = `<rect x="11.5" y="14" width="15" height="18" rx="2.4" fill="none" stroke="#ffffff" stroke-width="1.7"/><line x1="11.5" y1="19.4" x2="26.5" y2="19.4" stroke="#ffffff" stroke-width="1.45"/><line x1="16.5" y1="19.4" x2="16.5" y2="32" stroke="#ffffff" stroke-width="1.45"/>`;
+    } else if (cfg.glyph === "matrix-gauge") {
+      hubGlyph = `<rect x="10.5" y="12.5" width="17" height="21" rx="3" fill="none" stroke="#ffffff" stroke-width="1.65"/><line x1="10.5" y1="19.5" x2="27.5" y2="19.5" stroke="#ffffff" stroke-width="1.3" opacity="0.88"/><line x1="10.5" y1="26.5" x2="27.5" y2="26.5" stroke="#ffffff" stroke-width="1.3" opacity="0.88"/><line x1="17.5" y1="12.5" x2="17.5" y2="33.5" stroke="#ffffff" stroke-width="1.3" opacity="0.88"/><circle cx="22.5" cy="16" r="1.55" fill="#ffd400"/><circle cx="22.5" cy="23" r="1.55" fill="#34d399"/><circle cx="22.5" cy="30" r="1.55" fill="#f472b6"/>`;
     } else {
       hubGlyph = `<rect x="12" y="15" width="6" height="6" rx="1.4" fill="#ffffff"/><rect x="20" y="15" width="6" height="6" rx="1.4" fill="#ffffff" opacity="0.82"/><rect x="12" y="23.5" width="6" height="6" rx="1.4" fill="#ffffff" opacity="0.82"/><rect x="20" y="23.5" width="6" height="6" rx="1.4" fill="#ffffff"/>`;
     }
@@ -7215,6 +7218,7 @@
     "qualitative-studio": { stageId: "l15", title: "Qualitative Studio — CAQDAS Guide" },
     "research-radar": { stageId: "l2", title: "Research Radar — Inspector Guide" },
     "taxonomy-constellation": { stageId: "l3", title: "Taxonomy Constellation — Synthesis Guide" },
+    "synthesis-matrix": { stageId: "l3", title: "Synthesis Matrix — 5-Lens Evidence Table Guide" },
     "evidence-loom": { stageId: "l35", title: "Evidence Loom — Manuscript Weaver Guide" },
     "citation-provenance": { stageId: "l4", title: "Citation Provenance — Auditor Guide" },
     "atelier-organon": { stageId: "l5", title: "Atelier Organon — Workbench Guide" },
@@ -7299,8 +7303,8 @@
       id: "zotero-desk",
       stageId: "l0",
       pluginIdObsidian: "taxonomy-zotero-sync",
-      title: "Zotero Desk — Visual Library, Reader & 2-Way Sync Guide",
-      subtitle: "Zero-cloud local Zotero 7–11 bridge (:23119), 5-state self-healing 2-way sync, in-tab PDF coding, Dual-PDF split, Template Studio, and 9-tab Library Sentinel hygiene.",
+      title: "Zotero Desk — Visual Library, Living Frontier, Reader & 2-Way Sync Guide",
+      subtitle: "Zero-cloud local Zotero 7–11 bridge (:23119), single-row Avionics tabs (Library, Search, Living Frontier, Dual-PDF, E-Ink, Hygiene, Migration), Dual-Open [⧉] pop-out parity, in-tab PDF coding, Template Studio, and 7-channel Library Sentinel.",
       methodsNote: "Bibliographic metadata, PDF attachments, and citekey records were synchronized locally between Zotero 7–11 and Obsidian Markdown notes using surgical sync-zone delimiters and audited for APA 7 title hygiene prior to coding.",
       tabs: [
         {
@@ -7386,7 +7390,7 @@
               heading: "Side-by-Side Dual-PDF Dialectical Comparison",
               tone: "violet",
               bullets: [
-                "Open **Dual-PDF Split** to inspect two papers side-by-side while comparing methods, conflicting findings, or lineage revisions.",
+                "Open **Dual-PDF** from the single-row workspace bar to inspect two papers side-by-side while comparing methods, conflicting findings, or lineage revisions, with Dual-Open (`[Open Note | ⧉]` & `[Open PDF | ⧉]`) pop-out window parity.",
                 "Emit paired verbatim quote cards anchored to both source citekeys and printed page numbers."
               ]
             },
@@ -7497,12 +7501,12 @@
           cards: [
             {
               step: 1,
-              tag: "E-Ink Import",
+              tag: "E-Ink",
               heading: "Read on Tablets, Synthesize in Aporia Atelier",
               tone: "amber",
               bullets: [
                 "Annotate PDFs offline on Onyx Boox, reMarkable, iPad PDF Expert, or Zotero iOS/Android without worrying about exact hex codes.",
-                "Open the **E-Ink Import** view to scan incoming non-standard highlight colors across any collection or item."
+                "Open the **E-Ink** workspace tab to scan incoming non-standard highlight colors across any collection or item using custom Wayland-safe Avionics selectors."
               ]
             },
             {
@@ -7540,57 +7544,56 @@
         },
         {
           id: "sentinel-hygiene",
-          aliases: ["sentinel", "hygiene"],
-          label: "5 · Sentinel Hygiene & Chronicle",
+          aliases: ["sentinel", "hygiene", "frontier", "living-frontier", "chaser"],
+          label: "5 · Living Frontier & Hygiene",
           dotDark: "#34d399",
           dotLight: "#047857",
-          kicker: "TAB 5 · 9-TAB LIBRARY SENTINEL · CITATION CHASER · STUDY CHRONICLE STALE WATCH",
+          kicker: "TAB 5 · OPENALEX LIVING FRONTIER · 1–25 BATCH CITATION CHASER · 7-CHANNEL HYGIENE",
           badge: "Shared sentinel-core.js",
-          title: "Embedded 9-Tab Library Sentinel Hygiene & Study Chronicle Stale Watch",
-          summary: "Audit APA 7 sentence casing, preprints, missing PDFs/DOIs, duplicates, #tag case collisions, and messy PDF filenames — and automatically flag stale Study Chronicle stages.",
+          title: "Living Frontier Discovery, Batch Citation Chaser & 7-Channel Sentinel Hygiene",
+          summary: "Discover & snowball OpenAlex literature into 3-Mode Personal/Shared `_Frontier_Inbox` collections, batch-harvest 1–25 PDF/note bibliography entries, and audit APA 7 titles, preprints, tags, and PDF filenames.",
           diagram: {
             archetype: "gauge-meters",
             tone: "emerald",
-            header: "EMBEDDED LIBRARY SENTINEL HYGIENE ENGINE (1:1 PARITY WITH ZOTERO LIBRARY SENTINEL)",
+            header: "OBSIDIAN LIVING FRONTIER + BATCH CITATION CHASER + 7-CHANNEL SENTINEL HYGIENE",
             score: 96,
             gaugeLabel: "HYGIENE SCORE",
-            gaugeSub: "Unified Workspace & Sidebar",
+            gaugeSub: "1:1 Zotero Sentinel Parity",
             bars: [
-              { label: "APA 7 Sentence-Case Linter (Acronyms & Colons Safe)", val: "Dry-Run Before/After", pct: 0.94, tone: "emerald" },
-              { label: "Preprint → Published DOI Upgrade (arXiv / bioRxiv / SSRN)", val: "Opt-In Crossref/OA", pct: 0.86, tone: "cyan" },
-              { label: "#Tag Case Collisions (#llm/#LLM) & PDF Filename Linter", val: "1-Click Normalize", pct: 0.91, tone: "violet" },
+              { label: "Living Frontier: 🎯 Study Seeds + Cited By / References Snowball", val: "_Frontier_Inbox Intake", pct: 0.96, tone: "cyan" },
+              { label: "Batch Citation Chaser (1–25 Refs · Offline @citekey Dedup)", val: "OA PDF + dc:relation", pct: 0.94, tone: "emerald" },
+              { label: "APA 7 Sentence-Case, Preprint Upgrades & #Tag Case Merger", val: "Dry-Run Before/After", pct: 0.92, tone: "violet" },
               { label: "Study Chronicle Cohort Staleness Watch (Auto / On / Off)", val: "6 Regression Checks", pct: 1.0, tone: "amber" },
             ],
           },
           cards: [
             {
               step: 1,
-              tag: "6-Lamp LED",
-              heading: "6-Lamp Avionics Hardware Annunciator & APA 7 / Duplicates",
-              tone: "emerald",
+              tag: "Living Frontier",
+              heading: "OpenAlex 🎯 Study Seeds, Bidirectional Snowballing & 3-Mode _Frontier_Inbox",
+              tone: "cyan",
               bullets: [
-                "Runs 100% locally at `$0.00`: the dockable **Library Sentinel** sidebar renders an `N/6 CLEAN` 6-segment readiness meter + `3×2` interactive LEDs (`APA 7`, `VENUE`, `FULL TEXT`, `DOI`, `CITEKEY`, `PDF FILE`) and a live amber tag-collision fault strip.",
-                "Click individual lamps for 1-click APA 7 sentence-case fixes (preserving acronyms, LaTeX math, and post-colon capitals), OpenAlex OA upgrades, `@citekey` copy, or clean PDF renames (`1-s2.0-*` Elsevier / arXiv opaque filenames)."
+                "Open the top-level **Living Frontier** tab (or right-sidebar **Library Sentinel** mode) to query OpenAlex via 1-click **`🎯 Study Seeds`** (from armed Research Objectives) or run **Forward (`🔗 Cited By`)** and **Backward (`📚 References`)** snowballing on any paper.",
+                "Inspect reconstructed abstracts, OA Readiness Annunciator badges, and repository-spam filtering, then stage imports into any Personal or Shared Group **`_Frontier_Inbox`** via the 3-Mode Destination Browser with OA PDFs & APA 7 titles."
               ]
             },
             {
               step: 2,
-              tag: "Preprints & OA",
-              heading: "Preprint Upgrades, Living Frontier & Citation Chaser",
-              tone: "cyan",
+              tag: "Batch Chaser",
+              heading: "1–25 Multi-Reference Bibliography Chaser (`🔍 Chase Citations`)",
+              tone: "emerald",
               bullets: [
-                "Zero automatic network calls: only when clicked, queries Crossref, OpenAlex, and Unpaywall to upgrade preprints to peer-reviewed journal DOIs or chase pasted bibliography lines.",
-                "Generates a Markdown **Living Frontier** checklist so your literature review never cites superseded preprints."
+                "Highlight `1–25` references inside Zotero Desk's in-tab PDF Reader (`🔍 Chase Citations`) or any Markdown note and right-click → **Chase Cited Reference(s)…**.",
+                "`parseBibliographyBlock` heals wrapped PDF line-break DOIs & strips running headers, flags `$0.00` offline `✓ IN LIBRARY (@citekey)` hits, and runs **`Verify All New (N)`** + batch import with bidirectional **`📎 Use Citing Paper: @citekey`** `dc:relation` links."
               ]
             },
             {
               step: 3,
-              tag: "Tags & Files",
-              heading: "Tag Case-Collision Merger & PDF Filename Standardizer",
+              tag: "7-Channel Hygiene",
+              heading: "6-Lamp Annunciator, APA 7 Linter, Preprints, Tags & PDF Filenames",
               tone: "violet",
               bullets: [
-                "Detects case-variant tag drift (`#Phenomenology` vs. `#phenomenology`) with explicit before/after merge previews.",
-                "Flags opaque publisher filenames (`s41586-025-0192.pdf`) for clean `{{authorYear}} - {{title}}.pdf` normalization."
+                "Audit `My Library` or any 3-Mode Personal/Shared collection scope 100% offline (`$0.00`) across APA 7 title casing, 5-server preprint upgrades (`arXiv`/`bioRxiv`/`medRxiv`/`PsyArXiv`/`SSRN`), missing PDFs, duplicates, `#tag` case collisions, and opaque publisher filenames (`1-s2.0-*`), with Dual-Open (`[Open PDF | ⧉]`) row actions."
               ]
             },
             {
@@ -7599,12 +7602,11 @@
               heading: "Automatic Study Chronicle Cohort Staleness Watch",
               tone: "amber",
               bullets: [
-                "Monitors your active Study Chronicle cohort across 6 regressions: retractions, preprints, missing PDFs/DOIs, APA 7 title drift, `#tag` collisions, and newly added un-triaged study items.",
-                "Configurable `Auto` (active study only, default), `On` (all stored studies), or `Off`."
+                "Monitors your active Study Chronicle cohort across 6 regressions: retractions, preprints, missing PDFs/DOIs, APA 7 title drift, `#tag` collisions, and newly added un-triaged study items (`Auto` / `On` / `Off`)."
               ]
             }
           ],
-          tip: "Click the shield icon in the Suite Companion Dock to pin Library Sentinel inside Obsidian's narrow right sidebar alongside Research Radar and Citation Provenance."
+          tip: "Click the emerald Shield icon in the Suite Companion Dock (or run 'Zotero Desk: Open Living Frontier') to jump straight into Living Frontier or dock Library Sentinel in Obsidian's right sidebar."
         },
         {
           id: "migration-shortcuts",
@@ -7965,8 +7967,8 @@
       stageId: "l0-sentinel",
       pluginIdObsidian: "taxonomy-zotero-sync",
       pluginIdZotero: "zotero-library-sentinel@asstrole",
-      title: "Library Sentinel — Hygiene, Citation Chaser & Stale Watch Guide",
-      subtitle: "100% offline bibliographic hygiene, APA 7 sentence-case previewer, preprint-to-journal upgrades, tag/filename normalization, In-Reader Citation Chaser, and Study Chronicle cohort staleness watch.",
+      title: "Library Sentinel — 7-Channel Hygiene, Living Frontier & Batch Chaser Guide",
+      subtitle: "100% offline 7-channel bibliographic hygiene, APA 7 sentence-case previewer, preprint-to-journal upgrades, OpenAlex Living Frontier bidirectional snowballing, 3-Mode Personal/Shared _Frontier_Inbox intake, 1–25 Batch Citation Chaser, and Study Chronicle staleness watch.",
       methodsNote: "Library records were audited prior to synthesis for duplicate entries, missing DOIs/PDFs, tag case consistency, APA 7 title sentence casing, and published peer-reviewed replacements for preprints.",
       tabs: [
         {
@@ -8000,8 +8002,8 @@
               heading: "1:1 Parity Across Zotero Desktop & Obsidian Zotero Desk",
               tone: "emerald",
               bullets: [
-                "Runs the exact same byte-identical `sentinel-core.js` engine in Zotero (`Tools → Library Sentinel` + Item-Pane card) and Obsidian (`Zotero Desk → Hygiene` + right-sidebar **Library Sentinel**).",
-                "Scope audits to `My Library`, any specific Collection, or a `Sample Hygiene Demo` cohort at `$0.00`, then export via `📋 Copy Report` or stage directly into a 6-folder Colleague Share Kit via `🎁 + Share Kit` (with `[🛒]` Capture Cart & `F4` Organon Suite Doctor built into every header)."
+                "Runs the exact same byte-identical `sentinel-core.js` engine in Zotero (`Tools → Library Sentinel` + Item-Pane card) and Obsidian (`Zotero Desk → Hygiene / Living Frontier` + right-sidebar **Library Sentinel**), with Dual-Open (`[Open PDF | ⧉]`) standalone Reader pop-out clusters on Hygiene & Duplicate rows.",
+                "Target `My Library`, any Personal or Shared Group collection via the **3-Mode Scope Browser** (`Search · Tree · Recent`), or load the `$0.00` `Sample Hygiene Demo`, then export via `📋 Copy Report` or latched `🎁 Share Kit`."
               ]
             },
             {
@@ -8169,10 +8171,11 @@
             {
               step: 4,
               tag: "Living Frontier",
-              heading: "Bidirectional Snowballing & Living Frontier Console",
+              heading: "3-Way OpenAlex Living Frontier & 3-Mode _Frontier_Inbox Intake",
               tone: "violet",
               bullets: [
-                "Open **Living Frontier** (top-level tab in Zotero Desk or Teal console switch in Zotero Library Sentinel) to query OpenAlex by `🎯 Study Seeds`, run 1-click **Forward (`🔗 Cited By`)** and **Backward (`📚 References`)** citation snowballing, filter via the OA Readiness Annunciator, and import directly into any Personal or Shared `_Frontier_Inbox`."
+                "Open **Living Frontier** (top-level tab in Zotero Desk, right-sidebar Sentinel mode, or Teal console rocker in Zotero Library Sentinel) to query OpenAlex via 1-click **`🎯 Study Seeds`** (from armed Research Objectives) or run **Forward (`🔗 Cited By`)** and **Backward (`📚 References`)** citation snowballing from any paper.",
+                "Preview reconstructed abstracts locally, filter repository/dataset spam, inspect the **OA Readiness Annunciator**, and import into any Personal or Shared Group **`_Frontier_Inbox`** via the 3-Mode Destination Browser (`Search · Tree · Recent`) with OA PDFs, APA 7 sentence-case titles, and optional 1-click `▶ Triage` handoff."
               ]
             }
           ],
@@ -8272,18 +8275,18 @@
               heading: "Right-Click 1–25 References Inside Obsidian or Zotero PDF Readers",
               tone: "cyan",
               bullets: [
-                "Select one reference or an entire multi-line bibliography block (`1–25` entries) inside Zotero's PDF Reader, Zotero Desk's in-tab PDF Reader, or any Obsidian Markdown note and right-click → **Chase Cited Reference(s)…**.",
-                "`parseBibliographyBlock` heals wrapped PDF hyphens, flags `$0.00` offline `✓ IN LIBRARY (@citekey)` matches immediately, and enables 1-click **Verify All New (N)** + **Batch Import** with OA PDFs and `dc:relation` citing links."
+                "Select one reference or an entire multi-line bibliography block (`1–25` entries) inside Zotero's PDF Reader, Zotero Desk's in-tab PDF Reader (`🔍 Chase Citations`), or any Obsidian Markdown note and right-click → **Chase Cited Reference(s)…**.",
+                "`parseBibliographyBlock` heals wrapped PDF line-break DOIs (`10.1038/\\ns41586...`) and strips ALL-CAPS running headers / `Page X of Y` footers automatically, flags `$0.00` offline `✓ IN LIBRARY (@citekey)` matches immediately, and runs 1-click **Verify All New (N)** + **Batch Import**."
               ]
             },
             {
               step: 2,
               tag: "OA + Relation",
-              heading: "1-Click Zotero Import, OA PDF Attach & dc:relation",
+              heading: "3-Mode _Frontier_Inbox Intake, Latched OA/APA Rockers & Citing Link",
               tone: "emerald",
               bullets: [
-                "Imports full bibliographic metadata into your active Zotero collection, attaches available Open-Access PDFs via Unpaywall/OpenAlex, and writes bidirectional `dc:relation` links between citing and cited items.",
-                "Already in your library? Sentinel flags existing matches so you never create duplicates."
+                "Target any Personal or Shared Group **`_Frontier_Inbox`** collection, arm the rectangular LED rockers (**`● Attach OA PDF ON`** & **`● APA 7 Title ON`**), and lock the citing parent via **`📎 Use Citing Paper: @citekey`** to write bidirectional `dc:relation` lineage links on import.",
+                "Already in your library? Sentinel marks existing `@citekey` items offline before any network lookup so duplicates are never created."
               ]
             },
             {
@@ -10364,14 +10367,14 @@
         },
         {
           id: "demo",
-          aliases: ["murals", "exports", "export", "syntax"],
-          label: "6 · Murals, .base YAML & Demo",
+          aliases: ["murals", "exports", "export", "syntax", "matrix"],
+          label: "6 · Murals, 5-Lens Matrix & Demo",
           dotDark: "#fb923c",
           dotLight: "#c2410c",
-          kicker: "TAB 6 · ZERO-OVERLAP 5-ZONE PANORAMIC MURALS · LIVING .BASE HYDRATION · 60S DEMO",
-          badge: "Excalidraw · SVG · PDF 1.4 · HTML",
-          title: "Exporting 5-Zone Panoramic Synthesis Murals, Hydrating .base & Demo",
-          summary: "Compile collision-free Panoramic Murals for Excalidraw, vector SVG, PDF 1.4, or OLED HTML Briefs, hydrate Obsidian `.base` frontmatter, or launch the 8-paper in-memory Demo.",
+          kicker: "TAB 6 · 5-ZONE PANORAMIC MURALS · 5-LENS SYNTHESIS MATRIX · 60S DEMO",
+          badge: "Obsidian .base + Zotero Window",
+          title: "Exporting 5-Zone Panoramic Murals, 5-Lens Synthesis Matrix & 60s Demo",
+          summary: "Compile collision-free Panoramic Murals for Excalidraw, vector SVG, PDF 1.4, or OLED HTML Briefs, open the interactive **5-Lens Synthesis Matrix** across Obsidian and Zotero, or launch the 8-paper Demo.",
           diagram: {
             archetype: "five-deck",
             tone: "copper",
@@ -10407,11 +10410,11 @@
             },
             {
               step: 3,
-              tag: ".base YAML",
-              heading: "1-Click Living Obsidian Bases (.base) Hydration",
+              tag: "5-Lens Matrix",
+              heading: "5-Lens Interactive Synthesis Matrix (Obsidian .base & Zotero Window)",
               tone: "emerald",
               bullets: [
-                "Click **Hydrate `.base` Properties** to stamp `tct_cluster`, `tct_design`, `tct_sample_n`, `tct_maverick`, and `tct_open_gaps` into note YAML frontmatter (preserving UTF-8 BOM & custom keys)."
+                "Click **`⊞ Matrix`** (or `Tools → Open Synthesis Matrix` in Zotero / `Open Synthesis_Matrix.base` in Obsidian) to compare every paper across 5 lenses with a Semicircular Readiness Gauge, **2-way `#tier/*`, `#prisma/*`, `#stance/*` tag persistence**, Dual-Open (`[Open ... | ⧉]`) Passage Inspector, and `.md`/`.csv` export (click `?` inside Synthesis Matrix for its dedicated 4-tab guide)."
               ]
             },
             {
@@ -10424,7 +10427,278 @@
               ]
             }
           ],
-          tip: "Every Constellation export in _Constellation_Exports/ supports 1-click '🎁 + Share Kit' staging and records graph metrics into Study Chronicle (L3)."
+          tip: "Every Constellation & Synthesis Matrix export supports 1-click '🎁 Share Kit' staging and records L3 telemetry into Study Chronicle."
+        }
+      ]
+    };
+        }
+      : null
+  );
+
+  _defineLazyStudioGuide(
+    "synthesis-matrix",
+    typeof __AA_STRIP_GUIDE_SYNTHESIS_MATRIX__ === "undefined"
+      ? function () {
+          return {
+      id: "synthesis-matrix",
+      stageId: "l3",
+      pluginIdObsidian: "taxonomy-constellation",
+      pluginIdZotero: "zotero-taxonomy-constellation@asstrole",
+      title: "Synthesis Matrix — Cross-Corpus 5-Lens Evidence Table Guide",
+      subtitle: "1:1 parity across Obsidian Bases (Synthesis_Matrix.base) and Zotero 7–11's standalone Synthesis Matrix window: 4 view presets, Semicircular Readiness Gauge, live 2-way #tier / #prisma / #stance tag persistence, Dual-Open Passage Inspector, and .md / .csv / Share Kit export.",
+      methodsNote: "Corpus records were tabulated across five analytical lenses—bibliographic provenance, research design and sample scale, 9-slot semantic evidence density, argumentative stance and open knowledge gaps, and screening/audit readiness—with two-way tag persistence and page-anchored passage inspection.",
+      tabs: [
+        {
+          id: "five-lenses",
+          aliases: ["anatomy", "overview", "interactive", "views"],
+          label: "1 · 5-Lens Matrix & Readiness",
+          dotDark: "#a78bfa",
+          dotLight: "#5b21b6",
+          kicker: "TAB 1 · 5 SCHOLARLY LENSES · 4 CURATED VIEW PRESETS · SEMICIRCULAR READINESS GAUGE",
+          badge: "Obsidian .base + Zotero 7–11",
+          title: "Comparing Every Study Across 5 Analytical Lenses & 4 Curated View Presets",
+          summary: "Move fluidly between visual graph discovery and structured tabular literature-review matrices without duplicating notes — powered by `constellation-core.js` across Obsidian and Zotero Desktop.",
+          diagram: {
+            archetype: "gauge-meters",
+            tone: "violet",
+            header: "5-LENS CROSS-CORPUS EVIDENCE TABLE + SEMICIRCULAR READINESS GAUGE (100% OFFLINE)",
+            score: 92,
+            gaugeLabel: "MATRIX READY",
+            gaugeSub: "5 Lenses · 4 View Presets",
+            bars: [
+              { label: "Lens 1–2: Study Identity (@citekey, Year) & Method / Sample N", val: "Paradigm-Aware", pct: 0.94, tone: "violet" },
+              { label: "Lens 3: Proportional 9-Slot Chromatic Evidence Density & Counts", val: "Click Slot to Inspect", pct: 0.91, tone: "cyan" },
+              { label: "Lens 4: Argumentative Stance, Open Slot 7 Gaps & ★/Maverick Flags", val: "Louvain Cluster Linked", pct: 0.88, tone: "amber" },
+              { label: "Lens 5: Reading Tier, PRISMA Stage & Layer 4 Provenance Shield", val: "2-Way Tag Synced", pct: 0.96, tone: "emerald" },
+            ],
+          },
+          cards: [
+            {
+              step: 1,
+              tag: "Dual Host",
+              heading: "1:1 Native Parity in Obsidian Bases & Zotero 7–11 Desktop",
+              tone: "violet",
+              bullets: [
+                "In **Obsidian**, click **`⊞ Matrix`** in Constellation (or run `Open Synthesis_Matrix.base`) to open the custom `SynthesisMatrixBasesView` inside Obsidian Bases.",
+                "In **Zotero 7–11**, open **`Tools → Open Synthesis Matrix`** (or click **`⊞ Matrix`** in Constellation / the `[Ⓐ]` Suite Orb) to launch the standalone resizable Synthesis Matrix window across any of your Personal or Group collections (including cross-OS Windows linked-file libraries)."
+              ]
+            },
+            {
+              step: 2,
+              tag: "4 View Presets",
+              heading: "Switch Across 4 Curated Analytical Table Views",
+              tone: "cyan",
+              bullets: [
+                "Use the top-left **`⊞ View ⌄`** Avionics selector to pivot instantly between **Interactive Synthesis Matrix** (all 5 lenses), **Open Knowledge Gaps & Mavericks**, **Methodology & Paradigm Parity**, and **PRISMA Screening & Reading Tiers**."
+              ]
+            },
+            {
+              step: 3,
+              tag: "Readiness Gauge",
+              heading: "Semicircular Readiness Gauge & Recessed LCD Telemetry",
+              tone: "emerald",
+              bullets: [
+                "The top telemetry deck computes corpus coding coverage, methodological extraction completeness, tier/PRISMA assignment progress, and Layer 4 audit safety in a crisp Dark/Light semicircular SVG gauge."
+              ]
+            },
+            {
+              step: 4,
+              tag: "Fast Filtering",
+              heading: "3-Mode Collection Scope, Multi-Column Sort & Instant Filter",
+              tone: "amber",
+              bullets: [
+                "Scope to any folder, triage report, or Zotero collection (with optional recursive `Subcollections`), sort by Corpus Order, Year, Citation Key, Evidence Density, or Cluster, and filter live by title, `@citekey`, method, or `#tag`."
+              ]
+            }
+          ],
+          tip: "No coded corpus open yet? Select the built-in 8-Paper CC-BY Demo Corpus in the Scope Picker to test all 5 lenses, 2-way tag selectors, and Passage Inspector at $0.00 with zero library writes."
+        },
+        {
+          id: "two-way-tags",
+          aliases: ["tags", "tiers", "prisma", "stance"],
+          label: "2 · 2-Way #tier / #prisma / #stance",
+          dotDark: "#34d399",
+          dotLight: "#047857",
+          kicker: "TAB 2 · LIVE 2-WAY #TIER/* · #PRISMA/* · #STANCE/* TAG & FRONTMATTER PERSISTENCE",
+          badge: "Wayland-Safe Avionics Popovers",
+          title: "Live 2-Way Reading Tier, PRISMA Screening & Stance Persistence",
+          summary: "Assign or update `Reading Tier`, `PRISMA 2020 Stage`, and `Argumentative Stance` directly inside matrix cells using custom Dark/Light Avionics popovers — persisted atomically across Obsidian YAML and Zotero tags.",
+          diagram: {
+            archetype: "four-step-flow",
+            tone: "emerald",
+            header: "INLINE CELL POPOVER → ATOMIC WRITE → ZOTERO #TAGS ⇄ OBSIDIAN YAML FRONTMATTER",
+            stages: [
+              { kicker: "READING TIER", title: "#tier/full · skim · park", line1: "Full Read (T1) · Skim", line2: "(T2) · Parked (T3)", pill: "Radar & Suite Synced", tone: "emerald" },
+              { kicker: "PRISMA 2020", title: "#prisma/* Screening", line1: "Identified · Screened", line2: "Eligible · Included/Excl", pill: "Funnel Chart Ready", tone: "cyan" },
+              { kicker: "STANCE", title: "#stance/* Polarity", line1: "Supporting · Contrasting", line2: "Balanced · Method", pill: "Feeds L3.5 N_eff", tone: "violet" },
+              { kicker: "2-WAY SYNC", title: "Zotero ⇄ Obsidian", line1: "Replaces prior sibling", line2: "tag & syncs YAML keys", pill: "Read-Only Group Safe", tone: "amber" },
+            ],
+            footerText: "All inline matrix dropdowns use custom Wayland-safe Dark/Light Avionics popovers (zero native OS <select> glare).",
+          },
+          cards: [
+            {
+              step: 1,
+              tag: "Reading Tiers",
+              heading: "1-Click Reading Tier Assignment (`#tier/full-read`, `skim`, `parked`)",
+              tone: "emerald",
+              bullets: [
+                "Triage large literature cohorts right from the table into **Full Read**, **Targeted Skim**, or **Parked**.",
+                "Syncs automatically with `reading_tier` (`SCHEMA.md`), **Research Radar**, Zotero's `Aporia Atelier` item-tree column, and Zotero Desk's `Suite` column."
+              ]
+            },
+            {
+              step: 2,
+              tag: "PRISMA 2020",
+              heading: "Systematic-Review PRISMA Stage Tracking (`#prisma/*`)",
+              tone: "cyan",
+              bullets: [
+                "Record systematic-review screening transitions (`Identified`, `Screened`, `Eligible`, `Included`, `Excluded`) per study — feeding Command Center PRISMA flow posters and dissertation methods tables."
+              ]
+            },
+            {
+              step: 3,
+              tag: "Stance Lens",
+              heading: "Argumentative Stance Tagging (`#stance/*`)",
+              tone: "violet",
+              bullets: [
+                "Classify each source's stance (`Supporting`, `Contrasting`, `Balanced / Nuanced`, `Methodological`) so **Evidence Loom** (`L3.5`) Echo-Chamber meters can verify multi-perspective balance before drafting."
+              ]
+            },
+            {
+              step: 4,
+              tag: "Clean Tag Hygiene",
+              heading: "Mutually Exclusive Prefix Replacement & Group Guards",
+              tone: "amber",
+              bullets: [
+                "Changing `#tier/skim` to `#tier/full-read` cleanly removes old `#tier/*` variants so items never accumulate conflicting tags, and gracefully disables mutation in read-only Zotero Group Libraries or synthetic demo scopes."
+              ]
+            }
+          ],
+          tip: "Customize YAML property names anytime via SCHEMA.md (.obsidian/aporia-frontmatter-map.json) — Synthesis Matrix honors your custom frontmatter map automatically."
+        },
+        {
+          id: "inspector-dualopen",
+          aliases: ["inspector", "passages", "dual-open", "pdf"],
+          label: "3 · Passage Inspector & Dual-Open",
+          dotDark: "#38bdf8",
+          dotLight: "#0284c7",
+          kicker: "TAB 3 · VERBATIM PASSAGE INSPECTOR · PRINTED PAGE OFFSETS · DUAL-OPEN [OPEN | ⧉]",
+          badge: "Zero Unverified Claims",
+          title: "Drilling Into Verbatim 9-Slot Passages With Dual-Open Pop-Out Parity",
+          summary: "Every cell in the Synthesis Matrix stays anchored to character-exact primary text: click any row, 9-slot chromatic segment, or gap counter to inspect verbatim quotes and jump straight to the source PDF page.",
+          diagram: {
+            archetype: "four-step-flow",
+            tone: "cyan",
+            header: "CLICK MATRIX CELL / 9-SLOT BAR → PASSAGE INSPECTOR → PRINTED P.# OFFSET → [OPEN | ⧉]",
+            stages: [
+              { kicker: "CELL CLICK", title: "9-Slot & Gap Drill", line1: "Click chromatic bar,", line2: "thesis, or gap badge", pill: "Slot-Filtered View", tone: "violet" },
+              { kicker: "VERBATIM", title: "Passage Inspector", line1: "Shows exact quotes,", line2: "#subcodes & [Gloss]", pill: "True-Color Dots", tone: "cyan" },
+              { kicker: "PAGE OFFSET", title: "Printed → PDF Page", line1: "Resolves journal p. 382", line2: "to exact PDF page + rect", pill: "Annotation Linked", tone: "amber" },
+              { kicker: "DUAL-OPEN", title: "[Open Note/PDF | ⧉]", line1: "Primary button = in-app;", line2: "[⧉] = standalone pop-out", pill: "Obsidian + Zotero", tone: "emerald" },
+            ],
+            footerText: "Dual-Open [⧉] lets you keep the full Synthesis Matrix visible on one monitor while reading PDFs in a second window.",
+          },
+          cards: [
+            {
+              step: 1,
+              tag: "Slot Drill-Down",
+              heading: "Click Any 9-Slot Segment or Cell to Filter Verbatim Quotes",
+              tone: "violet",
+              bullets: [
+                "Clicking a paper's green `Slot 4 Findings` or magenta `Slot 7 Gaps` bar opens the **Passage Inspector** pre-filtered to that exact semantic slot for immediate side-by-side verification."
+              ]
+            },
+            {
+              step: 2,
+              tag: "Page Offsets",
+              heading: "Printed Journal Page-Offset PDF Navigation",
+              tone: "amber",
+              bullets: [
+                "Resolves printed journal pagination (e.g., `pp. 6727–6759`) to exact 1-based PDF page indices and annotation keys so `Open PDF` lands on the exact highlighted paragraph."
+              ]
+            },
+            {
+              step: 3,
+              tag: "Dual-Open [⧉]",
+              heading: "Suite-Wide Dual-Open (`[Open Note | ⧉]` & `[Open PDF | ⧉]`)",
+              tone: "emerald",
+              bullets: [
+                "Every primary `Open Note` and `Open PDF` button pairs with an adjacent **`[⧉]` pop-out window button** — opening notes or Zotero Reader tabs either inline or in a dedicated standalone window."
+              ]
+            },
+            {
+              step: 4,
+              tag: "Graph Handoff",
+              heading: "1-Click Jump Between Matrix Row & Constellation Graph Node",
+              tone: "cyan",
+              bullets: [
+                "Spot an unexpected Maverick or unanswered Knowledge Gap in the table? Jump straight to that paper's ego-neighborhood inside **Taxonomy Constellation** in one click."
+              ]
+            }
+          ],
+          tip: "Copy formatted Pandoc [@citekey, p. X] or APA 7 Z-Link citations directly from any Passage Inspector card for immediate manuscript pasting."
+        },
+        {
+          id: "exports-chronicle",
+          aliases: ["export", "exports", "share", "demo", "chronicle"],
+          label: "4 · .md / .csv / .base & Share Kit",
+          dotDark: "#fb923c",
+          dotLight: "#c2410c",
+          kicker: "TAB 4 · MARKDOWN & RFC-4180 CSV EXPORT · COLLEAGUE SHARE KIT · L3 STUDY CHRONICLE",
+          badge: "1-Click 🎁 Share Kit",
+          title: "Exporting Publication-Ready Literature Tables & Staging Colleague Share Kits",
+          summary: "Export filtered 5-Lens Literature Review Matrices to clean Markdown, Excel/R/Python-ready CSV, or Obsidian `.base` files — and stage deliverables straight into your privacy-scrubbed Colleague Share Kit.",
+          diagram: {
+            archetype: "four-step-flow",
+            tone: "copper",
+            header: "FILTERED 5-LENS VIEW → .MD / .CSV / .BASE EXPORT → 🎁 SHARE KIT (.ZIP) → L3 CHRONICLE",
+            stages: [
+              { kicker: "MARKDOWN .MD", title: "Chapter 2 Tables", line1: "Clean GFM table with", line2: "@citekeys & page links", pill: "Loom & Word Ready", tone: "violet" },
+              { kicker: "CSV / .BASE", title: "Spreadsheet & Bases", line1: "UTF-8 BOM RFC-4180 .csv", line2: "+ 4-view Obsidian .base", pill: "Formula-Safe", tone: "cyan" },
+              { kicker: "SHARE KIT", title: "Latched 🎁 Share Kit", line1: "2-way emerald LED button", line2: "stages into [🛒] Cart", pill: "IRB Fail-Closed", tone: "emerald" },
+              { kicker: "CHRONICLE", title: "L3 Stage Telemetry", line1: "Records matrix cohort,", line2: "tiers & readiness score", pill: "DAG Ripple Aware", tone: "amber" },
+            ],
+            footerText: "Latched '● ✓ Share Kit' buttons glow emerald when staged in [🛒] Cart — click again anytime to unload or refresh.",
+          },
+          cards: [
+            {
+              step: 1,
+              tag: "Markdown (.md)",
+              heading: "Dissertation & Review-Article Markdown Tables",
+              tone: "violet",
+              bullets: [
+                "`formatSynthesisMatrixShareMarkdown` emits a clean Markdown literature synthesis matrix preserving your active view preset, sort order, search filter, `@citekey` anchors, and core findings/gaps."
+              ]
+            },
+            {
+              step: 2,
+              tag: "CSV & .base",
+              heading: "UTF-8 BOM `.csv` & Living Obsidian `.base` Export",
+              tone: "cyan",
+              bullets: [
+                "Export formula-escaped RFC-4180 `.csv` tables for R, Python, Excel, or LibreOffice Calc — or generate a 4-view `.base` YAML file from Zotero for hybrid Obsidian vaults."
+              ]
+            },
+            {
+              step: 3,
+              tag: "Share Kit",
+              heading: "2-Way Latched `🎁 Share Kit` Staging & `👁️ Visual Peek`",
+              tone: "emerald",
+              bullets: [
+                "Click **`🎁 Share Kit`** to stage the rendered Markdown Synthesis Matrix into Compartment 1 of the **`[🛒]` Atelier Cart** (`00_Contents.md` manifest + zero-comment `👁️ Visual Peek`, guarded by fail-closed IRB Shield scrubbing)."
+              ]
+            },
+            {
+              step: 4,
+              tag: "Chronicle L3",
+              heading: "Integrated L3 Study Chronicle Provenance",
+              tone: "amber",
+              bullets: [
+                "Logs cohort size, Readiness percentage, and tier/PRISMA breakdown into **Study Chronicle (`L3`)** alongside your Constellation graph snapshots."
+              ]
+            }
+          ],
+          tip: "Pipeline Handoff: Export your filtered Synthesis Matrix (.md) or stage Dialectical Pairs, then open L3.5 Evidence Loom to weave sections into a Word .docx or LaTeX manuscript."
         }
       ]
     };
@@ -11802,14 +12076,14 @@
           dotLight: "#047857",
           kicker: "TAB 1 · 1 · GET HELP · INTERACTIVE SCOPE PICKER · KNOWN-FIX PRE-FLIGHT & AI CHAT",
           badge: "Obsidian + Zotero Parity",
-          title: "Scoped $0.00 Suite Triage, Pre-Flight Repairs & Conversational AI",
-          summary: "Select any of the 18 suite targets via `SCOPE:`, verify live engine readiness (`🟢 Live AI Ready` or `⚡ $0.00 Offline`), and trigger allowlisted `:23119`, `404`, Queue, Handyman, or Chronicle repairs.",
+          title: "Scoped $0.00 Suite Triage, 41-Module Picker, Pre-Flight Repairs & AI Chat",
+          summary: "Select any of the **41 in-suite `L0 → L5` plugins & workspace modes** via `SCOPE:`, verify live engine readiness (`🟢 Live AI Ready` or `⚡ $0.00 Offline`), and trigger allowlisted `:23119`, `404`, Queue, Handyman, or Chronicle repairs.",
           diagram: {
             archetype: "four-step-flow",
             tone: "emerald",
-            header: "1 · GET HELP → SCOPE: 18-REPO PICKER → PRE-FLIGHT & $0 RULES → 1-CLICK FIXES",
+            header: "1 · GET HELP → SCOPE: 41-MODULE PICKER → PRE-FLIGHT & $0 RULES → 1-CLICK FIXES",
             stages: [
-              { kicker: "SCOPE PICKER", title: "18-Repo Selector", line1: "All · Obsidian · Zotero", line2: "CLI & MCP + Engine pill", pill: "0 Note Prose Read", tone: "cyan" },
+              { kicker: "SCOPE PICKER", title: "41-Module Selector", line1: "All · Obsidian · Zotero", line2: "L0–L5 plugins & modes", pill: "0 Note Prose Read", tone: "cyan" },
               { kicker: "PRE-FLIGHT", title: "Known-Fix & $0 Rules", line1: ":23119 · Write Bridge", line2: "Queue · 404 · Chronicle", pill: "Instant 0ms Check", tone: "emerald" },
               { kicker: "SAFE FIXES", title: "Allowlisted Actions", line1: "Clear Unmatched 404,", line2: "Flush Queue, Handyman", pill: "Zero Arbitrary Code", tone: "amber" },
               { kicker: "AI ESCALATE", title: "Upward-Scrolling Chat", line1: "Optional Ollama/BYOK", line2: "Direct Answer callout", pill: "Action-Fence Clean", tone: "indigo" },
@@ -11823,7 +12097,7 @@
               heading: "Interactive SCOPE: Picker, Engine Badge & Known-Fix Bar",
               tone: "emerald",
               bullets: [
-                "Press `F4` or click the emerald **Stethoscope** / `[BETA]` badge anywhere. Use `SCOPE:` on `1 · Get Help` to target any of the 18 components while checking the live Engine pill (`🟢 Live AI Ready` or `⚡ $0.00 Offline Rules Engine`) and Known-Fix Pre-Flight strip."
+                "Press `F4` or click the emerald **Stethoscope** / `[BETA]` badge anywhere. Use `SCOPE:` on `1 · Get Help` to target any of the **41 in-suite `L0 → L5` plugins and workspace sub-modes** (including `Synthesis Matrix`, `Living Frontier`, `Command Center`, `Research Radar`, `Blueprint Studio`, and `Suite Doctor`) while checking the live Engine readout and Known-Fix Pre-Flight strip."
               ]
             },
             {
@@ -11884,7 +12158,7 @@
               heading: "Strict Egress Isolation: 🎁 Colleague Share Kit vs. 📸 Diagnostic Snaps",
               tone: "emerald",
               bullets: [
-                "`🎁 Colleague Share Kit` packages IRB-shielded scholarly deliverables (`.zip` with itemized `00_Contents.md` reader's guide or combined `.md`, `👁️ Visual Peek` lightbox, 100% standalone without Taxonomy Triage) strictly for local colleague sharing — never attached to GitHub issues. `📸 Diagnostic Snaps` holds blurred UI screenshots strictly for Suite Doctor / GitHub."
+                "`🎁 Colleague Share Kit` packages IRB-shielded scholarly deliverables (`.zip` with itemized `00_Contents.md` reader's guide or combined `.md`, zero-comment `👁️ Visual Peek` lightbox, 100% standalone without Taxonomy Triage) strictly for local colleague sharing — never attached to GitHub issues. `📸 Diagnostic Snaps` holds blurred UI screenshots strictly for Suite Doctor / GitHub, with atomic `.tmp`/`.bak` cross-session persistence across restarts."
               ]
             },
             {
@@ -11995,7 +12269,7 @@
             header: "3 MODES + QUICK TAGS → 26-VECTOR + IRB SCRUB → 📋 #1..#N PNG / .MD → GITHUB",
             stages: [
               { kicker: "DRAFT SAFE", title: "3 Modes & Quick Tags", line1: "Bug · Feature · Suggest", line2: "Survives Esc · Reset btn", pill: "Auto-Repro Steps", tone: "violet" },
-              { kicker: "COMPONENT", title: "2-Col Visual Picker", line1: "All / Obsidian / Zotero", line2: "/ CLI & MCP · L0–L5", pill: "Auto-Detects Screen", tone: "cyan" },
+              { kicker: "COMPONENT", title: "41-Module Picker", line1: "All / Obsidian / Zotero", line2: "Routes sub-modes → repo", pill: "Auto-Detects Screen", tone: "cyan" },
               { kicker: "FAIL-CLOSED", title: "26-Vector + IRB Scrub", line1: "Scrubs text, filenames,", line2: ".log/.md & pseudonyms", pill: "Breakout-Neutral", tone: "emerald" },
               { kicker: "DELIVERY", title: "📋 #1..#N · 0700 · .md", line1: "1 PNG → Ctrl+V · 2+ →", line2: "0700 Dir + #1..#N Copy", pill: "💾 Save Report (.md)", tone: "amber" },
             ],

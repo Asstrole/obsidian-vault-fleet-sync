@@ -3,6 +3,10 @@
 All notable changes to Vault Fleet Sync are documented here.
 
 
+## [2.0.11] - 2027-01-01
+
+- Synced 17-way Pipeline & Visual Studio Guide catalog (api._rev = 5: L0 Living Frontier/Chaser, L3 5-Lens Synthesis Matrix, L5 41-Module Picker) and updated GitHub README documentation & APA 7 / BibTeX metadata.
+
 ## [2.0.10] - 2027-01-01
 
 - 100% Wayland zero-<select> custom Avionics selectors, shared createAvionicsSelect Modal Escape-key isolation, 4-Archetype Avionics de-pilling across Fleet Matrix & Snapshot drawers, and 41-module in-suite Component Picker parity.
