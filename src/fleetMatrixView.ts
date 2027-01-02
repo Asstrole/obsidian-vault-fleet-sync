@@ -4497,7 +4497,7 @@ export class FleetMatrixView extends ItemView {
     });
     suiteHeadingLine.createSpan({
       cls: "vfs-suite-deck-kicker",
-      text: "5 whitelisted channels",
+      text: `${SUITE_ASSET_CHANNELS.length} whitelisted channels`,
     });
 
     const suitePreviewBtn = suiteHead.createEl("button", {
@@ -4511,7 +4511,7 @@ export class FleetMatrixView extends ItemView {
     const guardPills = guardRow.createDiv({ cls: "vfs-suite-guard-pills" });
     guardPills.createSpan({
       cls: "vfs-guard-pill is-safe",
-      text: "✓ 5 portable channels",
+      text: `✓ ${SUITE_ASSET_CHANNELS.length} portable channels`,
     });
     guardPills.createSpan({
       cls: "vfs-guard-pill is-shield",

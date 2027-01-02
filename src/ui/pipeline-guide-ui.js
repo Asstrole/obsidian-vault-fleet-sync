@@ -1677,6 +1677,12 @@ function appendPipelineStagePill(parent, app, stageId, opts) {
     type: "button",
     cls: `aa-stage-pill${o.compact ? " is-compact" : ""}${isMicro ? " is-micro" : ""}${isTight ? " is-tight" : ""}`,
   });
+  if (isMicro) {
+    btn.setAttribute("tabindex", "-1");
+    btn.addEventListener("mousedown", (ev) => {
+      ev.preventDefault();
+    });
+  }
   applyStagePillColors(btn, stage, isLight);
   if (isMicro) {
     const parts = String(stage.shortLabel || "").split(/\s*·\s*/);
@@ -1721,26 +1727,14 @@ const CANONICAL_SUITE_DOCK_DEFS = [
     target: "library-sentinel",
     stage: "L0",
     pluginId: "taxonomy-zotero-sync",
-    viewTypes: ["taxonomy-zotero-sync-sentinel", "taxonomy-zotero-sync-sentinel-sidebar"],
+    viewTypes: ["taxonomy-library-sentinel-workspace"],
     icon: "shield-check",
     tone: "sentinel",
     label: "Library Sentinel",
-    tip: "L0 · Library Sentinel — Open Right Sidebar (APA 7, Preprints, Filenames & Hygiene)",
-    openMethod: "openSentinelSidebar",
-    commandId: "taxonomy-zotero-sync:open-sentinel-sidebar",
-  },
-  {
-    target: "living-frontier",
-    stage: "L0",
-    pluginId: "taxonomy-zotero-sync",
-    viewTypes: ["taxonomy-zotero-sync-cc", "taxonomy-zotero-sync-view"],
-    icon: "search",
-    tone: "radar",
-    label: "Living Frontier",
-    tip: "L0 · Living Frontier & Citation Chaser — Open Bidirectional OpenAlex Discovery & Batch Bibliography Chaser",
-    openMethod: "openCommandCenter",
-    openArg: "frontier",
-    commandId: "taxonomy-zotero-sync:open-living-frontier",
+    tip: "L0 · Library Sentinel — Open Literature Discovery & Hygiene",
+    openMethod: "openSentinelWorkspace",
+    altMethod: "openSentinelSidebar",
+    commandId: "taxonomy-zotero-sync:open-library-sentinel",
   },
   {
     target: "taxonomy-notetaker",
@@ -4130,7 +4124,7 @@ function renderUnifiedHeader(host, app, opts) {
         syncSidebarRollupMetrics();
         const sp = resolvedLeafView && resolvedLeafView.leaf ? resolveSidebarSplitForLeaf(app, resolvedLeafView.leaf) : null;
         if (sp) {
-          rebalanceSidebarSplitDimensions(app, sp, !sidebarCollapsed ? parentTabs : null);
+          rebalanceSidebarSplitDimensions(app, sp, !sidebarCollapsed ? parentTabs : null, { explicitToggle: true });
         } else if (!sidebarCollapsed && parentTabs && typeof parentTabs.setDimension === "function") {
           const curDim = typeof parentTabs.dimension === "number" ? parentTabs.dimension : 33;
           if (curDim < 18) {
@@ -4140,7 +4134,7 @@ function renderUnifiedHeader(host, app, opts) {
         }
         rafInWin(host, () => {
           syncSidebarRollupMetrics();
-          if (sp) rebalanceSidebarSplitDimensions(app, sp, !sidebarCollapsed ? parentTabs : null);
+          if (sp) rebalanceSidebarSplitDimensions(app, sp, !sidebarCollapsed ? parentTabs : null, { explicitToggle: true });
         });
         if (persistDisk !== false) {
           void setSidebarRollupCollapsed(app, rollupKey, sidebarCollapsed);
@@ -4264,7 +4258,7 @@ function renderUnifiedHeader(host, app, opts) {
           }
           initSp.__aaInitRebalanceTimer = setTimeout(() => {
             initSp.__aaInitRebalanceTimer = null;
-            rebalanceSidebarSplitDimensions(app, initSp, null);
+            rebalanceSidebarSplitDimensions(app, initSp, null, { passiveInit: true });
           }, 110);
         }
       }
@@ -5049,20 +5043,40 @@ async function atomicWriteObsidianAtelierCartJson(adapter, cfgPath, nextJson) {
   }
 }
 
-function buildSerializedObsidianAtelierCartJson(app) {
+const ATELIER_CART_FINGERPRINT_UPDATED_AT = "1970-01-01T00:00:00.000Z";
+
+function buildSerializedObsidianAtelierCartJson(app, opts) {
   if (!app || !pipeCore || typeof pipeCore.serializePersistedAtelierCart !== "function") return "";
+  const o = opts && typeof opts === "object" ? opts : {};
   const capStore = getObsidianCaptureCartStore(app);
   const shareStore = getObsidianShareKitCartStore(app);
   const rawSnaps = (capStore.items && capStore.items.__aaRawArray) ? capStore.items.__aaRawArray : capStore.items;
   const rawShares = (shareStore.items && shareStore.items.__aaRawArray) ? shareStore.items.__aaRawArray : shareStore.items;
-  const payload = pipeCore.serializePersistedAtelierCart({
-    lastActiveCompartment: capStore.lastActiveCompartment,
-    viewMode: capStore.viewMode,
-    drawerWidthPx: capStore.drawerWidthPx,
-    shareItems: rawShares,
-    snapItems: rawSnaps,
-  });
+  if (Array.isArray(rawShares)) {
+    for (let i = 0; i < rawShares.length; i++) {
+      const it = rawShares[i];
+      if (it && typeof it === "object" && !(Number(it.stagedAt) > 0)) {
+        it.stagedAt = Date.now();
+      }
+    }
+  }
+  const payload = pipeCore.serializePersistedAtelierCart(
+    {
+      lastActiveCompartment: capStore.lastActiveCompartment,
+      viewMode: capStore.viewMode,
+      drawerWidthPx: capStore.drawerWidthPx,
+      shareItems: rawShares,
+      snapItems: rawSnaps,
+    },
+    o.pinnedUpdatedAt ? { updatedAt: o.pinnedUpdatedAt } : undefined
+  );
   return JSON.stringify(payload, null, 2) + "\n";
+}
+
+function buildObsidianAtelierCartFingerprint(app) {
+  return buildSerializedObsidianAtelierCartJson(app, {
+    pinnedUpdatedAt: ATELIER_CART_FINGERPRINT_UPDATED_AT,
+  });
 }
 
 function ensureObsidianAtelierCartUnloadOwner(app, ownerId) {
@@ -5114,15 +5128,28 @@ async function flushPersistObsidianAtelierCart(app, opts) {
   }
   try {
     const cfgPath = resolveObsidianAtelierCartConfigPath(app);
-    const nextJson = buildSerializedObsidianAtelierCartJson(app);
-    if (!nextJson) return false;
-    if (app.__aaAtelierCartLastWrittenJson === nextJson) return true;
+    const nextFingerprint = buildObsidianAtelierCartFingerprint(app);
+    if (!nextFingerprint) return false;
+    if (
+      app.__aaAtelierCartLastWrittenJson &&
+      app.__aaAtelierCartLastWrittenFingerprint === nextFingerprint
+    ) {
+      return true;
+    }
     app.__aaAtelierCartWriteChain = Promise.resolve(app.__aaAtelierCartWriteChain)
       .catch(() => {})
       .then(async () => {
-        if (app.__aaAtelierCartLastWrittenJson === nextJson) return;
+        if (
+          app.__aaAtelierCartLastWrittenJson &&
+          app.__aaAtelierCartLastWrittenFingerprint === nextFingerprint
+        ) {
+          return;
+        }
+        const nextJson = buildSerializedObsidianAtelierCartJson(app);
+        if (!nextJson) return;
         await atomicWriteObsidianAtelierCartJson(adapter, cfgPath, nextJson);
         app.__aaAtelierCartLastWrittenJson = nextJson;
+        app.__aaAtelierCartLastWrittenFingerprint = nextFingerprint;
       });
     await app.__aaAtelierCartWriteChain;
     return true;
@@ -5293,10 +5320,12 @@ async function ensureObsidianAtelierCartHydrated(app) {
 
     if (recoveredFromBackup && typeof adapter.write === "function") {
       try {
+        const healedFingerprint = buildObsidianAtelierCartFingerprint(app);
         const healedJson = buildSerializedObsidianAtelierCartJson(app);
         if (healedJson) {
           await atomicWriteObsidianAtelierCartJson(adapter, cfgPath, healedJson);
           app.__aaAtelierCartLastWrittenJson = healedJson;
+          app.__aaAtelierCartLastWrittenFingerprint = healedFingerprint;
         }
       } catch (_) {}
       if (primaryWasCorruptOrEmpty && (rawShares.length > 0 || rawSnaps.length > 0)) {
@@ -5306,8 +5335,11 @@ async function ensureObsidianAtelierCartHydrated(app) {
       }
     } else if (!app.__aaAtelierCartNeedsPostHydratePersist && !primaryWasCorruptOrEmpty) {
       try {
-        const baselineJson = buildSerializedObsidianAtelierCartJson(app);
-        if (baselineJson) app.__aaAtelierCartLastWrittenJson = baselineJson;
+        const baselineFingerprint = buildObsidianAtelierCartFingerprint(app);
+        if (baselineFingerprint) {
+          app.__aaAtelierCartLastWrittenFingerprint = baselineFingerprint;
+          app.__aaAtelierCartLastWrittenJson = baselineFingerprint;
+        }
       } catch (_) {}
     }
 
@@ -9746,7 +9778,7 @@ function inferObsidianSubModeId(app, opts, targetDoc) {
   else if (/package\s+builder|share\s+kit/i.test(rawName)) candidateId = "obsidian-package-builder";
   else if (/study\s+chronicle/i.test(rawName)) candidateId = "obsidian-study-chronicle";
   else if (/command\s+center|handyman/i.test(rawName)) candidateId = "obsidian-command-center";
-  else if (/living\s+frontier|citation\s+chaser|bibliography\s+chaser/i.test(rawName)) candidateId = "obsidian-living-frontier";
+  else if (/literature\s+discovery|openalex\s*&\s*snowballing|living\s+frontier|citation\s+(?:&\s*bibliography\s+)?chaser|bibliography\s+chaser/i.test(rawName)) candidateId = "obsidian-living-frontier";
   else if (/library\s+sentinel/i.test(rawName)) candidateId = "obsidian-library-sentinel";
   else if (/template\s+studio|pdf\s+reader/i.test(rawName)) candidateId = "obsidian-zotero-pdf-reader";
   else if (/blueprint\s+studio/i.test(rawName)) candidateId = "obsidian-blueprint-studio";
@@ -9758,7 +9790,7 @@ function inferObsidianSubModeId(app, opts, targetDoc) {
     else if (srcEl.closest(".tnt-digest-modal, .tnt-digest-root")) candidateId = "obsidian-taxonomy-digest";
     else if (srcEl.closest(".tpt-radar-browser-modal")) candidateId = "obsidian-research-radar";
     else if (srcEl.closest(".tzs-tpl-studio-modal")) candidateId = "obsidian-zotero-pdf-reader";
-    else if (srcEl.closest(".tzs-frontier-shell, .tzs-frontier-deck")) candidateId = "obsidian-living-frontier";
+    else if (srcEl.closest(".tzs-frontier-shell, .tzs-frontier-deck, .tzs-sentinel-discovery-pane, [data-sentinel-tab='openalex'], [data-sentinel-tab='frontier'], [data-sentinel-tab='chaser']")) candidateId = "obsidian-living-frontier";
     else if (srcEl.closest(".aa-fm-schema-modal")) candidateId = "obsidian-yaml-schema";
     else if (srcEl.closest(".tpt-cc-handyman-modal")) candidateId = "obsidian-command-center";
   }
@@ -9775,8 +9807,13 @@ function inferObsidianSubModeId(app, opts, targetDoc) {
     const vt = leaf && leaf.view && typeof leaf.view.getViewType === "function" ? String(leaf.view.getViewType() || "") : "";
     const activeTab = String((leaf && leaf.view && leaf.view.activeTab) || "");
     if (vt === "taxonomy-research-radar" || vt === "tpt-research-radar") candidateId = "obsidian-research-radar";
+    else if (vt === "taxonomy-library-sentinel-workspace") {
+      candidateId = /openalex|frontier|discovery|snowball|chaser/i.test(activeTab)
+        ? "obsidian-living-frontier"
+        : "obsidian-library-sentinel";
+    }
     else if (vt === "taxonomy-zotero-sync-sentinel" || vt === "taxonomy-zotero-sync-sentinel-sidebar") candidateId = "obsidian-library-sentinel";
-    else if ((vt === "taxonomy-zotero-sync-cc" || vt === "taxonomy-zotero-sync-view") && /frontier|chaser/i.test(activeTab)) candidateId = "obsidian-living-frontier";
+    else if ((vt === "taxonomy-zotero-sync-cc" || vt === "taxonomy-zotero-sync-view") && /openalex|frontier|discovery|chaser/i.test(activeTab)) candidateId = "obsidian-living-frontier";
     else if (vt === "taxonomy-zotero-sync-pdf" || vt === "taxonomy-zotero-sync-pdf-annotations" || vt === "taxonomy-zotero-sync-media") candidateId = "obsidian-zotero-pdf-reader";
     else if (
       vt === "taxonomy-synthesis-matrix" ||
@@ -12867,7 +12904,6 @@ function normalizeUiPrefs(raw) {
 }
 
 const APORIA_RIGHT_SIDEBAR_TARGETS = new Set([
-  "library-sentinel",
   "zotero-inspector",
   "research-radar",
   "citation-provenance",
@@ -13100,7 +13136,7 @@ function forceExpandRightSidebarLeaf(app, leaf, itemDef) {
   const parentTabs = leaf.parent;
   const sp = resolveSidebarSplitForLeaf(app, leaf);
   if (sp) {
-    rebalanceSidebarSplitDimensions(app, sp, parentTabs || null);
+    rebalanceSidebarSplitDimensions(app, sp, parentTabs || null, { explicitToggle: true });
   } else if (parentTabs && typeof parentTabs.setDimension === "function") {
     const curDim = typeof parentTabs.dimension === "number" ? parentTabs.dimension : 33;
     const tabsDom = cEl && typeof cEl.closest === "function" ? cEl.closest(".workspace-tabs") : null;
@@ -13172,8 +13208,10 @@ function measureBoundedSidebarGroupNaturalHeight(group) {
   return measuredContentH > 40 ? measuredContentH + tabHdrH : 0;
 }
 
-function rebalanceSidebarSplitDimensions(app, splitRoot, focusGroup) {
+function rebalanceSidebarSplitDimensions(app, splitRoot, focusGroup, opts) {
   if (!splitRoot) return false;
+  const cfg = opts && typeof opts === "object" ? opts : {};
+  const explicitToggle = Boolean(cfg.explicitToggle);
   const groups = collectSplitTabGroups(splitRoot);
   if (!groups || groups.length < 2) return false;
   const splitEl = splitRoot.containerEl;
@@ -13223,6 +13261,13 @@ function rebalanceSidebarSplitDimensions(app, splitRoot, focusGroup) {
     return false;
   }
 
+  const collapsedHoarding = collapsedGroups.some((cg) => (Number(cg.dimension) || 0) >= 5);
+  if (!explicitToggle && !focusGroup && !collapsedHoarding) {
+    // Preserve manual user drags on Obsidian sidebar split dividers during passive header renders / AI replies
+    zeroCollapsedInlineFlex();
+    return false;
+  }
+
   const availExpPx = Math.max(160, splitH - collapsedPx);
   const remDimPool = Math.max(20, 100 - collapsedGroups.length * 2);
 
@@ -13244,97 +13289,69 @@ function rebalanceSidebarSplitDimensions(app, splitRoot, focusGroup) {
     return changedSingle;
   }
 
-  // Measure each expanded group's current height, natural content height (if bounded), and minimum comfortable floor
+  // Measure each expanded group's current height; never steal height back for non-focused bounded siblings
   const metas = expandedGroups.map((g) => {
     const gEl = g.containerEl;
     const curH =
       gEl && typeof gEl.getBoundingClientRect === "function"
         ? Math.max(60, Math.round(gEl.getBoundingClientRect().height || 0))
         : Math.round(availExpPx / expandedGroups.length);
-    const naturalH = measureBoundedSidebarGroupNaturalHeight(g);
+    const naturalH = g === focusGroup ? measureBoundedSidebarGroupNaturalHeight(g) : 0;
     const isOrganon = Boolean(gEl && typeof gEl.querySelector === "function" && gEl.querySelector(".view-content.ao-view-root"));
-    const floorPx = isOrganon ? 250 : naturalH > 0 ? 190 : 120;
-    const maxCapRatio = g === focusGroup ? 0.66 : 0.56;
-    const desiredBoundedH = naturalH > 0 ? Math.min(naturalH + 6, Math.round(availExpPx * maxCapRatio)) : 0;
+    const floorPx = isOrganon ? 250 : naturalH > 0 ? 190 : 96;
+    const desiredBoundedH = naturalH > 0 ? Math.min(naturalH + 6, Math.round(availExpPx * 0.66)) : 0;
     return { g, curH, naturalH, desiredBoundedH, isOrganon, floorPx, targetPx: curH };
   });
 
-  // Decide whether rebalancing is needed:
-  // (1) a collapsed drawer was still hoarding dimension >= 5,
-  // (2) focusGroup just expanded from collapsed (< 140px or < desiredBoundedH),
-  // (3) a bounded Aporia card (e.g. Library Sentinel / Research Radar) is clipped while elastic siblings have >= 24px slack above floor.
-  const collapsedHoarding = collapsedGroups.some((cg) => (Number(cg.dimension) || 0) >= 5);
-  let needsFit = Boolean(collapsedHoarding);
-  let totalSlack = 0;
-  for (let i = 0; i < metas.length; i++) {
-    const m = metas[i];
-    if (m.desiredBoundedH > 0 && m.curH < m.desiredBoundedH - 6) {
-      needsFit = true;
-    } else if (m.g === focusGroup && m.curH < (m.isOrganon ? 300 : 210)) {
-      needsFit = true;
-    } else if (!m.desiredBoundedH && m.curH > m.floorPx + 20) {
-      totalSlack += m.curH - m.floorPx;
+  const focusMeta = focusGroup ? metas.find((m) => m.g === focusGroup) || null : null;
+  let wantFocusPx = 0;
+  let focusNeedsExpand = false;
+  if (focusMeta) {
+    if (focusMeta.desiredBoundedH > 0) {
+      wantFocusPx = Math.max(focusMeta.floorPx, focusMeta.desiredBoundedH);
+    } else if (Number(focusGroup.__aaPreCollapseDim) >= 12) {
+      wantFocusPx = Math.max(
+        focusMeta.floorPx,
+        Math.min(Math.round(availExpPx * 0.82), Math.round((Number(focusGroup.__aaPreCollapseDim) / 100) * availExpPx))
+      );
+    } else {
+      wantFocusPx = Math.max(focusMeta.floorPx, Math.min(460, Math.round(availExpPx * 0.48)));
     }
+    const minComfortH = focusMeta.isOrganon
+      ? 300
+      : focusMeta.desiredBoundedH > 0
+      ? focusMeta.desiredBoundedH - 6
+      : 210;
+    focusNeedsExpand = focusMeta.curH < Math.min(wantFocusPx - 8, minComfortH);
   }
-  if (!needsFit) {
-    zeroCollapsedInlineFlex();
-    return false;
-  }
-  if (!focusGroup && !collapsedHoarding && totalSlack < 20) {
+
+  // Only adjust dimensions when:
+  // (1) a collapsed drawer is hoarding dimension >= 5,
+  // (2) focusGroup was just expanded from collapsed / tiny height, or
+  // (3) a drawer just collapsed explicitly (focusGroup === null && explicitToggle && collapsedGroups.length > 0).
+  const justCollapsedDrawer = Boolean(explicitToggle && !focusGroup && collapsedGroups.length > 0);
+  if (!collapsedHoarding && !focusNeedsExpand && !justCollapsedDrawer) {
     zeroCollapsedInlineFlex();
     return false;
   }
 
-  // Allocate target pixels: satisfy bounded Aporia cards (and newly-expanded focusGroup) up to available slack above sibling floors
-  const sumFloors = metas.reduce((acc, m) => acc + m.floorPx, 0);
-  if (availExpPx <= sumFloors + 12) {
-    for (let i = 0; i < metas.length; i++) {
-      metas[i].targetPx = Math.max(80, Math.round((metas[i].floorPx / Math.max(1, sumFloors)) * availExpPx));
+  if (focusNeedsExpand && focusMeta) {
+    const siblings = metas.filter((m) => m !== focusMeta);
+    const minSiblingReserve = siblings.length * 90;
+    focusMeta.targetPx = Math.min(wantFocusPx, Math.max(120, availExpPx - minSiblingReserve));
+    const remPx = Math.max(0, availExpPx - focusMeta.targetPx);
+    const curSibSum = Math.max(1, siblings.reduce((acc, m) => acc + Math.max(60, m.curH), 0));
+    for (let i = 0; i < siblings.length; i++) {
+      const sm = siblings[i];
+      const weight = Math.max(60, sm.curH) / curSibSum;
+      sm.targetPx = Math.max(76, Math.round(remPx * weight));
     }
   } else {
-    let lockedPx = 0;
-    const elasticMetas = [];
+    // Preserve existing relative heights across all expanded siblings while reclaiming collapsed deadspace
+    const curExpSum = Math.max(1, metas.reduce((acc, m) => acc + Math.max(60, m.curH), 0));
     for (let i = 0; i < metas.length; i++) {
       const m = metas[i];
-      if (m.desiredBoundedH > 0) {
-        m.locked = true;
-        m.targetPx = Math.max(m.floorPx, m.desiredBoundedH);
-        lockedPx += m.targetPx;
-      } else if (m.g === focusGroup && m.curH < 320) {
-        m.locked = true;
-        m.targetPx = Math.max(m.floorPx, Math.min(460, Math.round(availExpPx * 0.48)));
-        lockedPx += m.targetPx;
-      } else {
-        m.locked = false;
-        elasticMetas.push(m);
-      }
-    }
-    const elasticFloorSum = elasticMetas.reduce((acc, m) => acc + m.floorPx, 0);
-    const maxLockedBudget = Math.max(120, availExpPx - elasticFloorSum);
-    if (lockedPx > maxLockedBudget && lockedPx > 0) {
-      const scale = maxLockedBudget / lockedPx;
-      lockedPx = 0;
-      for (let i = 0; i < metas.length; i++) {
-        if (metas[i].locked) {
-          metas[i].targetPx = Math.max(120, Math.round(metas[i].targetPx * scale));
-          lockedPx += metas[i].targetPx;
-        }
-      }
-    }
-    const remElasticPx = Math.max(0, availExpPx - lockedPx);
-    if (elasticMetas.length > 0) {
-      const curElasticSum = elasticMetas.reduce((acc, m) => acc + Math.max(m.floorPx, m.curH), 0);
-      for (let i = 0; i < elasticMetas.length; i++) {
-        const em = elasticMetas[i];
-        const weight = Math.max(em.floorPx, em.curH) / Math.max(1, curElasticSum);
-        em.targetPx = Math.max(em.floorPx, Math.round(remElasticPx * weight));
-      }
-    } else if (remElasticPx > 8 && metas.length > 0) {
-      // All expanded drawers are bounded Aporia cards with room to spare: give extra breathing room proportionally
-      const curLockedSum = Math.max(1, lockedPx);
-      for (let i = 0; i < metas.length; i++) {
-        metas[i].targetPx += Math.round(remElasticPx * (metas[i].targetPx / curLockedSum));
-      }
+      m.targetPx = Math.max(76, Math.round(availExpPx * (Math.max(60, m.curH) / curExpSum)));
     }
   }
 
@@ -14017,7 +14034,7 @@ function setNativeSidebarTabGroupFolded(app, tabsEl, nextFolded, persistDisk) {
       const restored = Math.max(15, Math.min(35, Number(groupObj.__aaPreCollapseDim) || 18));
       try { groupObj.setDimension(restored); } catch (_) {}
     }
-    rebalanceSidebarSplitDimensions(app, splitRoot, !folded ? groupObj : null);
+    rebalanceSidebarSplitDimensions(app, splitRoot, !folded ? groupObj : null, { explicitToggle: true });
   }
 
   if (persistDisk !== false && !isLeft && app) {
@@ -14680,7 +14697,7 @@ function toggleSuiteRibbonFlyoutBar(app, orbBtn, openOpts) {
   }
 }
 
-const RIBBON_CONSOLIDATOR_VERSION = 27;
+const RIBBON_CONSOLIDATOR_VERSION = 30;
 const APORIA_PROTOCOL_OWNER_PLUGIN_IDS = [
   "taxonomy-pdf-triage",
   "taxonomy-zotero-sync",
@@ -14810,28 +14827,12 @@ function getSuiteOrbPipelineSpecs() {
       tone: "sentinel",
       icon: "shield",
       label: "Library Sentinel",
-      role: "Hygiene Sidebar",
+      role: "Discovery & Hygiene",
       pluginId: "taxonomy-zotero-sync",
-      rightSidebarTarget: "library-sentinel",
-      viewTypes: ["taxonomy-zotero-sync-sentinel", "taxonomy-zotero-sync-sentinel-sidebar"],
-      commandId: "taxonomy-zotero-sync:open-sentinel-sidebar",
-      openMethod: "openSentinelSidebar",
-    },
-    {
-      id: "living-frontier",
-      levelCode: "L0",
-      sortOrder: 1.5,
-      chronCode: "L0",
-      stageId: "l0",
-      tone: "radar",
-      icon: "search",
-      label: "Living Frontier",
-      role: "OpenAlex & Chaser",
-      pluginId: "taxonomy-zotero-sync",
-      viewTypes: ["taxonomy-zotero-sync-cc", "taxonomy-zotero-sync-view"],
-      commandId: "taxonomy-zotero-sync:open-living-frontier",
-      openMethod: "openCommandCenter",
-      openArg: "frontier",
+      viewTypes: ["taxonomy-library-sentinel-workspace"],
+      commandId: "taxonomy-zotero-sync:open-library-sentinel",
+      openMethod: "openSentinelWorkspace",
+      altMethod: "openSentinelSidebar",
     },
     {
       id: "taxonomy-notetaker",
@@ -15002,6 +15003,8 @@ function resolveOrbContextualStage(anchorEl) {
     zotero: { stageId: "l0", pluginId: "taxonomy-zotero-sync", pluginName: "Zotero Desk" },
     l0: { stageId: "l0", pluginId: "taxonomy-zotero-sync", pluginName: "Zotero Desk" },
     sentinel: { stageId: "l0", pluginId: "taxonomy-zotero-sync", pluginName: "Library Sentinel" },
+    discovery: { stageId: "l0", pluginId: "taxonomy-zotero-sync", pluginName: "Library Sentinel" },
+    frontier: { stageId: "l0", pluginId: "taxonomy-zotero-sync", pluginName: "Library Sentinel" },
     notetaker: { stageId: "l1", pluginId: "taxonomy-notetaker", pluginName: "Taxonomy Note-Taker" },
     l1: { stageId: "l1", pluginId: "taxonomy-notetaker", pluginName: "Taxonomy Note-Taker" },
     qualitative: { stageId: "l15", pluginId: "qualitative-studio", pluginName: "Qualitative Studio" },
@@ -15023,6 +15026,17 @@ function resolveOrbContextualStage(anchorEl) {
     fleet: { stageId: "l5-fleet", pluginId: "vault-fleet-sync", pluginName: "Vault Fleet Sync" },
   };
   if (anchorEl && typeof anchorEl.closest === "function") {
+    const leafTypeEl = anchorEl.closest(".workspace-leaf-content[data-type]");
+    if (leafTypeEl && typeof leafTypeEl.getAttribute === "function") {
+      const leafVt = String(leafTypeEl.getAttribute("data-type") || "");
+      if (
+        leafVt === "taxonomy-library-sentinel-workspace" ||
+        leafVt === "taxonomy-zotero-sync-sentinel" ||
+        leafVt === "taxonomy-zotero-sync-sentinel-sidebar"
+      ) {
+        return toneToStage.sentinel;
+      }
+    }
     const uhead = anchorEl.closest(".aa-uhead[data-aa-tone], [data-aa-host-tone]");
     if (uhead && typeof uhead.getAttribute === "function") {
       const tone = String(uhead.getAttribute("data-aa-tone") || uhead.getAttribute("data-aa-host-tone") || "").toLowerCase();
@@ -15945,20 +15959,36 @@ async function handleSuiteObsidianProtocolAction(app, rawParams) {
   }
 
   if (
-    (rawTarget === "living-frontier" || rawTarget === "frontier" || rawTarget === "citation-chaser" || rawTarget === "chaser") &&
+    (rawTarget === "library-sentinel" ||
+      rawTarget === "literature-discovery" ||
+      rawTarget === "living-frontier" ||
+      rawTarget === "frontier" ||
+      rawTarget === "citation-chaser" ||
+      rawTarget === "chaser") &&
     plugins["taxonomy-zotero-sync"]
   ) {
     const tzs = plugins["taxonomy-zotero-sync"];
-    const subMode =
+    const wsTab =
       rawTarget === "citation-chaser" || rawTarget === "chaser" || tabHint === "chaser"
         ? "chaser"
-        : "frontier";
+        : rawTarget === "living-frontier" ||
+            rawTarget === "frontier" ||
+            rawTarget === "literature-discovery" ||
+            tabHint === "frontier" ||
+            tabHint === "openalex" ||
+            tabHint === "discovery"
+          ? "openalex"
+          : tabHint || undefined;
     if (rawKey && tzs.browserState) {
       const scope = rawLibId && rawLibId !== "0" && rawLibId !== "1" ? "groups/" + rawLibId : "users/0";
       tzs.browserState.selectedItemId = scope + ":" + rawKey;
     }
-    if (typeof tzs.openCommandCenter === "function") {
-      await tzs.openCommandCenter("frontier", subMode);
+    if (typeof tzs.openSentinelWorkspace === "function") {
+      await tzs.openSentinelWorkspace(wsTab);
+    } else if (typeof tzs.openSentinelSidebar === "function" && rawTarget === "library-sentinel") {
+      await tzs.openSentinelSidebar();
+    } else if (typeof tzs.openCommandCenter === "function") {
+      await tzs.openCommandCenter("frontier", wsTab === "chaser" ? "chaser" : "frontier");
     }
     return true;
   }
@@ -18687,6 +18717,1626 @@ function bindObsidianShareKitToggle(btn, app, spec) {
   return btn;
 }
 
+// ── Suite-Wide Portable UV Skim Runtime Store, Color Studio & Avionics Widgets ──
+
+const UV_SKIM_SHARED_CSS_REV = "1";
+const UV_SKIM_SHARED_CSS_TEXT = `
+.aa-uv-prose-well {
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(139, 92, 246, 0.24);
+  background: rgba(11, 16, 28, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.theme-light .aa-uv-prose-well,
+[data-aa-theme="light"] .aa-uv-prose-well {
+  background: rgba(248, 250, 252, 0.94);
+  border-color: rgba(109, 40, 217, 0.22);
+}
+.aa-uv-prose-body {
+  font-size: 12.6px;
+  line-height: 1.58;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.aa-uv-prose-well.is-uv-on .aa-uv-plain,
+.is-aa-uv-skim-on .aa-uv-plain {
+  opacity: var(--aa-uv-dim-opacity, 0.72);
+  transition: opacity 110ms ease;
+}
+.aa-uv-tok {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-weight: 640;
+}
+.aa-uv-tok.is-uv-query {
+  color: var(--aa-uv-query, #5eead4);
+}
+.aa-uv-tok.is-uv-study {
+  color: var(--aa-uv-study, #c4b5fd);
+}
+.aa-uv-tok.is-uv-methods {
+  color: var(--aa-uv-methods, #fcd34d);
+}
+.aa-uv-tok.is-uv-imrad {
+  color: var(--aa-uv-imrad, #7dd3fc);
+  font-size: 0.92em;
+  font-weight: 760;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.aa-uv-tok.is-uv-active-hit {
+  outline: 1.5px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.aa-uv-imrad-sep {
+  opacity: 0.45;
+}
+::highlight(aa-uv-query) {
+  color: var(--aa-uv-query, #5eead4);
+  background-color: transparent;
+}
+::highlight(aa-uv-study) {
+  color: var(--aa-uv-study, #c4b5fd);
+  background-color: transparent;
+}
+::highlight(aa-uv-methods) {
+  color: var(--aa-uv-methods, #fcd34d);
+  background-color: transparent;
+}
+::highlight(aa-uv-imrad) {
+  color: var(--aa-uv-imrad, #7dd3fc);
+  background-color: transparent;
+}
+.aa-uv-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+.aa-uv-ctrl-row,
+.aa-uv-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.aa-uv-toolbar-cluster {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 5.5px;
+  border: 1px solid rgba(139, 92, 246, 0.34);
+  background: rgba(15, 23, 42, 0.78);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.theme-light .aa-uv-toolbar-cluster,
+[data-aa-theme="light"] .aa-uv-toolbar-cluster {
+  background: rgba(248, 250, 252, 0.96);
+  border-color: rgba(109, 40, 217, 0.30);
+}
+.aa-uv-toolbar-cluster.is-on {
+  border-color: rgba(167, 139, 250, 0.62);
+  box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.16);
+}
+.aa-uv-rocker-btn,
+.aa-uv-caret-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-normal, #e2e8f0);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 650;
+  height: 23px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.aa-uv-caret-btn {
+  padding: 0 5px;
+  border-left: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 9.5px;
+  opacity: 0.86;
+}
+.aa-uv-rocker-btn:hover,
+.aa-uv-caret-btn:hover {
+  background: rgba(139, 92, 246, 0.16);
+}
+.aa-uv-rocker-led {
+  font-size: 9.5px;
+  color: rgba(148, 163, 184, 0.65);
+}
+.aa-uv-toolbar-cluster.is-on .aa-uv-rocker-led,
+.aa-uv-standalone-rocker.is-on .aa-uv-rocker-led {
+  color: #c4b5fd;
+  text-shadow: 0 0 6px rgba(196, 181, 253, 0.72);
+}
+.theme-light .aa-uv-toolbar-cluster.is-on .aa-uv-rocker-led,
+.theme-light .aa-uv-standalone-rocker.is-on .aa-uv-rocker-led {
+  color: #6d28d9;
+  text-shadow: none;
+}
+.aa-uv-standalone-rocker {
+  appearance: none;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(139, 92, 246, 0.36);
+  background: rgba(15, 23, 42, 0.75);
+  color: var(--text-normal, #e2e8f0);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.theme-light .aa-uv-standalone-rocker,
+[data-aa-theme="light"] .aa-uv-standalone-rocker {
+  background: rgba(248, 250, 252, 0.96);
+  color: #1e293b;
+}
+.aa-uv-standalone-rocker.is-on {
+  background: rgba(109, 40, 217, 0.22);
+  border-color: rgba(167, 139, 250, 0.62);
+}
+.theme-light .aa-uv-standalone-rocker.is-on {
+  background: rgba(109, 40, 217, 0.10);
+  border-color: rgba(109, 40, 217, 0.45);
+}
+.aa-uv-chan-pill {
+  appearance: none;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.52);
+  color: var(--text-muted, #94a3b8);
+  font-size: 10.6px;
+  font-weight: 620;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.theme-light .aa-uv-chan-pill,
+[data-aa-theme="light"] .aa-uv-chan-pill {
+  background: rgba(241, 245, 249, 0.9);
+  color: #475569;
+}
+.aa-uv-chan-pill.is-chan-query.is-on {
+  color: var(--aa-uv-query, #5eead4);
+  background: var(--aa-uv-query-bg, rgba(94, 234, 212, 0.12));
+  border-color: var(--aa-uv-query-border, rgba(94, 234, 212, 0.36));
+}
+.aa-uv-chan-pill.is-chan-study.is-on {
+  color: var(--aa-uv-study, #c4b5fd);
+  background: var(--aa-uv-study-bg, rgba(196, 181, 253, 0.12));
+  border-color: var(--aa-uv-study-border, rgba(196, 181, 253, 0.36));
+}
+.aa-uv-chan-pill.is-chan-methods.is-on {
+  color: var(--aa-uv-methods, #fcd34d);
+  background: var(--aa-uv-methods-bg, rgba(252, 211, 77, 0.12));
+  border-color: var(--aa-uv-methods-border, rgba(252, 211, 77, 0.36));
+}
+.aa-uv-chan-pill.is-chan-imrad.is-on {
+  color: var(--aa-uv-imrad, #7dd3fc);
+  background: var(--aa-uv-imrad-bg, rgba(125, 211, 252, 0.12));
+  border-color: var(--aa-uv-imrad-border, rgba(125, 211, 252, 0.36));
+}
+.aa-uv-chan-pill.is-off {
+  opacity: 0.54;
+}
+.aa-uv-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4.5px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.55);
+  overflow: hidden;
+  font-size: 10.6px;
+}
+.theme-light .aa-uv-chip,
+[data-aa-theme="light"] .aa-uv-chip {
+  background: rgba(241, 245, 249, 0.92);
+}
+.aa-uv-chip.is-chan-query.is-hit {
+  background: var(--aa-uv-query-bg, rgba(94, 234, 212, 0.12));
+  border-color: var(--aa-uv-query-border, rgba(94, 234, 212, 0.36));
+  color: var(--aa-uv-query, #5eead4);
+}
+.aa-uv-chip.is-chan-study.is-hit {
+  background: var(--aa-uv-study-bg, rgba(196, 181, 253, 0.12));
+  border-color: var(--aa-uv-study-border, rgba(196, 181, 253, 0.36));
+  color: var(--aa-uv-study, #c4b5fd);
+}
+.aa-uv-chip.is-zero {
+  opacity: 0.58;
+}
+.aa-uv-chip.is-muted {
+  opacity: 0.42;
+}
+.aa-uv-chip-main,
+.aa-uv-chip-act {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 10.5px;
+  height: 20px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+}
+.aa-uv-chip-act {
+  padding: 0 4px;
+  border-left: 1px solid rgba(148, 163, 184, 0.18);
+  opacity: 0.75;
+}
+.aa-uv-chip-act:hover,
+.aa-uv-chip-main:hover {
+  background: rgba(148, 163, 184, 0.14);
+  opacity: 1;
+}
+.aa-uv-util-btn {
+  appearance: none;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 4.5px;
+  border: 1px dashed rgba(148, 163, 184, 0.34);
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  font-size: 10.4px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.aa-uv-util-btn:hover,
+.aa-uv-util-btn.is-active {
+  border-style: solid;
+  border-color: rgba(167, 139, 250, 0.52);
+  color: var(--text-normal, #e2e8f0);
+  background: rgba(139, 92, 246, 0.14);
+}
+.theme-light .aa-uv-util-btn:hover,
+.theme-light .aa-uv-util-btn.is-active,
+[data-aa-theme="light"] .aa-uv-util-btn.is-active {
+  color: #1e293b;
+}
+.aa-uv-inline-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.aa-uv-mini-input {
+  height: 21px;
+  width: 124px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(139, 92, 246, 0.45);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  font-size: 10.8px;
+}
+.theme-light .aa-uv-mini-input,
+[data-aa-theme="light"] .aa-uv-mini-input {
+  background: #ffffff;
+  color: #0f172a;
+}
+.aa-uv-color-studio {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(9, 14, 26, 0.82);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.theme-light .aa-uv-color-studio,
+[data-aa-theme="light"] .aa-uv-color-studio {
+  background: rgba(241, 245, 249, 0.95);
+  border-color: rgba(148, 163, 184, 0.34);
+}
+.aa-uv-color-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.8px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  color: var(--text-muted, #94a3b8);
+}
+.aa-uv-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.aa-uv-color-lbl {
+  font-size: 10.8px;
+  font-weight: 640;
+  min-width: 118px;
+}
+.aa-uv-swatch-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.aa-uv-swatch-dot {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+}
+.theme-light .aa-uv-swatch-dot,
+[data-aa-theme="light"] .aa-uv-swatch-dot {
+  border-color: rgba(15, 23, 42, 0.22);
+}
+.aa-uv-swatch-dot.is-selected {
+  outline: 2px solid #f8fafc;
+  outline-offset: 1px;
+}
+.theme-light .aa-uv-swatch-dot.is-selected,
+[data-aa-theme="light"] .aa-uv-swatch-dot.is-selected {
+  outline-color: #0f172a;
+}
+.aa-uv-hex-input {
+  width: 66px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.30);
+  background: rgba(15, 23, 42, 0.78);
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+}
+.theme-light .aa-uv-hex-input,
+[data-aa-theme="light"] .aa-uv-hex-input {
+  background: #ffffff;
+  color: #0f172a;
+}
+.aa-uv-dim-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.aa-uv-dim-btn {
+  appearance: none;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  font-size: 10px;
+  font-weight: 640;
+  cursor: pointer;
+}
+.aa-uv-dim-btn.is-active {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: rgba(167, 139, 250, 0.56);
+  color: var(--text-normal, #f8fafc);
+}
+.theme-light .aa-uv-dim-btn.is-active,
+[data-aa-theme="light"] .aa-uv-dim-btn.is-active {
+  color: #1e293b;
+}
+.aa-uv-popover {
+  position: fixed;
+  z-index: 9995;
+  width: 388px;
+  max-width: calc(100vw - 20px);
+  max-height: min(520px, calc(100vh - 24px));
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(139, 92, 246, 0.42);
+  background: linear-gradient(180deg, #111827 0%, #0b101d 100%);
+  color: #e2e8f0;
+  box-shadow: 0 16px 38px rgba(2, 6, 23, 0.62);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.aa-uv-popover[data-aa-theme="light"] {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  color: #0f172a;
+  border-color: rgba(109, 40, 217, 0.32);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+}
+.aa-uv-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.aa-uv-pop-title {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.2px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #c4b5fd;
+}
+.aa-uv-popover[data-aa-theme="light"] .aa-uv-pop-title {
+  color: #6d28d9;
+}
+.aa-uv-nav-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.aa-uv-nav-readout {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  padding: 0 4px;
+  opacity: 0.85;
+}
+`;
+
+function ensureObsidianUvSkimStylesInDoc(doc) {
+  const d = doc || (typeof document !== "undefined" ? document : null);
+  if (!d || !d.head || typeof d.createElement !== "function") return;
+  let el = typeof d.getElementById === "function" ? d.getElementById("aporia-uv-skim-shared-css") : null;
+  if (!el) {
+    el = d.createElement("style");
+    el.id = "aporia-uv-skim-shared-css";
+    el.setAttribute("data-aa-rev", UV_SKIM_SHARED_CSS_REV);
+    el.textContent = UV_SKIM_SHARED_CSS_TEXT;
+    d.head.appendChild(el);
+  } else if (el.getAttribute("data-aa-rev") !== UV_SKIM_SHARED_CSS_REV) {
+    el.setAttribute("data-aa-rev", UV_SKIM_SHARED_CSS_REV);
+    el.textContent = UV_SKIM_SHARED_CSS_TEXT;
+  }
+}
+
+function resolveObsidianUvLensConfigPath(app) {
+  const fname = (pipeCore && pipeCore.APORIA_UV_LENS_FILENAME) || "aporia-uv-lens.json";
+  if (typeof getVaultConfigFilePath === "function") {
+    return getVaultConfigFilePath(app, fname);
+  }
+  const dir = String((app && app.vault && app.vault.configDir) || ".obsidian").replace(/\/+$/, "");
+  return `${dir}/${fname}`;
+}
+
+function getObsidianUvLensStore(app) {
+  const effApp = app || (typeof globalThis !== "undefined" && globalThis.app) || null;
+  const holder = effApp || (typeof globalThis !== "undefined" ? globalThis : {});
+  if (!holder.__aaUvLensStore || !holder.__aaUvLensStore.state) {
+    const initState =
+      pipeCore && typeof pipeCore.normalizeUvLensState === "function"
+        ? pipeCore.normalizeUvLensState({})
+        : {
+            schema: "aporia-uv-lens-v1",
+            uvEnabled: true,
+            channels: { query: true, study: true, methods: true, imrad: true },
+            channelColors: { query: "teal", study: "violet", methods: "amber", imrad: "sky" },
+            dimStrength: "balanced",
+            customTerms: [],
+            mutedTermIds: [],
+            dismissedAutoIds: [],
+            termEdits: {},
+          };
+    holder.__aaUvLensStore = {
+      state: initState,
+      listeners: new Set(),
+      hydrated: false,
+      hydrateStarted: false,
+      hydratePromise: null,
+      persistTimer: null,
+      lastWrittenJson: "",
+    };
+  }
+  if (effApp && !holder.__aaUvLensStore.hydrated && !holder.__aaUvLensStore.hydrateStarted) {
+    holder.__aaUvLensStore.hydrateStarted = true;
+    void ensureObsidianUvLensHydrated(effApp, holder.__aaUvLensStore);
+  }
+  return holder.__aaUvLensStore;
+}
+
+function broadcastObsidianUvLensChanged(app) {
+  const store = getObsidianUvLensStore(app);
+  if (typeof document !== "undefined" && document.documentElement) {
+    applyObsidianUvLensCssVars(document.documentElement, app);
+  }
+  for (const fn of Array.from(store.listeners)) {
+    try {
+      fn(store.state);
+    } catch (_) {}
+  }
+}
+
+async function ensureObsidianUvLensHydrated(app, passedStore) {
+  const effApp = app || (typeof globalThis !== "undefined" && globalThis.app) || null;
+  const store = passedStore || getObsidianUvLensStore(effApp);
+  store.hydrateStarted = true;
+  if (store.hydrated) return store.state;
+  if (store.hydratePromise) return store.hydratePromise;
+  const adapter = effApp && effApp.vault && effApp.vault.adapter;
+  if (!adapter || typeof adapter.read !== "function") {
+    store.hydrated = true;
+    return store.state;
+  }
+  const cfgPath = resolveObsidianUvLensConfigPath(effApp);
+  store.hydratePromise = (async () => {
+    try {
+      const candidates = [cfgPath, `${cfgPath}.bak`];
+      for (let i = 0; i < candidates.length; i++) {
+        const p = candidates[i];
+        const exists = typeof adapter.exists === "function" ? await adapter.exists(p) : true;
+        if (!exists) continue;
+        const txt = await adapter.read(p);
+        if (pipeCore && typeof pipeCore.deserializePersistedUvLens === "function") {
+          const res = pipeCore.deserializePersistedUvLens(txt);
+          if (res && res.ok) {
+            store.state = res.state;
+            store.lastWrittenJson = String(txt || "");
+            break;
+          }
+        }
+      }
+    } catch (_) {
+    } finally {
+      store.hydrated = true;
+      store.hydratePromise = null;
+      broadcastObsidianUvLensChanged(effApp);
+    }
+    return store.state;
+  })();
+  return store.hydratePromise;
+}
+
+async function flushPersistObsidianUvLens(app) {
+  const effApp = app || (typeof globalThis !== "undefined" && globalThis.app) || null;
+  const store = getObsidianUvLensStore(effApp);
+  if (store.persistTimer) {
+    clearTimeout(store.persistTimer);
+    store.persistTimer = null;
+  }
+  const adapter = effApp && effApp.vault && effApp.vault.adapter;
+  if (!adapter || typeof adapter.write !== "function" || !pipeCore || typeof pipeCore.serializePersistedUvLens !== "function") {
+    return false;
+  }
+  const cfgPath = resolveObsidianUvLensConfigPath(effApp);
+  const payload = pipeCore.serializePersistedUvLens(store.state);
+  const nextJson = JSON.stringify(payload, null, 2);
+  if (nextJson === store.lastWrittenJson) return true;
+  const tmpPath = `${cfgPath}.tmp`;
+  const bakPath = `${cfgPath}.bak`;
+  try {
+    await adapter.write(tmpPath, nextJson);
+    try {
+      const hasPrev = typeof adapter.exists === "function" ? await adapter.exists(cfgPath) : true;
+      if (hasPrev && typeof adapter.read === "function") {
+        const prevTxt = await adapter.read(cfgPath);
+        const check = pipeCore.deserializePersistedUvLens(prevTxt);
+        if (check && check.ok) await adapter.write(bakPath, prevTxt);
+      }
+    } catch (_) {}
+    let renamed = false;
+    if (typeof adapter.rename === "function") {
+      try {
+        if (typeof adapter.exists === "function" && (await adapter.exists(cfgPath)) && typeof adapter.remove === "function") {
+          await adapter.remove(cfgPath);
+        }
+        await adapter.rename(tmpPath, cfgPath);
+        renamed = true;
+      } catch (_) {}
+    }
+    if (!renamed) {
+      await adapter.write(cfgPath, nextJson);
+      try {
+        if (typeof adapter.remove === "function" && typeof adapter.exists === "function" && (await adapter.exists(tmpPath))) {
+          await adapter.remove(tmpPath);
+        }
+      } catch (_) {}
+    }
+    store.lastWrittenJson = nextJson;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function schedulePersistObsidianUvLens(app) {
+  const store = getObsidianUvLensStore(app);
+  if (store.persistTimer) clearTimeout(store.persistTimer);
+  store.persistTimer = setTimeout(() => {
+    store.persistTimer = null;
+    void flushPersistObsidianUvLens(app);
+  }, 260);
+}
+
+function updateObsidianUvLens(app, mutator) {
+  const store = getObsidianUvLensStore(app);
+  const draft = JSON.parse(JSON.stringify(store.state));
+  if (typeof mutator === "function") {
+    const maybe = mutator(draft);
+    if (maybe && typeof maybe === "object") {
+      store.state =
+        pipeCore && typeof pipeCore.normalizeUvLensState === "function"
+          ? pipeCore.normalizeUvLensState(maybe)
+          : maybe;
+    } else {
+      store.state =
+        pipeCore && typeof pipeCore.normalizeUvLensState === "function"
+          ? pipeCore.normalizeUvLensState(draft)
+          : draft;
+    }
+  } else if (mutator && typeof mutator === "object") {
+    store.state =
+      pipeCore && typeof pipeCore.normalizeUvLensState === "function"
+        ? pipeCore.normalizeUvLensState(Object.assign({}, draft, mutator))
+        : Object.assign({}, draft, mutator);
+  }
+  broadcastObsidianUvLensChanged(app);
+  schedulePersistObsidianUvLens(app);
+  return store.state;
+}
+
+function subscribeObsidianUvLens(app, listener) {
+  if (typeof listener !== "function") return () => {};
+  const store = getObsidianUvLensStore(app);
+  store.listeners.add(listener);
+  return () => {
+    store.listeners.delete(listener);
+  };
+}
+
+function isObsidianDocLightTheme(docOrEl) {
+  const doc =
+    docOrEl && docOrEl.nodeType === 9
+      ? docOrEl
+      : (docOrEl && docOrEl.ownerDocument) || (typeof document !== "undefined" ? document : null);
+  if (!doc || !doc.body || !doc.body.classList) return false;
+  return doc.body.classList.contains("theme-light") && !doc.body.classList.contains("theme-dark");
+}
+
+function applyObsidianUvLensCssVars(targetEl, app, isLightOverride) {
+  if (!targetEl || !targetEl.style || typeof targetEl.style.setProperty !== "function") return null;
+  if (!pipeCore || typeof pipeCore.resolveUvLensPaletteTokens !== "function") return null;
+  const store = getObsidianUvLensStore(app);
+  const isLight = typeof isLightOverride === "boolean" ? isLightOverride : isObsidianDocLightTheme(targetEl);
+  const pal = pipeCore.resolveUvLensPaletteTokens(store.state);
+  const vars = isLight ? pal.cssVarsLight : pal.cssVarsDark;
+  for (const [k, v] of Object.entries(vars)) {
+    targetEl.style.setProperty(k, v);
+  }
+  return pal;
+}
+
+function resolveObsidianActiveStudyUvContext(app) {
+  const effApp = app || (typeof globalThis !== "undefined" && globalThis.app) || null;
+  const studyObjectives = [];
+  const codebookCodes = [];
+  try {
+    const plugins = effApp && effApp.plugins && effApp.plugins.plugins;
+    const tpt = plugins && plugins["taxonomy-pdf-triage"];
+    if (tpt) {
+      if (typeof tpt.getCommandCenterWorkspaceState === "function") {
+        const ws = tpt.getCommandCenterWorkspaceState() || {};
+        if (Array.isArray(ws.objectives)) studyObjectives.push(...ws.objectives);
+      } else if (tpt.settings && Array.isArray(tpt.settings.researchObjectives)) {
+        studyObjectives.push(...tpt.settings.researchObjectives);
+      }
+    }
+    const qs = plugins && plugins["qualitative-studio"];
+    if (qs) {
+      const proj = (typeof qs.getActiveProject === "function" && qs.getActiveProject()) || qs.project || (qs.settings && qs.settings.project);
+      if (proj && Array.isArray(proj.codes)) {
+        codebookCodes.push(...proj.codes);
+      }
+    }
+    const reg =
+      (effApp && effApp.__researcherSuiteRegistry) ||
+      (typeof globalThis !== "undefined" && globalThis.ResearcherSuiteRegistry) ||
+      null;
+    if (reg && !studyObjectives.length && typeof reg.getActiveStudyObjectives === "function") {
+      const ro = reg.getActiveStudyObjectives();
+      if (Array.isArray(ro)) studyObjectives.push(...ro);
+    }
+  } catch (_) {}
+  return { studyObjectives, codebookCodes };
+}
+
+function renderObsidianUvColorStudioPanel(hostEl, app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const doc = (hostEl && hostEl.ownerDocument) || (typeof document !== "undefined" ? document : null);
+  if (!hostEl || !doc || !pipeCore) return null;
+  ensureObsidianUvSkimStylesInDoc(doc);
+  const store = getObsidianUvLensStore(app);
+  const isLight = isObsidianDocLightTheme(doc);
+
+  const panel = doc.createElement("div");
+  panel.className = "aa-uv-color-studio";
+  hostEl.appendChild(panel);
+
+  const head = doc.createElement("div");
+  head.className = "aa-uv-color-head";
+  const titleSpan = doc.createElement("span");
+  titleSpan.textContent = "UV LENS COLOR & CONTRAST STUDIO (PORTABLE ACROSS SUITE)";
+  head.appendChild(titleSpan);
+
+  const resetColorsBtn = doc.createElement("button");
+  resetColorsBtn.type = "button";
+  resetColorsBtn.className = "aa-uv-util-btn";
+  resetColorsBtn.textContent = "↺ Default Colors";
+  resetColorsBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    updateObsidianUvLens(app, (d) => {
+      d.channelColors = Object.assign({}, pipeCore.DEFAULT_UV_CHANNEL_COLORS);
+      d.dimStrength = "balanced";
+    });
+    if (typeof o.onChanged === "function") o.onChanged();
+  });
+  head.appendChild(resetColorsBtn);
+  panel.appendChild(head);
+
+  const specs = pipeCore.UV_CHANNEL_SPECS || [];
+  const swatches = pipeCore.UV_COLOR_SWATCH_CATALOG || [];
+
+  for (let ci = 0; ci < specs.length; ci++) {
+    const spec = specs[ci];
+    const curRaw = store.state.channelColors[spec.id] || spec.defaultSwatch;
+    const resolved = pipeCore.deriveDualThemeUvColorPair(curRaw, spec.id);
+
+    const row = doc.createElement("div");
+    row.className = "aa-uv-color-row";
+
+    const lbl = doc.createElement("span");
+    lbl.className = "aa-uv-color-lbl";
+    lbl.textContent = spec.label;
+    lbl.style.color = isLight ? resolved.lightHex : resolved.darkHex;
+    row.appendChild(lbl);
+
+    const strip = doc.createElement("div");
+    strip.className = "aa-uv-swatch-strip";
+    for (let si = 0; si < swatches.length; si++) {
+      const sw = swatches[si];
+      const dot = doc.createElement("button");
+      dot.type = "button";
+      const isSel = typeof curRaw === "string" && curRaw.toLowerCase() === sw.id;
+      dot.className = "aa-uv-swatch-dot" + (isSel ? " is-selected" : "");
+      dot.style.backgroundColor = isLight ? sw.lightHex : sw.darkHex;
+      dot.setAttribute("aria-label", `${spec.label}: ${sw.label}`);
+      dot.setAttribute("data-tooltip-delay", "140");
+      dot.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        updateObsidianUvLens(app, (d) => {
+          d.channelColors[spec.id] = sw.id;
+        });
+        if (typeof o.onChanged === "function") o.onChanged();
+      });
+      strip.appendChild(dot);
+    }
+
+    const hexInp = doc.createElement("input");
+    hexInp.type = "text";
+    hexInp.className = "aa-uv-hex-input";
+    hexInp.value = isLight ? resolved.lightHex : resolved.darkHex;
+    hexInp.placeholder = "#rrggbb";
+    hexInp.setAttribute("aria-label", `Custom hex color for ${spec.label}`);
+    const commitHex = () => {
+      const val = String(hexInp.value || "").trim();
+      if (pipeCore.parseUvHexToRgb(val)) {
+        updateObsidianUvLens(app, (d) => {
+          d.channelColors[spec.id] = val.startsWith("#") ? val : "#" + val;
+        });
+        if (typeof o.onChanged === "function") o.onChanged();
+      }
+    };
+    hexInp.addEventListener("change", commitHex);
+    hexInp.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        commitHex();
+      }
+    });
+    strip.appendChild(hexInp);
+    row.appendChild(strip);
+    panel.appendChild(row);
+  }
+
+  const dimRow = doc.createElement("div");
+  dimRow.className = "aa-uv-color-row";
+  const dimLbl = doc.createElement("span");
+  dimLbl.className = "aa-uv-color-lbl";
+  dimLbl.textContent = "Unlit Prose Contrast";
+  dimRow.appendChild(dimLbl);
+
+  const dimSeg = doc.createElement("div");
+  dimSeg.className = "aa-uv-dim-seg";
+  const dimKeys = ["subtle", "balanced", "deep"];
+  for (let di = 0; di < dimKeys.length; di++) {
+    const dk = dimKeys[di];
+    const preset = pipeCore.UV_DIM_STRENGTH_PRESETS[dk];
+    if (!preset) continue;
+    const db = doc.createElement("button");
+    db.type = "button";
+    db.className = "aa-uv-dim-btn" + (store.state.dimStrength === dk ? " is-active" : "");
+    db.textContent = preset.label;
+    db.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      updateObsidianUvLens(app, (d) => {
+        d.dimStrength = dk;
+      });
+      if (typeof o.onChanged === "function") o.onChanged();
+    });
+    dimSeg.appendChild(db);
+  }
+  dimRow.appendChild(dimSeg);
+  panel.appendChild(dimRow);
+  return panel;
+}
+
+function renderObsidianUvLensControlsBody(hostEl, app, extracted, segRes, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const doc = (hostEl && hostEl.ownerDocument) || (typeof document !== "undefined" ? document : null);
+  if (!hostEl || !doc || !pipeCore) return;
+  const store = getObsidianUvLensStore(app);
+  const st = store.state;
+  const rerender = () => {
+    if (typeof o.onChanged === "function") o.onChanged();
+  };
+
+  const ctrlRow = doc.createElement("div");
+  ctrlRow.className = "aa-uv-ctrl-row";
+  hostEl.appendChild(ctrlRow);
+
+  if (o.includeRocker !== false) {
+    const rocker = doc.createElement("button");
+    rocker.type = "button";
+    rocker.className = "aa-uv-standalone-rocker" + (st.uvEnabled ? " is-on" : "");
+    rocker.setAttribute("aria-pressed", st.uvEnabled ? "true" : "false");
+    rocker.setAttribute(
+      "aria-label",
+      st.uvEnabled
+        ? "UV Skim letter-only illumination ON — click to view plain prose"
+        : "UV Skim OFF — click to illuminate active concepts & methods"
+    );
+    const led = doc.createElement("span");
+    led.className = "aa-uv-rocker-led";
+    led.textContent = st.uvEnabled ? "●" : "○";
+    const txt = doc.createElement("span");
+    txt.textContent = "UV | " + (st.uvEnabled ? "ON" : "OFF");
+    rocker.appendChild(led);
+    rocker.appendChild(txt);
+    rocker.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      updateObsidianUvLens(app, (d) => {
+        d.uvEnabled = !d.uvEnabled;
+      });
+      rerender();
+    });
+    ctrlRow.appendChild(rocker);
+  }
+
+  const counts = (segRes && segRes.channelCounts) || { query: 0, study: 0, methods: 0, imrad: 0 };
+  const chanDefs = [
+    { id: "query", label: "Query", count: counts.query || 0 },
+    { id: "study", label: "Study", count: counts.study || 0 },
+    { id: "methods", label: "Methods & N=", count: counts.methods || 0 },
+    { id: "imrad", label: "Landmarks", count: counts.imrad || 0 },
+  ];
+  for (let ci = 0; ci < chanDefs.length; ci++) {
+    const cd = chanDefs[ci];
+    const isOn = st.channels[cd.id] !== false;
+    const cb = doc.createElement("button");
+    cb.type = "button";
+    cb.className =
+      `aa-uv-chan-pill is-chan-${cd.id}` + (isOn && st.uvEnabled ? " is-on" : "") + (!isOn ? " is-off" : "");
+    cb.setAttribute("aria-pressed", isOn ? "true" : "false");
+    cb.textContent = `${isOn ? "●" : "○"} ${cd.label} · ${cd.count}`;
+    cb.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      updateObsidianUvLens(app, (d) => {
+        d.channels[cd.id] = !(d.channels[cd.id] !== false);
+        if (d.channels[cd.id] && !d.uvEnabled) d.uvEnabled = true;
+      });
+      rerender();
+    });
+    ctrlRow.appendChild(cb);
+  }
+
+  const colorBtn = doc.createElement("button");
+  colorBtn.type = "button";
+  colorBtn.className = "aa-uv-util-btn" + (o.colorStudioOpen ? " is-active" : "");
+  colorBtn.textContent = "🎨 Colors";
+  colorBtn.setAttribute("aria-label", "Personalize UV Skim channel colors & unlit prose contrast");
+  colorBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    if (typeof o.onToggleColorStudio === "function") o.onToggleColorStudio();
+  });
+  ctrlRow.appendChild(colorBtn);
+
+  const chipRow = doc.createElement("div");
+  chipRow.className = "aa-uv-chip-row";
+  hostEl.appendChild(chipRow);
+
+  const terms = (extracted && Array.isArray(extracted.terms)) ? extracted.terms : [];
+  const mutedSet = new Set((st.mutedTermIds || []).map((x) => String(x).toLowerCase()));
+  for (let ti = 0; ti < terms.length; ti++) {
+    const term = terms[ti];
+    const hits = (segRes && segRes.termCounts && segRes.termCounts[term.id]) || 0;
+    if (o.editingTermId === term.id) {
+      const form = doc.createElement("div");
+      form.className = "aa-uv-inline-form";
+      const inp = doc.createElement("input");
+      inp.type = "text";
+      inp.className = "aa-uv-mini-input";
+      inp.value = term.label;
+      const commit = () => {
+        const nextVal = String(inp.value || "").replace(/\s+/g, " ").trim();
+        if (nextVal) {
+          updateObsidianUvLens(app, (d) => {
+            if (term.isCustom) {
+              d.customTerms = (d.customTerms || []).map((ct) => {
+                const rawLbl = typeof ct === "string" ? ct : (ct && ct.label) || "";
+                if (rawLbl.toLowerCase() === term.originalLabel.toLowerCase()) {
+                  return typeof ct === "object" && ct ? Object.assign({}, ct, { label: nextVal }) : nextVal;
+                }
+                return ct;
+              });
+            } else {
+              if (!d.termEdits) d.termEdits = {};
+              d.termEdits[term.id] = nextVal;
+            }
+          });
+        }
+        if (typeof o.onSetEditingTermId === "function") o.onSetEditingTermId("");
+        rerender();
+      };
+      inp.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          commit();
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof o.onSetEditingTermId === "function") o.onSetEditingTermId("");
+          rerender();
+        }
+      });
+      const okB = doc.createElement("button");
+      okB.type = "button";
+      okB.className = "aa-uv-util-btn";
+      okB.textContent = "✓";
+      okB.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        commit();
+      });
+      form.appendChild(inp);
+      form.appendChild(okB);
+      chipRow.appendChild(form);
+      setTimeout(() => {
+        try { if (inp.isConnected) inp.focus(); } catch (_) {}
+      }, 15);
+      continue;
+    }
+
+    const chip = doc.createElement("div");
+    chip.className =
+      `aa-uv-chip is-chan-${term.channel}` +
+      (term.muted ? " is-muted" : hits > 0 ? " is-hit" : " is-zero") +
+      (term.isCustom ? " is-custom" : "");
+
+    const mainB = doc.createElement("button");
+    mainB.type = "button";
+    mainB.className = "aa-uv-chip-main";
+    mainB.textContent = `${term.muted ? "○" : "●"} ${term.label} · ${hits}`;
+    mainB.setAttribute("aria-label", `${term.muted ? "Unmute" : "Mute"} "${term.label}" (${hits} hits) · Double-click or ✎ to edit`);
+    mainB.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      updateObsidianUvLens(app, (d) => {
+        const cur = new Set((d.mutedTermIds || []).map((x) => String(x).toLowerCase()));
+        const k = term.id.toLowerCase();
+        if (cur.has(k) || mutedSet.has(k)) cur.delete(k);
+        else cur.add(k);
+        d.mutedTermIds = Array.from(cur);
+      });
+      rerender();
+    });
+    mainB.addEventListener("dblclick", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof o.onSetEditingTermId === "function") o.onSetEditingTermId(term.id);
+      rerender();
+    });
+    chip.appendChild(mainB);
+
+    if (typeof o.onSetEditingTermId === "function") {
+      const edB = doc.createElement("button");
+      edB.type = "button";
+      edB.className = "aa-uv-chip-act";
+      edB.textContent = "✎";
+      edB.setAttribute("aria-label", `Edit "${term.label}"`);
+      edB.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        o.onSetEditingTermId(term.id);
+        rerender();
+      });
+      chip.appendChild(edB);
+    }
+
+    const rmB = doc.createElement("button");
+    rmB.type = "button";
+    rmB.className = "aa-uv-chip-act";
+    rmB.textContent = "×";
+    rmB.setAttribute("aria-label", `${term.isCustom ? "Remove" : "Dismiss"} "${term.label}"`);
+    rmB.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      updateObsidianUvLens(app, (d) => {
+        if (term.isCustom) {
+          d.customTerms = (d.customTerms || []).filter((ct) => {
+            const rawLbl = typeof ct === "string" ? ct : (ct && ct.label) || "";
+            return rawLbl.toLowerCase() !== term.originalLabel.toLowerCase();
+          });
+        } else {
+          d.dismissedAutoIds = (d.dismissedAutoIds || []).concat([term.id]);
+        }
+      });
+      rerender();
+    });
+    chip.appendChild(rmB);
+    chipRow.appendChild(chip);
+  }
+
+  if (o.addingTermOpen) {
+    const addForm = doc.createElement("div");
+    addForm.className = "aa-uv-inline-form";
+    const addInp = doc.createElement("input");
+    addInp.type = "text";
+    addInp.className = "aa-uv-mini-input";
+    addInp.placeholder = "Word or phrase…";
+    const commitAdd = () => {
+      const clean = String(addInp.value || "").replace(/\s+/g, " ").trim();
+      if (clean) {
+        updateObsidianUvLens(app, (d) => {
+          d.customTerms = (d.customTerms || []).concat([clean]);
+          d.uvEnabled = true;
+        });
+      }
+      if (typeof o.onSetAddingTermOpen === "function") o.onSetAddingTermOpen(false);
+      rerender();
+    };
+    addInp.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        commitAdd();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (typeof o.onSetAddingTermOpen === "function") o.onSetAddingTermOpen(false);
+        rerender();
+      }
+    });
+    const addOk = doc.createElement("button");
+    addOk.type = "button";
+    addOk.className = "aa-uv-util-btn";
+    addOk.textContent = "Add";
+    addOk.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      commitAdd();
+    });
+    addForm.appendChild(addInp);
+    addForm.appendChild(addOk);
+    chipRow.appendChild(addForm);
+    setTimeout(() => {
+      try { if (addInp.isConnected) addInp.focus(); } catch (_) {}
+    }, 15);
+  } else if (typeof o.onSetAddingTermOpen === "function") {
+    const plusB = doc.createElement("button");
+    plusB.type = "button";
+    plusB.className = "aa-uv-util-btn";
+    plusB.textContent = "+ Term";
+    plusB.setAttribute("aria-label", "Add a custom word or phrase to your portable Suite UV Lens");
+    plusB.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      o.onSetAddingTermOpen(true);
+      rerender();
+    });
+    chipRow.appendChild(plusB);
+  }
+
+  const hasEditsOrMutes =
+    Boolean(extracted && extracted.hasDismissedAutoTerms) ||
+    (st.mutedTermIds && st.mutedTermIds.length > 0) ||
+    (st.termEdits && Object.keys(st.termEdits).length > 0);
+  if (hasEditsOrMutes) {
+    const rstB = doc.createElement("button");
+    rstB.type = "button";
+    rstB.className = "aa-uv-util-btn";
+    rstB.textContent = "↺";
+    rstB.setAttribute("aria-label", "Restore muted/edited/dismissed auto terms");
+    rstB.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      updateObsidianUvLens(app, (d) => {
+        d.mutedTermIds = [];
+        d.dismissedAutoIds = [];
+        d.termEdits = {};
+      });
+      rerender();
+    });
+    chipRow.appendChild(rstB);
+  }
+
+  if (o.colorStudioOpen) {
+    renderObsidianUvColorStudioPanel(hostEl, app, { onChanged: rerender });
+  }
+}
+
+function renderObsidianUvSkimProseBlock(hostEl, app, rawText, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const doc = (hostEl && hostEl.ownerDocument) || (typeof document !== "undefined" ? document : null);
+  if (!hostEl || !doc || !pipeCore) return null;
+  ensureObsidianUvSkimStylesInDoc(doc);
+
+  const well = doc.createElement("div");
+  well.className = "aa-uv-prose-well" + (o.extraClass ? " " + o.extraClass : "");
+  hostEl.appendChild(well);
+
+  const uiState = {
+    colorStudioOpen: false,
+    addingTermOpen: false,
+    editingTermId: "",
+  };
+
+  const paint = () => {
+    while (well.firstChild) well.removeChild(well.firstChild);
+    applyObsidianUvLensCssVars(well, app);
+    const store = getObsidianUvLensStore(app);
+    const st = store.state;
+    well.classList.toggle("is-uv-on", Boolean(st.uvEnabled));
+    well.classList.toggle("is-uv-off", !st.uvEnabled);
+
+    const studyCtx = resolveObsidianActiveStudyUvContext(app);
+    const extracted = pipeCore.extractSuiteUvSkimTerms({
+      queryText: o.queryText || "",
+      seedLabel: o.seedLabel || "",
+      localFilter: o.localFilter || "",
+      documentTitle: o.documentTitle || "",
+      customTerms: st.customTerms,
+      studyObjectives: (o.studyObjectives && o.studyObjectives.length ? o.studyObjectives : studyCtx.studyObjectives),
+      codebookCodes: (o.codebookCodes && o.codebookCodes.length ? o.codebookCodes : studyCtx.codebookCodes),
+      dismissedAutoIds: st.dismissedAutoIds,
+      mutedTermIds: st.mutedTermIds,
+      termEdits: st.termEdits,
+    });
+    const segRes = pipeCore.segmentTextForUvSkim(rawText, {
+      uvEnabled: st.uvEnabled,
+      channels: st.channels,
+      terms: extracted.terms,
+      mode: o.mode || "abstract",
+    });
+
+    const prose = doc.createElement("div");
+    prose.className = "aa-uv-prose-body";
+    const segs = Array.isArray(segRes.segments) ? segRes.segments : [];
+    for (let si = 0; si < segs.length; si++) {
+      const seg = segs[si];
+      if (!seg || !seg.text) continue;
+      if (seg.kind === "plain") {
+        const sp = doc.createElement("span");
+        sp.className = "aa-uv-plain";
+        sp.textContent = seg.text;
+        prose.appendChild(sp);
+      } else if (seg.kind === "imrad") {
+        if (si > 0 && o.mode !== "transcript") {
+          const prevTxt = String((segs[si - 1] && segs[si - 1].text) || "");
+          if (prevTxt && !/\n\s*$/.test(prevTxt)) {
+            const sep = doc.createElement("span");
+            sep.className = "aa-uv-imrad-sep";
+            sep.textContent = /\s$/.test(prevTxt) ? "· " : " · ";
+            prose.appendChild(sep);
+          }
+        }
+        const sp = doc.createElement("span");
+        sp.className = "aa-uv-tok is-uv-imrad";
+        sp.textContent = seg.text;
+        prose.appendChild(sp);
+      } else {
+        const sp = doc.createElement("span");
+        sp.className = "aa-uv-tok is-uv-" + seg.kind;
+        sp.textContent = seg.text;
+        if (seg.termId) sp.setAttribute("data-uv-term-id", seg.termId);
+        prose.appendChild(sp);
+      }
+    }
+    well.appendChild(prose);
+
+    if (o.showTray !== false) {
+      const tray = doc.createElement("div");
+      tray.className = "aa-uv-tray";
+      well.appendChild(tray);
+      renderObsidianUvLensControlsBody(tray, app, extracted, segRes, {
+        includeRocker: true,
+        colorStudioOpen: uiState.colorStudioOpen,
+        addingTermOpen: uiState.addingTermOpen,
+        editingTermId: uiState.editingTermId,
+        onToggleColorStudio: () => {
+          uiState.colorStudioOpen = !uiState.colorStudioOpen;
+          paint();
+        },
+        onSetAddingTermOpen: (v) => {
+          uiState.addingTermOpen = Boolean(v);
+        },
+        onSetEditingTermId: (id) => {
+          uiState.editingTermId = String(id || "");
+        },
+        onChanged: () => {
+          paint();
+          if (typeof o.onChanged === "function") o.onChanged();
+        },
+      });
+    }
+  };
+
+  paint();
+  const unsub = subscribeObsidianUvLens(app, () => {
+    if (!well.isConnected) {
+      unsub();
+      return;
+    }
+    paint();
+  });
+  well._aaUnsubUvLens = unsub;
+  return well;
+}
+
+function createObsidianUvToolbarControl(hostEl, app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const doc = (hostEl && hostEl.ownerDocument) || (typeof document !== "undefined" ? document : null);
+  if (!hostEl || !doc || !pipeCore) return null;
+  ensureObsidianUvSkimStylesInDoc(doc);
+
+  const cluster = doc.createElement("div");
+  cluster.className = "aa-uv-toolbar-cluster" + (o.extraClass ? " " + o.extraClass : "");
+  hostEl.appendChild(cluster);
+
+  const rockerBtn = doc.createElement("button");
+  rockerBtn.type = "button";
+  rockerBtn.className = "aa-uv-rocker-btn";
+  const ledSpan = doc.createElement("span");
+  ledSpan.className = "aa-uv-rocker-led";
+  const lblSpan = doc.createElement("span");
+  rockerBtn.appendChild(ledSpan);
+  rockerBtn.appendChild(lblSpan);
+
+  const caretBtn = doc.createElement("button");
+  caretBtn.type = "button";
+  caretBtn.className = "aa-uv-caret-btn";
+  caretBtn.textContent = "▾";
+  caretBtn.setAttribute("aria-haspopup", "dialog");
+  caretBtn.setAttribute("aria-expanded", "false");
+  caretBtn.setAttribute("aria-label", "Open UV Skim Word Lens & Color Studio");
+
+  cluster.appendChild(rockerBtn);
+  cluster.appendChild(caretBtn);
+
+  const isActiveFn = () => {
+    if (typeof o.getEnabled === "function") return Boolean(o.getEnabled());
+    return Boolean(getObsidianUvLensStore(app).state.uvEnabled);
+  };
+
+  const syncClusterVisual = () => {
+    const on = isActiveFn();
+    cluster.classList.toggle("is-on", on);
+    ledSpan.textContent = on ? "●" : "○";
+    const hitBadge = typeof o.getHitCount === "function" ? Number(o.getHitCount()) || 0 : 0;
+    lblSpan.textContent = on ? (hitBadge > 0 ? `UV · ${hitBadge}` : "UV | ON") : "UV";
+    rockerBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    rockerBtn.setAttribute(
+      "aria-label",
+      on
+        ? "UV Skim ON ($0.00 non-destructive optical skimming) — click to turn OFF, or ▾ for Word Lens & Colors"
+        : "Turn ON UV Skim optical concept & methods illumination ($0.00, zero permanent highlights)"
+    );
+  };
+  syncClusterVisual();
+
+  rockerBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const next = !isActiveFn();
+    if (typeof o.setEnabled === "function") {
+      o.setEnabled(next);
+    } else {
+      updateObsidianUvLens(app, (d) => {
+        d.uvEnabled = next;
+      });
+    }
+    syncClusterVisual();
+    if (typeof o.onToggled === "function") o.onToggled(next);
+  });
+
+  let popCleanup = null;
+  const closePop = () => {
+    if (typeof popCleanup === "function") {
+      const fn = popCleanup;
+      popCleanup = null;
+      fn();
+    }
+  };
+
+  caretBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    if (popCleanup) {
+      closePop();
+      return;
+    }
+    const isLight = isObsidianDocLightTheme(doc);
+    const pop = doc.createElement("div");
+    pop.className = "aa-uv-popover";
+    pop.setAttribute("data-aa-theme", isLight ? "light" : "dark");
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "UV Skim Word Lens & Color Studio");
+
+    const uiState = {
+      colorStudioOpen: false,
+      addingTermOpen: false,
+      editingTermId: "",
+    };
+
+    const paintPop = () => {
+      while (pop.firstChild) pop.removeChild(pop.firstChild);
+      applyObsidianUvLensCssVars(pop, app, isLight);
+      const st = getObsidianUvLensStore(app).state;
+      const sampleText = typeof o.getSampleText === "function" ? String(o.getSampleText() || "") : "";
+      const ctxExtra = (typeof o.getContext === "function" ? o.getContext() : null) || {};
+      const studyCtx = resolveObsidianActiveStudyUvContext(app);
+      const extracted = pipeCore.extractSuiteUvSkimTerms({
+        queryText: ctxExtra.queryText || "",
+        seedLabel: ctxExtra.seedLabel || "",
+        localFilter: ctxExtra.localFilter || "",
+        documentTitle: ctxExtra.documentTitle || "",
+        customTerms: st.customTerms,
+        studyObjectives: ctxExtra.studyObjectives || studyCtx.studyObjectives,
+        codebookCodes: ctxExtra.codebookCodes || studyCtx.codebookCodes,
+        dismissedAutoIds: st.dismissedAutoIds,
+        mutedTermIds: st.mutedTermIds,
+        termEdits: st.termEdits,
+      });
+      const segRes = pipeCore.segmentTextForUvSkim(sampleText, {
+        uvEnabled: isActiveFn(),
+        channels: st.channels,
+        terms: extracted.terms,
+        mode: o.mode || "article",
+      });
+
+      const head = doc.createElement("div");
+      head.className = "aa-uv-pop-head";
+      const title = doc.createElement("span");
+      title.className = "aa-uv-pop-title";
+      title.textContent = o.popoverTitle || "UV SKIM WORD LENS & COLOR STUDIO";
+      head.appendChild(title);
+
+      if (typeof o.onNavigateHit === "function") {
+        const nav = doc.createElement("div");
+        nav.className = "aa-uv-nav-cluster";
+        const prevB = doc.createElement("button");
+        prevB.type = "button";
+        prevB.className = "aa-uv-util-btn";
+        prevB.textContent = "‹";
+        prevB.setAttribute("aria-label", "Previous UV match");
+        const readout = doc.createElement("span");
+        readout.className = "aa-uv-nav-readout";
+        const navInfo = typeof o.getNavStatus === "function" ? o.getNavStatus() : null;
+        readout.textContent = navInfo ? `${navInfo.current}/${navInfo.total}` : `${segRes.totalHits || 0} hits`;
+        const nextB = doc.createElement("button");
+        nextB.type = "button";
+        nextB.className = "aa-uv-util-btn";
+        nextB.textContent = "›";
+        nextB.setAttribute("aria-label", "Next UV match");
+        prevB.addEventListener("click", (e2) => {
+          e2.stopPropagation();
+          o.onNavigateHit(-1);
+          paintPop();
+        });
+        nextB.addEventListener("click", (e2) => {
+          e2.stopPropagation();
+          o.onNavigateHit(1);
+          paintPop();
+        });
+        nav.appendChild(prevB);
+        nav.appendChild(readout);
+        nav.appendChild(nextB);
+        head.appendChild(nav);
+      }
+      pop.appendChild(head);
+
+      renderObsidianUvLensControlsBody(pop, app, extracted, segRes, {
+        includeRocker: typeof o.getEnabled !== "function",
+        colorStudioOpen: uiState.colorStudioOpen,
+        addingTermOpen: uiState.addingTermOpen,
+        editingTermId: uiState.editingTermId,
+        onToggleColorStudio: () => {
+          uiState.colorStudioOpen = !uiState.colorStudioOpen;
+          paintPop();
+        },
+        onSetAddingTermOpen: (v) => {
+          uiState.addingTermOpen = Boolean(v);
+        },
+        onSetEditingTermId: (id) => {
+          uiState.editingTermId = String(id || "");
+        },
+        onChanged: () => {
+          syncClusterVisual();
+          if (typeof o.onLensChanged === "function") o.onLensChanged();
+          paintPop();
+        },
+      });
+    };
+
+    paintPop();
+    const mountHost =
+      (typeof caretBtn.closest === "function" && caretBtn.closest(".modal-container")) || doc.body;
+    mountHost.appendChild(pop);
+    caretBtn.setAttribute("aria-expanded", "true");
+
+    const rect = typeof caretBtn.getBoundingClientRect === "function"
+      ? caretBtn.getBoundingClientRect()
+      : { left: 40, bottom: 40, right: 80, top: 20 };
+    const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
+    const vw = (win && win.innerWidth) || 1200;
+    const vh = (win && win.innerHeight) || 800;
+    const pw = 388;
+    let left = Math.round(rect.right - pw);
+    if (left < 10) left = Math.max(10, Math.round(rect.left));
+    if (left + pw > vw - 10) left = Math.max(10, vw - pw - 10);
+    let top = Math.round(rect.bottom + 6);
+    if (top + 320 > vh - 10 && rect.top > 330) {
+      top = Math.max(10, Math.round(rect.top - 310));
+    }
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+
+    const onDown = (e2) => {
+      const t = e2 && e2.target;
+      if (t && ((typeof pop.contains === "function" && pop.contains(t)) || (typeof cluster.contains === "function" && cluster.contains(t)))) {
+        return;
+      }
+      closePop();
+    };
+    const onKey = (e2) => {
+      if (e2.key === "Escape") {
+        e2.preventDefault();
+        e2.stopPropagation();
+        if (typeof e2.stopImmediatePropagation === "function") e2.stopImmediatePropagation();
+        closePop();
+      }
+    };
+    doc.addEventListener("mousedown", onDown, true);
+    doc.addEventListener("keydown", onKey, true);
+    popCleanup = () => {
+      doc.removeEventListener("mousedown", onDown, true);
+      doc.removeEventListener("keydown", onKey, true);
+      caretBtn.setAttribute("aria-expanded", "false");
+      if (pop.parentNode) pop.parentNode.removeChild(pop);
+    };
+  });
+
+  const unsub = subscribeObsidianUvLens(app, () => {
+    if (!cluster.isConnected) {
+      closePop();
+      unsub();
+      return;
+    }
+    syncClusterVisual();
+  });
+
+  cluster.syncUvCluster = syncClusterVisual;
+  cluster.closeUvPopover = closePop;
+  return cluster;
+}
+
+function applyObsidianCssHighlightsUvSkim(doc, rootEl, app, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const d = doc || (rootEl && rootEl.ownerDocument) || (typeof document !== "undefined" ? document : null);
+  const win = (d && d.defaultView) || (typeof window !== "undefined" ? window : null);
+  const gObj = typeof globalThis !== "undefined" ? globalThis : null;
+  const cssObj = (win && win.CSS) || (gObj && gObj.CSS) || null;
+  const HighlightCtor =
+    (win && win.Highlight) || (gObj && typeof gObj.Highlight === "function" ? gObj.Highlight : null);
+  const names = ["aa-uv-query", "aa-uv-study", "aa-uv-methods", "aa-uv-imrad"];
+  if (!d || !rootEl || !pipeCore) return { supported: false, totalHits: 0, ranges: [] };
+  ensureObsidianUvSkimStylesInDoc(d);
+  applyObsidianUvLensCssVars(d.documentElement || rootEl, app);
+
+  const clearHighlights = () => {
+    rootEl.classList.remove("is-aa-uv-skim-on");
+    if (cssObj && cssObj.highlights) {
+      for (let i = 0; i < names.length; i++) cssObj.highlights.delete(names[i]);
+    }
+  };
+
+  const st = getObsidianUvLensStore(app).state;
+  const active = o.enabled !== undefined ? Boolean(o.enabled) : Boolean(st.uvEnabled);
+  if (!active || !cssObj || !cssObj.highlights || !HighlightCtor || typeof d.createTreeWalker !== "function") {
+    clearHighlights();
+    return { supported: Boolean(cssObj && cssObj.highlights && HighlightCtor), totalHits: 0, ranges: [] };
+  }
+
+  const studyCtx = resolveObsidianActiveStudyUvContext(app);
+  const extracted = pipeCore.extractSuiteUvSkimTerms({
+    queryText: o.queryText || "",
+    seedLabel: o.seedLabel || "",
+    localFilter: o.localFilter || "",
+    documentTitle: o.documentTitle || "",
+    customTerms: st.customTerms,
+    studyObjectives: o.studyObjectives || studyCtx.studyObjectives,
+    codebookCodes: o.codebookCodes || studyCtx.codebookCodes,
+    dismissedAutoIds: st.dismissedAutoIds,
+    mutedTermIds: st.mutedTermIds,
+    termEdits: st.termEdits,
+  });
+
+  const buckets = { query: [], study: [], methods: [], imrad: [] };
+  const orderedRanges = [];
+  const skipSelector =
+    o.skipSelector ||
+    "mark, code, pre, .callout[data-callout^='tnt-'], .cm-callout, .tnt-coded-block, .aa-uv-tray, .aa-uv-popover";
+
+  const NF = (win && win.NodeFilter) || (gObj && gObj.NodeFilter) || { SHOW_TEXT: 4 };
+  const walker = d.createTreeWalker(rootEl, NF.SHOW_TEXT || 4);
+  let node;
+  while ((node = walker.nextNode())) {
+    const val = node.nodeValue;
+    if (!val || val.trim().length < 2) continue;
+    const parent = node.parentElement;
+    if (!parent) continue;
+    if (typeof parent.closest === "function" && parent.closest(skipSelector)) continue;
+    const segRes = pipeCore.segmentTextForUvSkim(val, {
+      uvEnabled: true,
+      channels: st.channels,
+      terms: extracted.terms,
+      mode: o.mode || "note",
+    });
+    const matches = Array.isArray(segRes.matches) ? segRes.matches : [];
+    for (let mi = 0; mi < matches.length; mi++) {
+      const m = matches[mi];
+      if (!buckets[m.kind]) continue;
+      try {
+        const rng = d.createRange();
+        rng.setStart(node, m.start);
+        rng.setEnd(node, m.end);
+        buckets[m.kind].push(rng);
+        orderedRanges.push(rng);
+      } catch (_) {}
+    }
+  }
+
+  for (const ch of ["query", "study", "methods", "imrad"]) {
+    const hName = "aa-uv-" + ch;
+    if (buckets[ch].length > 0) {
+      cssObj.highlights.set(hName, new HighlightCtor(...buckets[ch]));
+    } else {
+      cssObj.highlights.delete(hName);
+    }
+  }
+  rootEl.classList.add("is-aa-uv-skim-on");
+  return { supported: true, totalHits: orderedRanges.length, ranges: orderedRanges };
+}
+
 if (typeof globalThis !== "undefined") {
   globalThis.__aaOpenFrontmatterSchemaModal = openFrontmatterSchemaModal;
 }
@@ -18814,5 +20464,17 @@ module.exports = {
   hasValidRasterMagicBytes,
   isValidRasterDataUrl,
   isBlockedIrbFile,
+  getObsidianUvLensStore,
+  ensureObsidianUvLensHydrated,
+  flushPersistObsidianUvLens,
+  updateObsidianUvLens,
+  subscribeObsidianUvLens,
+  applyObsidianUvLensCssVars,
+  resolveObsidianActiveStudyUvContext,
+  ensureObsidianUvSkimStylesInDoc,
+  renderObsidianUvColorStudioPanel,
+  renderObsidianUvSkimProseBlock,
+  createObsidianUvToolbarControl,
+  applyObsidianCssHighlightsUvSkim,
   pipeCore,
 };

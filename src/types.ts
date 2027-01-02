@@ -352,7 +352,9 @@ export type SuiteAssetChannelId =
   | "objectives"
   | "templates"
   | "blueprints"
-  | "bases";
+  | "bases"
+  | "frontmatter-map"
+  | "uv-lens";
 
 export interface SuiteAssetVaultStatus {
   present: boolean;
@@ -390,12 +392,36 @@ export interface SuiteAssetSyncPlan {
   skippedExcludedCount: number;
 }
 
+export interface PortableFrontmatterMapConfig {
+  schema: "aa-frontmatter-map-v1";
+  preset: "clean" | "namespaced" | "legacy" | "custom";
+  keys: Record<string, string>;
+}
+
+export type PortableUvChannelId = "query" | "study" | "methods" | "imrad";
+
+export type PortableUvLensCustomTerm =
+  | string
+  | { label: string; channel: PortableUvChannelId };
+
+export interface PortableUvLensConfig {
+  schema: "aporia-uv-lens-v1";
+  uvEnabled: boolean;
+  channels: Record<PortableUvChannelId, boolean>;
+  enabledChannels: Record<PortableUvChannelId, boolean>;
+  channelColors: Record<PortableUvChannelId, string>;
+  dimStrength: "subtle" | "balanced" | "deep";
+  customTerms: PortableUvLensCustomTerm[];
+}
+
 export interface PortableSuiteConfig {
   palettes?: Record<string, Record<string, unknown>>;
   objectives?: Record<string, Record<string, unknown>>;
   templates?: Record<string, Record<string, unknown>>;
   blueprints?: Record<string, Record<string, unknown>>;
   bases?: Record<string, string>;
+  "frontmatter-map"?: PortableFrontmatterMapConfig;
+  "uv-lens"?: PortableUvLensConfig;
 }
 
 export interface FleetProfileBlueprint {

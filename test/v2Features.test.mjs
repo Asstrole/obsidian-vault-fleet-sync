@@ -41,8 +41,11 @@ const {
   SUITE_ASSET_CHANNELS,
   executeSuiteAssetSync,
   extractPortableSuiteConfig,
+  isSafeRelativeBasePath,
   mergePortableSuiteConfigIntoVault,
   planSuiteAssetSync,
+  sanitizePortableFrontmatterMap,
+  sanitizePortableUvLens,
   scanFleetSuiteAssets,
 } = require(path.join(tmpBuildDir, "suiteSync.js"));
 const {
@@ -125,6 +128,18 @@ function createMockVault(rootDir, name, opts = {}) {
     const dst = path.join(vDir, b.rel);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.writeFileSync(dst, b.content);
+  }
+  if (opts.frontmatterMap) {
+    fs.writeFileSync(
+      path.join(obsDir, "aporia-frontmatter-map.json"),
+      JSON.stringify(opts.frontmatterMap, null, 2)
+    );
+  }
+  if (opts.uvLens) {
+    fs.writeFileSync(
+      path.join(obsDir, "aporia-uv-lens.json"),
+      JSON.stringify(opts.uvLens, null, 2)
+    );
   }
 
   return vDir;
@@ -246,10 +261,10 @@ test("v2.0 inheritance precedence and isolatedVault shield across syncEngine and
   }
 });
 
-test("v2.0 suiteSync handles 5 whitelisted channels, rollback backups, isolation, and preserves secrets", () => {
+test("v2.0 suiteSync handles 7 whitelisted channels, rollback backups, isolation, and preserves secrets", () => {
   const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-v2-suite-"));
   try {
-    assert.equal(SUITE_ASSET_CHANNELS.length, 5);
+    assert.equal(SUITE_ASSET_CHANNELS.length, 7);
     const alpha = createMockVault(sandbox, "Alpha", {
       plugins: [
         {
@@ -264,7 +279,7 @@ test("v2.0 suiteSync handles 5 whitelisted channels, rollback backups, isolation
         {
           id: "taxonomy-pdf-triage",
           data: {
-            researchProfiles: [{ id: "obj-1", title: "Authenticity" }],
+            researchProfiles: [{ id: "obj-1", title: "Cognition" }],
             savedPacks: [{ id: "pack-1", name: "Core" }],
             activeStudyPackId: "pack-1",
             geminiApiKey: "SRC-GEMINI-SECRET",
@@ -295,7 +310,21 @@ test("v2.0 suiteSync handles 5 whitelisted channels, rollback backups, isolation
       bases: [
         { rel: "Literature.base", content: "views:\n  - type: table\n" },
         { rel: "_Triage_Reports/Triage.base", content: "views:\n  - type: cards\n" },
+        { rel: "_Constellation_Exports/Synthesis_Matrix.base", content: "views:\n  - type: taxonomy-synthesis-matrix\n" },
       ],
+      frontmatterMap: {
+        schema: "aa-frontmatter-map-v1",
+        preset: "custom",
+        keys: { citekey: "citation_key", zoteroKey: "zotero_item_key" },
+      },
+      uvLens: {
+        schema: "aporia-uv-lens-v1",
+        uvEnabled: true,
+        channels: { query: true, study: true, methods: false, imrad: true },
+        channelColors: { query: "emerald", study: "violet", methods: "amber", imrad: "sky" },
+        dimStrength: "deep",
+        customTerms: ["provenance cue", { label: "indexicality", channel: "study" }],
+      },
     });
 
     const beta = createMockVault(sandbox, "Beta", {
@@ -356,22 +385,23 @@ test("v2.0 suiteSync handles 5 whitelisted channels, rollback backups, isolation
 
     const snap = engine.buildFleetSnapshot(state);
     const rows = scanFleetSuiteAssets(snap.vaults);
-    assert.equal(rows.length, 5);
+    assert.equal(rows.length, 7);
     assert.ok(rows.every((r) => r.hasDrift));
 
     const srcV = snap.vaults.find((v) => v.config.path === normA);
     const targets = snap.vaults.filter((v) => v.config.path !== normA);
+    const allChannelIds = SUITE_ASSET_CHANNELS.map((c) => c.id);
     const plan = planSuiteAssetSync(
       srcV,
       targets,
-      ["palettes", "objectives", "templates", "blueprints", "bases"],
+      allChannelIds,
       state
     );
     assert.equal(plan.skippedIsolatedCount, 1);
-    assert.equal(plan.actions.length, 5);
+    assert.equal(plan.actions.length, 7);
 
     const execRes = executeSuiteAssetSync(plan, engine, state);
-    assert.equal(execRes.appliedCount, 5);
+    assert.equal(execRes.appliedCount, 7);
     assert.equal(execRes.backups.length, 1);
 
     const betaTriage = JSON.parse(
@@ -396,13 +426,16 @@ test("v2.0 suiteSync handles 5 whitelisted channels, rollback backups, isolation
     assert.deepEqual(betaLocalAnn, { betaKeep: true });
     assert.equal(fs.existsSync(path.join(normB, "Literature.base")), true);
     assert.equal(fs.existsSync(path.join(normB, "_Triage_Reports/Triage.base")), true);
+    assert.equal(fs.existsSync(path.join(normB, "_Constellation_Exports/Synthesis_Matrix.base")), true);
+    assert.equal(fs.existsSync(path.join(normB, ".obsidian/aporia-frontmatter-map.json")), true);
+    assert.equal(fs.existsSync(path.join(normB, ".obsidian/aporia-uv-lens.json")), true);
     assert.equal(fs.existsSync(path.join(normI, "Literature.base")), false);
 
-    // Re-plan shows zero drift for Beta
+    // Re-plan shows zero drift for Beta across all 7 channels
     const replan = planSuiteAssetSync(
       srcV,
       targets,
-      ["palettes", "objectives", "templates", "blueprints", "bases"],
+      allChannelIds,
       state
     );
     assert.equal(replan.actions.length, 0);
@@ -1331,5 +1364,256 @@ test("unified header path-chip revealVaultPathInExplorer re-triggers flash-circl
     assert.equal(doc.querySelectorAll(".aa-explorer-flash-beacon").length, 1);
   } finally {
     if (typeof doc.__aaExplorerFlashCleanup === "function") doc.__aaExplorerFlashCleanup();
+  }
+});
+
+test("I-8: _Constellation_Exports/*.base, aporia-frontmatter-map.json, and aporia-uv-lens.json fleet sync, sanitization, blueprint round-trip & rollback", () => {
+  // 1. Strict .base relative path guard
+  assert.equal(isSafeRelativeBasePath("Literature.base"), true);
+  assert.equal(isSafeRelativeBasePath("_Triage_Reports/Triage.base"), true);
+  assert.equal(isSafeRelativeBasePath("_Constellation_Exports/Synthesis_Matrix.base"), true);
+  assert.equal(isSafeRelativeBasePath("_Constellation_Exports/Custom_Gaps_View.base"), true);
+
+  for (const unsafeRel of [
+    "",
+    "/Synthesis_Matrix.base",
+    "../Synthesis_Matrix.base",
+    "_Constellation_Exports/../evil.base",
+    "_Constellation_Exports/sub/nested.base",
+    "_Constellation_Exports\\Synthesis_Matrix.base",
+    "_Other_Dir/Matrix.base",
+    ".obsidian/Matrix.base",
+    "_IRB_Key_Local_Only/Matrix.base",
+    "_Constellation_Exports/pseudonyms.json",
+    "_Constellation_Exports/Matrix.md",
+    "_Constellation_Exports/bad\0.base",
+  ]) {
+    assert.equal(isSafeRelativeBasePath(unsafeRel), false, `Must reject unsafe .base path: ${unsafeRel}`);
+  }
+
+  // 2. Sanitization of aporia-frontmatter-map.json & aporia-uv-lens.json
+  const fakeSk = "sk-proj-" + "TransientSecretKey0123456789";
+  const fakeAiza = "AIzaSy" + "GoogleSecretKey0123456789abcdef";
+  const cleanFm = sanitizePortableFrontmatterMap({
+    schema: "aa-frontmatter-map-v1",
+    preset: "namespaced",
+    updatedAtISO: "2027-01-02T17:00:00Z",
+    keys: {
+      citekey: "aporia_citekey",
+      zoteroKey: "aporia_zotero_key",
+      readingTier: "aporia_reading_tier",
+      apiKey: "should_drop",
+      badPath: "../evil",
+      secretVal: fakeSk,
+    },
+  });
+  assert.ok(cleanFm);
+  assert.equal(cleanFm.preset, "namespaced");
+  assert.equal(cleanFm.keys.citekey, "aporia_citekey");
+  assert.equal(cleanFm.keys.zoteroKey, "aporia_zotero_key");
+  assert.equal("apiKey" in cleanFm.keys, false);
+  assert.equal("badPath" in cleanFm.keys, false);
+  assert.equal("secretVal" in cleanFm.keys, false);
+
+  const cleanUv = sanitizePortableUvLens({
+    schema: "aporia-uv-lens-v1",
+    updatedAtISO: "2027-01-02T17:00:00Z",
+    uvEnabled: true,
+    enabledChannels: ["query", "study", "imrad"],
+    channelColors: {
+      query: "rose",
+      study: "#7c3aed",
+      methods: "javascript:alert(1)",
+      imrad: fakeAiza,
+    },
+    dimStrength: "subtle",
+    customTerms: [
+      "  authenticating adjuvant  ",
+      { label: "verisimilitude", channel: "study" },
+      fakeSk,
+      { label: fakeAiza, channel: "study" },
+    ],
+    frontierQuery: "TRANSIENT_SESSION_QUERY_DO_NOT_SYNC",
+    activeQuery: "TRANSIENT_ACTIVE_QUERY_DO_NOT_SYNC",
+    apiToken: "DO_NOT_SYNC_TOKEN",
+  });
+  assert.ok(cleanUv);
+  assert.equal(cleanUv.dimStrength, "subtle");
+  assert.deepEqual(cleanUv.enabledChannels, {
+    query: true,
+    study: true,
+    methods: false,
+    imrad: true,
+  });
+  assert.deepEqual(cleanUv.channelColors, {
+    query: "rose",
+    study: "#7c3aed",
+    methods: "amber",
+    imrad: "sky",
+  });
+  assert.deepEqual(cleanUv.customTerms, [
+    "authenticating adjuvant",
+    { label: "verisimilitude", channel: "study" },
+  ]);
+  const uvSerialized = JSON.stringify(cleanUv);
+  assert.equal(uvSerialized.includes("TRANSIENT_"), false);
+  assert.equal(uvSerialized.includes("TransientSecretKey"), false);
+  assert.equal(uvSerialized.includes("GoogleSecretKey"), false);
+  assert.equal(uvSerialized.includes("DO_NOT_SYNC_TOKEN"), false);
+
+  // 3. End-to-end fleet sync, blueprint round-trip, target local UV state preservation, and rollback
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vfs-i8-"));
+  try {
+    const src = createMockVault(sandbox, "SrcVault", {
+      bases: [
+        {
+          rel: "_Constellation_Exports/Synthesis_Matrix.base",
+          content: "views:\n  - type: taxonomy-synthesis-matrix\n    name: 5-Lens Matrix\n",
+        },
+        {
+          rel: "_Constellation_Exports/Gaps_Mavericks.base",
+          content: "views:\n  - type: taxonomy-synthesis-matrix\n    name: Gaps\n",
+        },
+      ],
+      frontmatterMap: {
+        schema: "aa-frontmatter-map-v1",
+        preset: "custom",
+        keys: { citekey: "bib_key", thesis: "core_thesis" },
+      },
+      uvLens: {
+        schema: "aporia-uv-lens-v1",
+        uvEnabled: true,
+        channels: { query: true, study: true, methods: true, imrad: false },
+        channelColors: { query: "lime", study: "indigo", methods: "amber", imrad: "sky" },
+        dimStrength: "deep",
+        customTerms: ["skeuomorph", { label: "aporia", channel: "study" }, fakeSk],
+        frontierQuery: "TRANSIENT_QUERY_MUST_DROP",
+      },
+    });
+    const tgt = createMockVault(sandbox, "TgtVault", {
+      frontmatterMap: {
+        schema: "aa-frontmatter-map-v1",
+        preset: "clean",
+        keys: { citekey: "citekey" },
+      },
+      uvLens: {
+        schema: "aporia-uv-lens-v1",
+        uvEnabled: false,
+        channels: { query: true, study: false, methods: true, imrad: true },
+        channelColors: { query: "teal", study: "violet", methods: "amber", imrad: "sky" },
+        dimStrength: "balanced",
+        customTerms: ["old-term"],
+        mutedTermIds: ["keep-muted-1"],
+        termEdits: { old: "keep-local-edit" },
+      },
+    });
+
+    const { state, engine } = setupFleet(sandbox, [src, tgt]);
+    const snap = engine.buildFleetSnapshot(state);
+    const srcV = snap.vaults.find((v) => v.config.path === fs.realpathSync(src));
+    const tgtV = snap.vaults.find((v) => v.config.path === fs.realpathSync(tgt));
+
+    const plan = planSuiteAssetSync(
+      srcV,
+      [tgtV],
+      ["bases", "frontmatter-map", "uv-lens"],
+      state
+    );
+    assert.equal(plan.actions.length, 3);
+
+    const exec = executeSuiteAssetSync(plan, engine, state);
+    assert.equal(exec.appliedCount, 3);
+    assert.equal(exec.backups.length, 1);
+
+    assert.equal(
+      fs.existsSync(path.join(tgt, "_Constellation_Exports/Synthesis_Matrix.base")),
+      true
+    );
+    assert.equal(
+      fs.existsSync(path.join(tgt, "_Constellation_Exports/Gaps_Mavericks.base")),
+      true
+    );
+
+    const tgtFm = JSON.parse(
+      fs.readFileSync(path.join(tgt, ".obsidian/aporia-frontmatter-map.json"), "utf8")
+    );
+    assert.equal(tgtFm.keys.citekey, "bib_key");
+    assert.equal(tgtFm.keys.thesis, "core_thesis");
+
+    const tgtUvRaw = fs.readFileSync(path.join(tgt, ".obsidian/aporia-uv-lens.json"), "utf8");
+    assert.equal(tgtUvRaw.includes("TRANSIENT_QUERY_MUST_DROP"), false);
+    assert.equal(tgtUvRaw.includes("TransientSecretKey"), false);
+    const tgtUv = JSON.parse(tgtUvRaw);
+    assert.equal(tgtUv.channelColors.query, "lime");
+    assert.equal(tgtUv.dimStrength, "deep");
+    assert.equal(tgtUv.enabledChannels.imrad, false);
+    assert.deepEqual(tgtUv.mutedTermIds, ["keep-muted-1"]);
+    assert.deepEqual(tgtUv.termEdits, { old: "keep-local-edit" });
+
+    // Zero drift immediately after sync
+    const replan = planSuiteAssetSync(
+      srcV,
+      [tgtV],
+      ["bases", "frontmatter-map", "uv-lens"],
+      state
+    );
+    assert.equal(replan.actions.length, 0);
+
+    // Blueprint export/validate round-trip carries _Constellation_Exports/*.base, frontmatter-map & uv-lens
+    const bpOut = exportVaultProfileBlueprint(src, { name: "I-8 Blueprint" });
+    assert.equal(bpOut.json.includes("TRANSIENT_QUERY_MUST_DROP"), false);
+    const bpParsed = parseAndValidateProfileBlueprint(bpOut.json);
+    assert.equal(bpParsed.ok, true);
+    assert.ok(bpParsed.blueprint.suiteConfig.bases["_Constellation_Exports/Synthesis_Matrix.base"]);
+    assert.equal(bpParsed.blueprint.suiteConfig["frontmatter-map"].keys.citekey, "bib_key");
+    assert.equal(bpParsed.blueprint.suiteConfig["uv-lens"].channelColors.query, "lime");
+
+    // Wrong-file sniffing for raw aporia-frontmatter-map.json & aporia-uv-lens.json
+    assert.equal(
+      parseAndValidateProfileBlueprint(JSON.stringify({ schema: "aa-frontmatter-map-v1", keys: {} })).ok,
+      false
+    );
+    assert.equal(
+      parseAndValidateProfileBlueprint(JSON.stringify({ schema: "aporia-uv-lens-v1", dimStrength: "deep" })).ok,
+      false
+    );
+
+    // Rollback restores target's original aporia-frontmatter-map.json & aporia-uv-lens.json
+    engine.restoreVaultBackup(tgt, exec.backups[0].backupId);
+    const restoredFm = JSON.parse(
+      fs.readFileSync(path.join(tgt, ".obsidian/aporia-frontmatter-map.json"), "utf8")
+    );
+    const restoredUv = JSON.parse(
+      fs.readFileSync(path.join(tgt, ".obsidian/aporia-uv-lens.json"), "utf8")
+    );
+    assert.equal(restoredFm.keys.citekey, "citekey");
+    assert.equal(restoredUv.channelColors.query, "teal");
+    assert.equal(restoredUv.dimStrength, "balanced");
+
+    // Pre-existing target .base file is snapshotted before overwrite (even on bases-only sync) and restored on rollback
+    const targetBaseAbs = path.join(tgt, "_Constellation_Exports/Synthesis_Matrix.base");
+    const customTargetBase = "views:\n  - type: taxonomy-synthesis-matrix\n    name: Target Custom Pre-Sync Matrix\n";
+    fs.writeFileSync(targetBaseAbs, customTargetBase, "utf8");
+
+    const basesOnlyPlan = planSuiteAssetSync(srcV, [tgtV], ["bases"], state);
+    assert.equal(basesOnlyPlan.actions.length, 1);
+    assert.equal(basesOnlyPlan.actions[0].channelId, "bases");
+
+    const basesExec = executeSuiteAssetSync(basesOnlyPlan, engine, state);
+    assert.equal(basesExec.appliedCount, 1);
+    assert.equal(basesExec.backups.length, 1, "Pre-existing target .base overwrite must emit a backup snapshot");
+    assert.ok(
+      fs.readFileSync(targetBaseAbs, "utf8").includes("name: 5-Lens Matrix"),
+      "Target .base file must be updated to source content"
+    );
+
+    engine.restoreVaultBackup(tgt, basesExec.backups[0].backupId);
+    assert.equal(
+      fs.readFileSync(targetBaseAbs, "utf8"),
+      customTargetBase,
+      "restoreVaultBackup must restore pre-existing target .base snapshot"
+    );
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
   }
 });

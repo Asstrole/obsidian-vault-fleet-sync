@@ -3,6 +3,11 @@
 All notable changes to Vault Fleet Sync are documented here.
 
 
+## [2.0.13] - 2027-01-02
+
+### Added & Improved
+- Summit Cohesion Release: Expanded Aporia Suite Sync from `5` to `7` whitelisted cross-vault channels (`Synthesis Matrix Bases`, `YAML Frontmatter Map`, and `UV Abstract Skim Lens`) while preserving strict per-vault Study Chronicle and Discovery Session isolation, Studio Guide v10, and deterministic Atelier Cart fingerprint persistence.
+
 ## [2.0.12] - 2027-01-01
 
 - **Slim Avionics Sidebar Accordion Sync & Illuminated Channel Tabs:** Synced the `9`-way single-line sidebar accordion rack (`pipeline-guide-ui.js` & `APORIA_UNIFIED_HEADER_CSS`), illuminated `.aa-underline-tab.is-active` channel keys, content-aware bounded sidebar height rebalancing, and dynamic `.status-bar` bottom clearance.

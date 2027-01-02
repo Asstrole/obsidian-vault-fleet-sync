@@ -22,7 +22,7 @@
     }
   };
   const api = factory();
-  api._rev = 5;
+  api._rev = 10;
   const shouldReplaceLocal = (cur) => !cur || isDeadWrapperSafe(cur) || (Number(cur._rev) || 0) <= api._rev;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
@@ -73,7 +73,7 @@
       shortLabel: "L0 · LIBRARY",
       stepLabel: "L0 Library",
       stageName: "Library Ingest & Hygiene",
-      tagline: "Connect Zotero 7–11 locally, read PDFs in-tab, and keep metadata, filenames, and citations spotless.",
+      tagline: "Connect Zotero 7–11 locally (:23119 cross-host sync), skim with the 4-channel UV Lens, export PRISMA 2020 Flow Diagrams, screen .ris/.bib/.nbib sandboxes, find Missing From Collection co-citations, compare ⚖️ Dual-PDFs, and keep metadata spotless.",
       colorDark: "#f87171",
       colorLight: "#b91c1c",
       bgDark: "rgba(248, 113, 113, 0.14)",
@@ -84,13 +84,13 @@
       obsidianPluginName: "Zotero Desk",
       obsidianOpenCmd: "taxonomy-zotero-sync:open-command-center",
       zoteroPluginName: "Library Sentinel",
-      receivesFrom: "Raw PDFs, Zotero 7–11 Personal & Group libraries, OpenAlex seed/snowball queries, tablet/e-ink annotations, and multi-line bibliography blocks.",
-      doesHere: "Browse 3-pane libraries over localhost:23119, read/code PDFs in-tab with Dual-Open [⧉] pop-out parity, discover & snowball OpenAlex literature via Living Frontier into 3-Mode Personal/Shared _Frontier_Inbox collections, batch-chase 1–25 bibliography entries, lint APA 7 titles, merge tag case-collisions, normalize PDF filenames, and upgrade preprints.",
-      handsOffTo: "Clean Literature Notes (with anti-overwrite sync zones) and PDFs ready for Layer 1 Coding and Layer 2 AI Triage.",
+      receivesFrom: "Raw PDFs, Zotero 7–11 Personal & Group libraries, .ris / .bib / .nbib database exports, OpenAlex seed/snowball queries, institutional proxy URLs, tablet/e-ink annotations, and multi-line bibliography blocks.",
+      doesHere: "Browse 3-pane libraries over localhost:23119 (with cross-host Obsidian ⇄ Zotero session, 📌 Follow-Up, and aporia-uv-lens.json sync), skim abstracts & PDFs with the portable 4-channel UV Skim Optical Lens (6px Radar Tick Rail), compare documents in Obsidian or Zotero Desktop's 2-Document ⚖️ Dual-PDF Stage, pair Split PDF / ⧉ Pop-Out PDF & [↗ Web | ⧉] In-App Article Browsers with 6-engine Citation Chaser + OpenAIRE OA waterfall, rank 🕳️ Missing From Collection co-citations (Cited by K/N), pre-screen 📂 .ris / .bib / .nbib exports at $0.00 before import, record Namable Research Sessions (● SESSION: <Name> ▾) with 📊 PRISMA 2020 Flow Diagram SVG Lightbox (Slate | Light | Paper, .svg / 2× .png / .md / 🎁 Share Kit) & 5-section PRISMA Reports, and run Library Hygiene (including Broken Linked-File Dry-Run Relinker, Scanned/No-Text PDF ocrmypdf/Vision Pre-Flight, and Fuzzy Tag & Publisher Auto-Tag type=1 Bulk Cleaner).",
+      handsOffTo: "Clean Literature Notes, full-text PDFs, PRISMA 2020 flow artifacts, and ▶ Triage Session (N) cohorts ready for Layer 1 Coding and Layer 2 Taxonomy Triage.",
       workflows: [
-        "Open Zotero Desk (Library, Living Frontier, Dual-PDF, E-Ink, Hygiene, Migration) to sync Personal & Group libraries locally over :23119 with zero cloud lock-in.",
-        "Use Living Frontier & Batch Citation Chaser to run 🎯 Study Seed or Forward/Backward OpenAlex snowballing and harvest 1–25 pasted/selected references into _Frontier_Inbox with OA PDFs & APA 7 titles.",
-        "Run 7-channel Library Sentinel Hygiene to fix APA 7 titles, #llm/#LLM tag collisions, preprints, and messy publisher PDF filenames before citing.",
+        "Open Zotero Desk (Library, Search & Loupe, Dual-PDF, E-Ink, Migration — or Zotero Desktop's 2-Document ⚖️ Dual-PDF Stage) to sync Personal & Group libraries plus cross-host Sentinel sessions, 📌 Follow-Up queues, and 4-channel UV Skim lenses over :23119.",
+        "Open Library Sentinel to run Namable Research Sessions (● SESSION: <Name> ▾, 📊 PRISMA 2020 Flow Diagram SVG Lightbox, 5-section [📄 Report | ⧉], ✕ Skip memory, and ▶ Triage Session (N)), rank 🕳️ Missing From Collection co-citations (Cited by K/N), pre-screen 📂 Screen .ris / .bib / .nbib files ($0.00 duplicate check + embedded-abstract UV Skim), and chase citations across 6 engines + OpenAIRE.",
+        "Run Library Sentinel's Library Hygiene sweep + $0.00 live filter to repair APA 7 titles, preprints, Broken Linked-File paths (dry-run relinker), Scanned/No-Text PDFs (ocrmypdf / Vision pre-flight), Fuzzy Tag & Publisher Auto-Tag (type=1) clutter, duplicates, and opaque PDF filenames before citing.",
       ],
       methodsNote: "Bibliographic records, PDF attachments, and citekey metadata were organized locally via Zotero 7–11 and audited for APA 7 title casing, duplicate entries, and preprint publication updates prior to coding.",
     },
@@ -112,11 +112,11 @@
       obsidianOpenCmd: "taxonomy-notetaker:taxonomy-quick-start-guide",
       zoteroPluginName: "Taxonomy Note-Taker (Zotero)",
       receivesFrom: "Literature Notes, reading excerpts, Zotero child notes, and primary PDF passages from L0 Library.",
-      doesHere: "Code arguments, findings, methods, debates, and gaps with single-keystroke Alt+1..9 highlights, underlines, and #subcode chips; build Visual Summary Boxes and preserve 2-way color formatting between Obsidian and Zotero.",
+      doesHere: "Code arguments, findings, methods, debates, and gaps with single-keystroke Alt+1..9 highlights, underlines, and #subcode chips; skim uncoded prose with zero-mutation CSS.highlights UV Skim; pivot directly from Zotero 11's Note Editor floating selection bar (🧭 Discover · 🔎 Chase) and paper-level 🔗 Snowball, 📚 Harvest Refs, and 📌 Follow-Up actions; build Visual Summary Boxes and preserve 2-way color formatting between Obsidian and Zotero.",
       handsOffTo: "Structured 9-slot <mark> highlights and #subcode chips indexed automatically by L1.5 Qualitative Studio, L2 Triage, and L3 Constellation.",
       workflows: [
-        "Press Alt+1..9 while reading any note or Zotero PDF to apply your custom 9-slot scholarly color taxonomy.",
-        "Attach hierarchical #theme/subcode chips and run the WCAG 2.1 AA Contrast Auditor to keep themes readable.",
+        "Press Alt+1..9 while reading any note or Zotero PDF to apply your custom 9-slot scholarly color taxonomy, or use Zotero 11 Note Editor's floating 🧭 Discover · 🔎 Chase selection bar and paper-level 🔗 Snowball / 📚 Harvest Refs / 📌 Follow-Up actions.",
+        "Attach hierarchical #theme/subcode chips, toggle zero-mutation UV Skim (aporia-uv-lens.json) on uncoded prose, and run the WCAG 2.1 AA Contrast Auditor to keep themes readable.",
         "Generate color-grouped Taxonomy Digest summary boxes with clickable page back-links in one click.",
       ],
       methodsNote: "Close-reading excerpts were coded manually across primary texts using a structured 9-category semantic color taxonomy and hierarchical subcode annotations anchored to source page locators.",
@@ -139,12 +139,12 @@
       obsidianOpenCmd: "qualitative-studio:open-qualitative-studio",
       zoteroPluginName: "Qualitative Studio (Zotero)",
       receivesFrom: "Interview transcripts (.vtt/.srt/Whisper .json), field notes, ==coded excerpts==, and L1 Note-Taker marks.",
-      doesHere: "Refactor hierarchical #codes with dry-run diffs, protect participants with the local IRB Pseudonym Shield, track Lincoln & Guba dependability via Codebook Evolution Sankey, triangulate quotes against Zotero literature, and stage .qdpx/.qdc or Triangulation memos directly into the Colleague Share Kit Cart.",
+      doesHere: "Refactor hierarchical #codes with dry-run diffs, protect participants with the local IRB Pseudonym Shield, pin or skim themes with 2-way 🟣 + UV Skim (aporia-uv-lens.json), launch 🧭 Search Literature from Codebook branches or sparse Triangulation themes, track Lincoln & Guba dependability via Codebook Evolution Sankey, triangulate quotes against Zotero literature, and stage .qdpx/.qdc or Triangulation memos directly into the Colleague Share Kit Cart.",
       handsOffTo: "IRB-scrubbed triangulated synthesis blocks, saturation tables, REFI-QDA (.qdpx) Share Kit bundles, and coded themes ready for L3.5 Evidence Loom.",
       workflows: [
-        "Drag any code onto another in Tab 1 to preview exact Rename/Merge diffs and log your rationale to Qualitative_Audit_Trail.md.",
-        "Use Tab 3 (Media & transcript) with Load Demo Interview or Whisper .json imports for waveform-synced cue coding.",
-        "Open Tab 5 (Triangulation) or Tab 6 (REFI-QDA .qdpx) to align empirical quotes beside vault literature and click Export .qdpx + Share Kit in one step.",
+        "Drag any code onto another in Tab 1 to preview exact Rename/Merge diffs, log your rationale to Qualitative_Audit_Trail.md, or click 🧭 Search Literature and 2-way 🟣 + UV Skim (aporia-uv-lens.json) on any theme.",
+        "Use Tab 5 (Media & transcript) with Load Demo Interview or Whisper .json imports for waveform-synced cue coding and 4-channel UV Skim transcript reading.",
+        "Open Tab 7 (Triangulation) — clicking 🧭 Search Literature on sparse empirical themes — or Tab 8 (REFI-QDA .qdpx) to align quotes beside vault literature and click Export .qdpx + Share Kit in one step.",
       ],
       methodsNote: "Qualitative transcripts and field memos were analyzed in plain-text Markdown with local participant pseudonymization, reflexive codebook audit logging, and REFI-QDA 1.0 (.qdpx) interoperability.",
     },
@@ -154,7 +154,7 @@
       shortLabel: "L2 · TRIAGE",
       stepLabel: "L2 Triage",
       stageName: "AI First-Pass Triage & Study Artifacts",
-      tagline: "Verbatim-grounded multimodal & $0.00 offline triage, 8-tab Command Center + Package & Share console, Study Chronicle, 6-bay Share Kits, and NotebookLM 350k packets.",
+      tagline: "Verbatim-grounded multimodal & $0.00 offline triage, Scanned-PDF Vision auto-switch / ocrmypdf pre-flight, 8-tab Command Center + 🔧 Handyman Hygiene deep-links, L0 PRISMA 2020 Study Chronicle Appendix, 6-bay Share Kits, and NotebookLM 350k packets.",
       colorDark: "#38bdf8",
       colorLight: "#0369a1",
       bgDark: "rgba(56, 189, 248, 0.14)",
@@ -165,12 +165,12 @@
       obsidianPluginName: "Taxonomy Triage & Command Center",
       obsidianOpenCmd: "taxonomy-pdf-triage:open-command-center",
       zoteroPluginName: "Taxonomy Triage (Zotero)",
-      receivesFrom: "PDFs, EPUBs, HTML, transcripts, and Research Objectives from L0 Library and L1 Coding.",
-      doesHere: "Run verbatim-verified AI or $0.00 deterministic offline 9-slot highlighting aligned with Research Objectives, track end-to-end L0–L5 Study Chronicles, package privacy-scrubbed 6-bay Colleague Share Kits (/01_Codebook/ .. /06_Study_Chronicle/ + 00_Contents.md), compile 350k NotebookLM packets, and export FSRS-4.5 Anki .apkg decks.",
+      receivesFrom: "PDFs, EPUBs, HTML, transcripts, ▶ Triage Session (N) Discovery Session cohorts, and Research Objectives from L0 Library and L1 Coding.",
+      doesHere: "Run verbatim-verified AI or $0.00 deterministic offline 9-slot highlighting aligned with Research Objectives (with automatic Scanned/No-Text PDF Vision fallback or ocrmypdf Sentinel pre-flight guidance), inspect active papers in Research Radar with portable 4-channel UV Skim highlighting & Discovery Session referrals, track end-to-end L0–L5 Study Chronicles (with L0 PRISMA 2020 Identification & Screening Methods Appendix + 📊 PRISMA 2020 card launcher and 🔧 Handyman Broken-Link / Scanned-PDF deep-links), package privacy-scrubbed 6-bay Colleague Share Kits, compile 350k NotebookLM packets, and export FSRS-4.5 Anki .apkg decks.",
       handsOffTo: "Grounded 9-slot summaries, Research Radar cards, 6-bay Share Kits, and study packets feeding L3 Constellation and L3.5 Evidence Loom.",
       workflows: [
-        "Open Triage Studio (from Zotero Desk :23119 direct ZOTERO PDF collections, Zotero Desktop, or vault files) to choose a 1-Click Preset recipe (Minimal, Standard, Visual + Brief, Full & CAQDAS), switch to the $0.00 Deterministic Offline provider, or open the 5-tab ? Visual Studio Guide.",
-        "Launch the 8-tab Aporia Atelier Command Center (+ global Package & Share console) to manage Palettes, Research Objectives, Assets, and the L0–L5 Study Chronicle ledger.",
+        "Open Triage Studio (from Zotero Desk :23119 direct ZOTERO PDF collections, Zotero Desktop, or vault files) to choose a 1-Click Preset recipe, switch to the $0.00 Deterministic Offline provider, or automatically recover scanned/no-text PDFs (< 45 chars across >= 2 pages) via Vision or Library Sentinel ocrmypdf pre-flight.",
+        "Launch the 8-tab Aporia Atelier Command Center (+ global Package & Share console & 🔧 Handyman Broken-Link / Scanned-PDF Sentinel Hygiene deep-links) to manage Palettes, Research Objectives, Assets, and the L0–L5 Study Chronicle (including the 📊 PRISMA 2020 launcher & L0 PRISMA 2020 Methods Appendix).",
         "Package privacy-scrubbed 6-bay Colleague Share Kits (.zip with /01_Codebook/ .qdc, /06_Study_Chronicle/ & 00_Contents.md), compile 350k-word NotebookLM packets with [p. X | @citekey] anchors, or export FSRS-4.5 Anki .apkg decks.",
       ],
       methodsNote: "Candidate literature underwent human-in-the-loop first-pass screening in which extracted passages were verified character-for-character against source pagination and mapped to explicit analytical lenses.",
@@ -193,11 +193,11 @@
       obsidianOpenCmd: "taxonomy-constellation:open-constellation",
       zoteroPluginName: "Taxonomy Constellation & Matrix (Zotero)",
       receivesFrom: "Coded Literature Notes, 9-slot highlights, Gold cross-PDF links, and L2 Triage summaries across your corpus.",
-      doesHere: "Compare papers across 5 scholarly lenses in the Interactive Synthesis Matrix (Obsidian .base & standalone Zotero window with live 2-way #tier/*, #prisma/*, #stance/* tag parity), map Louvain clusters, surface Swanson A-B-C structural holes, compose Dialectical Pairs, and render 5-Zone Panoramic Synthesis Murals.",
-      handsOffTo: "Synthesized bridge cards, 5-Lens Matrix tables, Dialectical Pairs, and thematic cluster assignments ready to weave into L3.5 Evidence Loom.",
+      doesHere: "Compare papers across 5 scholarly lenses in the Interactive Synthesis Matrix (Obsidian .base & standalone Zotero window with live 2-way #tier/*, #prisma/*, #stance/* tag parity and 2-way latched 🧵 + Evidence Loom verbatim passage staging in Passage Inspector), map Louvain clusters, surface Swanson A-B-C structural holes, pivot open gaps directly into Library Sentinel via 🧭 Fill Gap in Sentinel & 📌 + Follow-Up (across Slot 7 Open Gaps, Swanson A-B-C bridges, and 🦉 Reviewer #2), compose Dialectical Pairs, and render 5-Zone Panoramic Synthesis Murals.",
+      handsOffTo: "Synthesized bridge cards, staged 🧵 + Evidence Loom verbatim passages, 5-Lens Matrix tables, Dialectical Pairs, and thematic cluster assignments ready to weave into L3.5 Evidence Loom.",
       workflows: [
-        "Open the 5-Lens Synthesis Matrix (Obsidian Synthesis_Matrix.base or Zotero Tools → Open Synthesis Matrix) to assign 2-way Reading Tiers, PRISMA screening stages, and Toulmin stances while inspecting verbatim passages.",
-        "Open Constellation Graph & hold Shift (UV Blacklight) to uncover Swanson A-B-C bridges, maverick outliers, and unanswered Slot 7 gaps across subfields.",
+        "Open the 5-Lens Synthesis Matrix (Obsidian Synthesis_Matrix.base or Zotero Tools → Open Synthesis Matrix) to assign 2-way Reading Tiers, PRISMA stages, and Toulmin stances while staging verbatim passages into Evidence Loom via 2-way latched 🧵 + Evidence Loom.",
+        "Open Constellation Graph & hold Shift (UV Blacklight) — or run 🦉 Reviewer #2 — to uncover Swanson A-B-C bridges and unanswered Slot 7 gaps, clicking 🧭 Fill Gap in Sentinel or 📌 + Follow-Up to resolve missing scholarship.",
         "Compose Dual-Paper Dialectical Pairs or export 5-Zone Panoramic Murals and .md/.csv synthesis matrices straight into Evidence Loom.",
       ],
       methodsNote: "Cross-corpus thematic patterns, conceptual bridges across non-citing subfields, and contrasting empirical positions were examined offline across coded passages to inform synthesis.",
@@ -219,13 +219,13 @@
       obsidianPluginName: "Evidence Loom",
       obsidianOpenCmd: "evidence-loom:open-evidence-loom",
       zoteroPluginName: "Evidence Loom (Zotero)",
-      receivesFrom: "Literature quotes (L1), triangulated empirical blocks (L1.5), and Dialectical Pairs / bridges (L3).",
-      doesHere: "Auto-weave or drag evidence cards into manuscript sections, inspect author/group diversity (N_eff) & 9-slot readiness before drafting, compile directly to Word .docx / .tex / .qmd / .typ, build R&R Rebuttal packets, and stage deliverables straight into the Share Kit Cart.",
+      receivesFrom: "Literature quotes (L1), triangulated empirical blocks (L1.5), and Dialectical Pairs / bridges / staged Synthesis Matrix passages (L3).",
+      doesHere: "Auto-weave or drag evidence cards (including externally staged Synthesis Matrix passages) into manuscript sections, trigger 🧭 Discover Evidence from Outline Loom sections, inspect author/group diversity (N_eff), 9-slot readiness & the BAL▸ <= 5yr · Median · Preprints · 2nd-hand Reference Recency & Balance Telemetry Strip before drafting, compile directly to Word .docx / .tex / .qmd / .typ, chase cited reviewer sources in R&R Rebuttal via 🔎 Chase Reviewer Refs (N), and stage deliverables straight into the Share Kit Cart.",
       handsOffTo: "Submission-ready manuscripts and R&R packets staged in the Share Kit Cart and gated by L4 Citation Provenance Auditor.",
       workflows: [
-        "Click Auto-Weave and check Evidence Meters (Readiness Gauge & N_eff diversity) to spot single-group over-reliance early.",
+        "Click Auto-Weave (hydrating staged Synthesis Matrix 🧵 + Evidence Loom passages automatically), trigger 🧭 Discover Evidence on sparse sections, and check Evidence Meters + the BAL▸ Reference Recency & Balance strip.",
         "Use Export .docx / .tex / .qmd / .typ & Add to Share Cart to compile Word margin comments and Zotero CSL_CITATION fields with zero Pandoc CLI.",
-        "Import advisor .docx margin comments or Reviewer decision letters into R&R Rebuttal (with built-in wrong-file guards) and click Export & Add to Share Cart.",
+        "Import advisor .docx margin comments or Reviewer decision letters into R&R Rebuttal, click 🔎 Chase Reviewer Refs (N) to verify reviewer-suggested citations in Library Sentinel, and click Export & Add to Share Cart.",
       ],
       methodsNote: "Manuscript sections were constructed from page-anchored evidence cards while monitoring voice diversity (Shannon/Simpson effective source representation) and contrasting scholarly perspectives.",
     },
@@ -235,7 +235,7 @@
       shortLabel: "L4 · AUDIT",
       stepLabel: "L4 Audit",
       stageName: "Citation Verification & Integrity",
-      tagline: "Verbatim quote verification, page-locator diffing, ambient CM6 gutter telemetry, .docx/.odt audits, and Retraction Shield.",
+      tagline: "Verbatim quote verification, page-locator diffing, BAL▸ Recency & Balance telemetry, ambient CM6 gutter telemetry, .docx/.odt audits, and Retraction Shield.",
       colorDark: "#fbbf24",
       colorLight: "#b45309",
       bgDark: "rgba(251, 191, 36, 0.15)",
@@ -247,11 +247,11 @@
       obsidianOpenCmd: "citation-provenance:open-sidebar",
       zoteroPluginName: "Citation Provenance (Zotero)",
       receivesFrom: "Markdown drafts, compiled L3.5 Evidence Loom manuscripts, and external Word .docx / LibreOffice .odt files.",
-      doesHere: "Match every direct quote character-for-character against source PDFs, verify printed page numbers, display emerald/amber/crimson CM6 editor pills with 1-click page Quick-Fix, check Crossref/OpenAlex retractions on demand, and sign CSV/Markdown certificates.",
+      doesHere: "Match every direct quote character-for-character against source PDFs, verify printed page numbers, monitor the BAL▸ <= 5yr · Median · Preprints · 2nd-hand Reference Recency & Balance Telemetry Strip, toggle ALL (N) findings visibility in 1 click, hand off missing/paywalled sources via 🔎 Chase in Sentinel & 📌 + Follow-Up, display emerald/amber/crimson CM6 editor pills with 1-click page Quick-Fix, check Crossref/OpenAlex retractions on demand, and sign CSV/Markdown certificates.",
       handsOffTo: "Verified submission drafts, tct_audit frontmatter integrity badges, and auditable Provenance Certificates.",
       workflows: [
-        "Run Audit current note or right-click any .docx/.odt manuscript to verify verbatim quotes and Zotero CSL_CITATION fields offline.",
-        "Enable the Ambient CM6 Citation Gutter to hover [@citekey, p. X] for an instant source/PDF loupe and 1-click page fixes.",
+        "Run Audit current note or right-click any .docx/.odt manuscript to verify verbatim quotes, Zotero CSL_CITATION fields, and the BAL▸ <= 5yr · Median · Preprints · 2nd-hand Reference Recency & Balance Telemetry Strip offline.",
+        "Enable the Ambient CM6 Citation Gutter to hover [@citekey, p. X] for an instant source/PDF loupe and 1-click page fixes, or hand off missing citations via 🔎 Chase in Sentinel & 📌 + Follow-Up.",
         "Run opt-in Check retractions prior to journal submission and archive or stage the signed Markdown/CSV certificate into your Share Kit.",
       ],
       methodsNote: "All direct quotations, page locators, and reference entries in the manuscript draft were audited offline against primary PDF text layers and checked against Crossref and OpenAlex retraction metadata.",
@@ -289,7 +289,7 @@
       shortLabel: "L5 · FLEET",
       stepLabel: "L5 Fleet & MCP",
       stageName: "Multi-Vault Sync & Agent MCP",
-      tagline: "Synchronize plugins, themes, hotkeys, and encrypted secrets across all vaults — plus 33-tool local MCP for AI agents.",
+      tagline: "Synchronize plugins, themes, hotkeys, 7 portable Suite channels, and encrypted secrets across all vaults — plus 35-tool / 8-resource local MCP for AI agents.",
       colorDark: "#a78bfa",
       colorLight: "#6d28d9",
       bgDark: "rgba(167, 139, 250, 0.15)",
@@ -299,14 +299,14 @@
       obsidianPluginId: "vault-fleet-sync",
       obsidianPluginName: "Vault Fleet Sync",
       obsidianOpenCmd: "vault-fleet-sync:open-fleet-matrix",
-      zoteroPluginName: "Aporia Atelier MCP (Python CLI · 33 tools · 6 resources · 6 prompts)",
-      receivesFrom: "Installed Aporia Atelier plugins, themes, CSS snippets, hotkeys, OS keychain secrets, and Zotero/Obsidian corpora.",
-      doesHere: "Keep multiple Obsidian vaults synchronized with pre-write rollback snapshots, default-ON Per-Vault Study Chronicle Isolation, encrypted AES-256-GCM Secret Relay, and strict IRB isolation — and connect Antigravity, Claude Desktop, Cursor, or VS Code via aporia-atelier-mcp --init.",
+      zoteroPluginName: "Aporia Atelier MCP (Python CLI · 35 tools · 8 resources · 6 prompts)",
+      receivesFrom: "Installed Aporia Atelier plugins, themes, CSS snippets, hotkeys, 7 Suite channels (_Constellation_Exports/*.base, aporia-frontmatter-map.json, aporia-uv-lens.json), OS keychain secrets, and Zotero/Obsidian corpora.",
+      doesHere: "Keep multiple Obsidian vaults synchronized across 7 secret-free Suite channels with pre-write rollback snapshots, default-ON Per-Vault Study Chronicle Isolation, encrypted AES-256-GCM Secret Relay, and strict IRB isolation — and connect Antigravity, Claude Desktop, Cursor, or VS Code via aporia-atelier-mcp --init (35 tools incl. get_discovery_session & get_followup_queue, 8 resources, 6 prompts).",
       handsOffTo: "Consistent multi-vault research workstations and citation-grounded MCP agent sessions.",
       workflows: [
         "Pick a Source vault in Vault Fleet Sync to audit drift and push updated plugins, snippets, or hotkeys with rollback safety.",
-        "Use Suite & Blueprints to replicate your 9-slot palette across vaults while Per-Vault Study Chronicle Isolation (ON by default) protects each vault's local studies.",
-        "Run aporia-atelier-mcp --init to auto-configure Antigravity, Claude, Cursor, or VS Code with 33 scholarly tools, 6 resources, and 6 prompts.",
+        "Use Suite & Blueprints (7 portable channels: palettes, objectives, templates, blueprints, root/_Triage_Reports/_Constellation_Exports/*.base, aporia-frontmatter-map.json, and aporia-uv-lens.json) while Per-Vault Study Chronicle Isolation (ON by default) protects each vault's local studies.",
+        "Run aporia-atelier-mcp --init to auto-configure Antigravity, Claude, Cursor, or VS Code with 35 scholarly tools (incl. get_discovery_session & get_followup_queue), 8 resources, and 6 prompts.",
       ],
       methodsNote: "Workspace configurations were versioned with per-vault Study Chronicle and IRB key isolation, exposing read-only local Model Context Protocol endpoints without external cloud dependencies.",
     },
@@ -942,7 +942,21 @@
     literatureNotes: "Lit. Notes",
     zoteroBridge: "Zotero Bridge",
     hygieneScore: "Hygiene Score",
+    hygieneDuplicateCount: "Duplicates Flagged",
+    brokenLinkCount: "Broken Attachment Links",
+    scannedPdfCount: "Scanned / No-Text PDFs",
     tagCollisions: "Tag Collisions",
+    sessionName: "Active Session",
+    sessionCount: "Discovery Sessions",
+    queriesAndHarvests: "Queries & Harvests",
+    uniqueWorksScreened: "Records Screened",
+    ownedScreenedCount: "Already Owned",
+    importedTotal: "Imported Total",
+    importedWithPdf: "Imported (Full-Text PDF)",
+    importedMetadataOnly: "Imported (Metadata-Only)",
+    excludedSkippedCount: "Excluded (PRISMA)",
+    followUpPendingCount: "Follow-Up / ILL Pending",
+    followUpResolvedCount: "Follow-Up Resolved",
     activeColorSlots: "Color Slots",
     slotsUsed: "Slots Used",
     slotsCovered: "Slots Covered",
@@ -1058,6 +1072,9 @@
     const shortLabels = {
       libraryItems: "Items",
       pdfsAttached: "PDFs",
+      queriesAndHarvests: "Queries",
+      uniqueWorksScreened: "Screened",
+      importedTotal: "Imported",
       activeColorSlots: "Slots",
       slotsUsed: "Slots",
       codebookEntries: "Codes",
@@ -2115,6 +2132,92 @@
         sentences.push(`- ${executed[i]}`);
       }
     }
+
+    const lv0 = chron.levels && chron.levels.L0;
+    const m0 = lv0 && lv0.hasRun && lv0.metrics && typeof lv0.metrics === "object" ? lv0.metrics : null;
+    const parseNonNegMetricInt = (val) => {
+      if (typeof val === "number" && Number.isFinite(val)) return Math.max(0, Math.floor(val));
+      if (typeof val === "string") {
+        const cleaned = val.replace(/,/g, "").trim();
+        if (/^\d+(?:\.\d+)?$/.test(cleaned)) return Math.max(0, Math.floor(Number(cleaned)));
+      }
+      return 0;
+    };
+    const prismaL0Keys = [
+      "queriesAndHarvests",
+      "uniqueWorksScreened",
+      "ownedScreenedCount",
+      "importedTotal",
+      "importedWithPdf",
+      "importedMetadataOnly",
+      "excludedSkippedCount",
+      "followUpPendingCount",
+      "followUpResolvedCount",
+    ];
+    const hasPrismaMetricKeys = Boolean(m0 && prismaL0Keys.some((k) => hasOwn(m0, k)));
+    if (hasPrismaMetricKeys && m0) {
+      const qCount = parseNonNegMetricInt(m0.queriesAndHarvests);
+      const screenedCount = parseNonNegMetricInt(m0.uniqueWorksScreened);
+      const ownedCount = parseNonNegMetricInt(m0.ownedScreenedCount);
+      const impWithPdf = parseNonNegMetricInt(m0.importedWithPdf);
+      const impMetaOnly = parseNonNegMetricInt(m0.importedMetadataOnly);
+      const impTotal = hasOwn(m0, "importedTotal")
+        ? parseNonNegMetricInt(m0.importedTotal)
+        : impWithPdf + impMetaOnly;
+      const excludedCount = parseNonNegMetricInt(m0.excludedSkippedCount);
+      const followUpPending = parseNonNegMetricInt(m0.followUpPendingCount);
+      const followUpResolved = parseNonNegMetricInt(m0.followUpResolvedCount);
+      const dupFlagged = parseNonNegMetricInt(m0.hygieneDuplicateCount);
+      const hasPrismaActivity = Boolean(
+        qCount > 0 ||
+          screenedCount > 0 ||
+          ownedCount > 0 ||
+          impTotal > 0 ||
+          impWithPdf > 0 ||
+          impMetaOnly > 0 ||
+          excludedCount > 0 ||
+          followUpPending > 0 ||
+          followUpResolved > 0
+      );
+      if (hasPrismaActivity) {
+        const ownedClause =
+          ownedCount > 0
+            ? ` (including ${fmtInt(ownedCount)} record${ownedCount === 1 ? "" : "s"} already indexed in the local library)`
+            : "";
+        const screeningParts = [
+          excludedCount > 0
+            ? `${fmtInt(excludedCount)} candidate record${excludedCount === 1 ? " was" : "s were"} excluded with recorded PRISMA screening memory`
+            : "0 candidate records were excluded during screening",
+          `${fmtInt(impTotal)} record${impTotal === 1 ? " was" : "s were"} newly imported into the study corpus (${fmtInt(impWithPdf)} with full-text PDF${impWithPdf === 1 ? "" : "s"} attached; ${fmtInt(impMetaOnly)} metadata-only record${impMetaOnly === 1 ? "" : "s"})`,
+          followUpPending > 0
+            ? `${fmtInt(followUpPending)} item${followUpPending === 1 ? " remains" : "s remain"} queued for manual or interlibrary loan (ILL) full-text retrieval`
+            : "0 items remain pending manual or interlibrary loan (ILL) retrieval",
+        ];
+        sentences.push(
+          "",
+          "### PRISMA 2020 Literature Identification & Screening",
+          "",
+          `Literature identification, citation snowballing, and title/abstract screening at Stage L0 documented ${fmtInt(qCount)} search and bibliography harvest event${qCount === 1 ? "" : "s"} across ${fmtInt(screenedCount)} unique candidate record${screenedCount === 1 ? "" : "s"} screened${ownedClause}. During screening, ${screeningParts[0]}, ${screeningParts[1]}, and ${screeningParts[2]}.`,
+          "",
+          "| PRISMA 2020 Identification & Screening Metric | Count |",
+          "| :--- | ---: |",
+          `| Search Queries & Bibliography Harvests (L0) | ${fmtInt(qCount)} |`,
+          `| Unique Candidate Records Screened | ${fmtInt(screenedCount)} |`,
+          `| Records Already Owned in Local Library | ${fmtInt(ownedCount)} |`,
+          `| Candidate Records Excluded (Screening Memory) | ${fmtInt(excludedCount)} |`,
+          `| Newly Imported Records (Total) | ${fmtInt(impTotal)} |`,
+          `| Newly Imported With Full-Text PDF | ${fmtInt(impWithPdf)} |`,
+          `| Newly Imported (Metadata-Only) | ${fmtInt(impMetaOnly)} |`,
+          `| Pending Manual / ILL Full-Text Retrieval | ${fmtInt(followUpPending)} |`
+        );
+        if (followUpResolved > 0) {
+          sentences.push(`| Follow-Up Retrievals Resolved With Full-Text PDF | ${fmtInt(followUpResolved)} |`);
+        }
+        if (dupFlagged > 0) {
+          sentences.push(`| Duplicate Record Groups Flagged in Hygiene Audit | ${fmtInt(dupFlagged)} |`);
+        }
+      }
+    }
     return sentences.join("\n");
   }
 
@@ -2709,14 +2812,14 @@
         {
           heading: "The 8-Stage Research Level Process (L0 → L5)",
           bullets: [
-            "L0 Library (Zotero Desk & Library Sentinel): Ingests your PDFs, cleans APA 7 titles, fixes tag collisions, and establishes the study cohort (@citekeys).",
-            "L1 Coding (Taxonomy Note-Taker): Configures your 9-slot semantic color palette and close-reading #subcode highlights across Obsidian and Zotero.",
-            "L1.5 CAQDAS (Qualitative Studio): Codes interview transcripts (.vtt/.srt), manages IRB Shield pseudonyms, and tracks thematic saturation.",
-            "L2 Triage (Taxonomy Triage & Command Center): Runs verbatim-grounded AI triage against armed Research Objectives, building Visual Books, Anki decks, and NotebookLM packets.",
-            "L3 Synthesis (Taxonomy Constellation): Maps cross-corpus Louvain clusters, Swanson A-B-C structural bridges, and Dialectical Pairs.",
-            "L3.5 Drafting (Evidence Loom): Weaves coded evidence cards into manuscript sections, monitors epistemic balance (N_eff), and compiles .docx/.tex/.qmd/.typ.",
-            "L4 Audit (Citation Provenance Auditor): Verifies direct quotes verbatim against source PDFs, checks page numbers, and guards against retractions.",
-            "L5 Organon & Fleet (Atelier Organon & Vault Fleet Sync): Runs grounded AI reasoning/blueprints and safely syncs suite settings across vaults.",
+            "L0 Library (Zotero Desk & Library Sentinel): Ingests your PDFs and .ris/.bib/.nbib sandboxes, exports 📊 PRISMA 2020 Flow Diagrams, cleans APA 7 titles, relinks broken attachments, flags scanned PDFs & fuzzy/auto tags, and establishes the study cohort (@citekeys).",
+            "L1 Coding (Taxonomy Note-Taker): Configures your 9-slot semantic color palette, Zotero 11 Note Editor 🧭 Discover · 🔎 Chase floating selection bar, and close-reading #subcode highlights across Obsidian and Zotero.",
+            "L1.5 CAQDAS (Qualitative Studio): Codes interview transcripts (.vtt/.srt), launches 🧭 Search Literature & 2-way 🟣 + UV Skim, manages IRB Shield pseudonyms, and tracks thematic saturation.",
+            "L2 Triage (Taxonomy Triage & Command Center): Runs verbatim-grounded AI or $0.00 triage (with Scanned-PDF Vision auto-switch / ocrmypdf pre-flight) against armed Research Objectives, building Visual Books, Anki decks, and NotebookLM packets.",
+            "L3 Synthesis (Taxonomy Constellation & Synthesis Matrix): Maps Louvain clusters, Swanson A-B-C structural bridges, 🧭 Fill Gap in Sentinel handoffs, 🧵 + Evidence Loom passage staging, and Dialectical Pairs.",
+            "L3.5 Drafting (Evidence Loom): Weaves coded evidence cards into manuscript sections (with 🧭 Discover Evidence & 🔎 Chase Reviewer Refs), monitors epistemic balance (N_eff & BAL▸), and compiles .docx/.tex/.qmd/.typ.",
+            "L4 Audit (Citation Provenance Auditor): Verifies direct quotes verbatim against source PDFs, checks page numbers & BAL▸ Reference Recency/Balance, and guards against retractions.",
+            "L5 Organon & Fleet (Atelier Organon, Vault Fleet Sync & 35-Tool MCP): Runs grounded AI reasoning/blueprints and safely syncs 7 portable suite channels across vaults.",
           ],
         },
         {
@@ -2739,18 +2842,18 @@
         {
           heading: "Top Row: Study Identity",
           bullets: [
-            "Active Research Study field: The highlighted violet input box at top-left is where you name your study (for example, 'Dissertation Ch. 2 — NFT Authenticity'). Your study name automatically determines the vault filenames: '<Study Name> - Study Chronicle.md' and '<Study Name> L2.md'.",
+            "Active Research Study field: The highlighted cyan input box at top-left is where you name your study (for example, 'Cognitive Load & Collaborative Learning'). Your study name automatically determines the vault filenames: '<Study Name> - Study Chronicle.md' and '<Study Name> L2.md'.",
             "Rename / Save Name button: Click Rename to focus and select the study title; once you type a new title, click Save Name (or press Enter) to rename the study and update its vault .md file in place with zero orphan duplicates.",
-            "New button (Solid Purple): Creates a brand-new, clean Study Chronicle (all 8 lights start Grey/Unrun), focuses the title input for immediate naming, and safely preserves your previous study in Chronicle Library.",
+            "+ New button (Solid Cyan): Creates a brand-new, clean Study Chronicle (all 8 lights start Grey/Unrun), focuses the title input for immediate naming, and safely preserves your previous study in Chronicle Library.",
           ],
         },
         {
           heading: "Second Row: Capture, Save, Share Kit, Sync & Appendix",
           bullets: [
-            "Snapshot Active Suite (L0–L5) (Purple Outline): Scans all installed suite plugins and records live telemetry ONLY for stages that have real recorded work (indexed items, coded highlights, CAQDAS segments, triaged papers, built graphs, staged sections, completed audits, or Organon blueprints/threads). Unrun plugins remain cleanly Grey (Unrun).",
+            "Snapshot Active Suite (L0–L5) (Cyan Outline): Scans all installed suite plugins and records live telemetry ONLY for stages that have real recorded work (indexed items, coded highlights, CAQDAS segments, triaged papers, built graphs, staged sections, completed audits, or Organon blueprints/threads). Unrun plugins remain cleanly Grey (Unrun).",
             "Save Overall Chronicle (.md): Writes or surgically updates '<Study Name> - Study Chronicle.md' in your vault without touching your personal notes.",
             "🎁 + Share Kit: Stages your live Overall Study Chronicle (.md), Executive Funnel (.svg), and Methods Appendix (.md) straight into /06_Study_Chronicle/ inside your Colleague Share Kit Cart.",
-            "Sync Zotero (:23119) & Copy Methods Appendix: Merges newer stage runs between Zotero Desktop and Obsidian when Cross-App Sync is enabled, or copies a $0.00 constructivist-safe Reproducible Workflow & Audit Appendix to your clipboard.",
+            "Sync Zotero (:23119) & Copy Methods Appendix: Merges newer stage runs between Zotero Desktop and Obsidian when Cross-App Sync is enabled, launches the 📊 PRISMA 2020 Flow Diagram directly from the L0 card, and copies a $0.00 constructivist-safe Reproducible Workflow & Audit Appendix (including the L0 PRISMA 2020 Literature Identification & Screening section) to your clipboard.",
           ],
         },
       ],
@@ -2800,7 +2903,7 @@
         {
           heading: "Single-Level Slices (<Study Name> L0.md … L5.md)",
           bullets: [
-            "Click '💾 Save L#.md' on any center stage card to export a standalone single-stage report (for example, 'NFT Authenticity L2.md').",
+            "Click '💾 Save L#.md' on any center stage card to export a standalone single-stage report (for example, 'Cognitive Load Study L2.md').",
             "Ideal when sharing just your L2 9-color coding taxonomy & objectives, or your L4 Citation Provenance audit certificate, without sending the entire study.",
             "Single-level slices can be loaded straight back via '📂 Load Selected Study' or '💻 Load Chronicle .md From Disk…' in either Obsidian or Zotero, and cherry-pick activated onto an existing study.",
           ],
@@ -2890,22 +2993,22 @@
         `<rect x="1" y="1" width="758" height="218" rx="12" fill="${bg}" stroke="${stroke}" stroke-width="1.2"/>`,
         // Simulated Top Card
         `<rect x="18" y="20" width="724" height="122" rx="10" fill="${panel}" stroke="${stroke}"/>`,
-        `<text x="34" y="39" font-family="Inter,system-ui,sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.8" fill="${vio}">ACTIVE RESEARCH STUDY</text>`,
+        `<text x="34" y="39" font-family="Inter,system-ui,sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.8" fill="${sky}">ACTIVE RESEARCH STUDY</text>`,
         // Elevated Study Name Input
-        `<rect x="34" y="45" width="320" height="36" rx="8" fill="${vioSoft}" stroke="${vio}" stroke-width="1.8"/>`,
-        `<text x="48" y="68" font-family="Inter,system-ui,sans-serif" font-size="14" font-weight="700" fill="${isLight ? "#4338ca" : "#ddd6fe"}">Dissertation Ch. 2 — Authenticity</text>`,
+        `<rect x="34" y="45" width="320" height="36" rx="8" fill="${isLight ? "#e0f2fe" : "rgba(14,165,233,0.14)"}" stroke="${sky}" stroke-width="1.8"/>`,
+        `<text x="48" y="68" font-family="Inter,system-ui,sans-serif" font-size="14" font-weight="700" fill="${isLight ? "#0369a1" : "#e0f2fe"}">Cognitive Load &amp; Memory Study</text>`,
         // Edit button
         `<rect x="364" y="49" width="64" height="28" rx="7" fill="${panel2}" stroke="${stroke}"/>`,
         `<text x="396" y="67" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="${fg}">Edit</text>`,
-        // Solid Purple New button
-        `<rect x="436" y="49" width="74" height="28" rx="7" fill="#7c3aed" stroke="#a78bfa" stroke-width="1.2"/>`,
+        // Solid Cyan New button
+        `<rect x="436" y="49" width="74" height="28" rx="7" fill="#0284c7" stroke="#38bdf8" stroke-width="1.2"/>`,
         `<text x="473" y="67" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">+ New</text>`,
         // Status pill
         `<rect x="572" y="51" width="154" height="24" rx="12" fill="${isLight ? "#dcfce7" : "rgba(16,185,129,0.16)"}" stroke="${ok}"/>`,
         `<text x="649" y="67" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="10.5" font-weight="700" fill="${ok}">Active · 3/8 Fresh</text>`,
-        // Row 2: Snapshot (Purple Outline), Save Overall, + Share Kit, Sync, Copy Methods
-        `<rect x="34" y="96" width="186" height="28" rx="7" fill="transparent" stroke="${vio}" stroke-width="1.6"/>`,
-        `<text x="127" y="114" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="10.2" font-weight="700" fill="${isLight ? "#5b21b6" : "#c4b5fd"}">Snapshot Active Suite</text>`,
+        // Row 2: Snapshot (Cyan Outline), Save Overall, + Share Kit, Sync, Copy Methods
+        `<rect x="34" y="96" width="186" height="28" rx="7" fill="${isLight ? "rgba(2,132,199,0.09)" : "rgba(14,165,233,0.13)"}" stroke="${sky}" stroke-width="1.6"/>`,
+        `<text x="127" y="114" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="10.2" font-weight="700" fill="${isLight ? "#0369a1" : "#7dd3fc"}">Snapshot Active Suite</text>`,
         `<rect x="228" y="96" width="132" height="28" rx="7" fill="${panel2}" stroke="${stroke}"/>`,
         `<text x="294" y="114" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="10.2" font-weight="600" fill="${fg}">Save Overall (.md)</text>`,
         `<rect x="368" y="96" width="112" height="28" rx="7" fill="${vioSoft}" stroke="${vio}"/>`,
@@ -2915,13 +3018,13 @@
         `<rect x="604" y="96" width="122" height="28" rx="7" fill="${panel2}" stroke="${stroke}"/>`,
         `<text x="665" y="114" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="10.2" font-weight="600" fill="${fg}">Copy Appendix</text>`,
         // Callout labels below
-        `<line x1="190" y1="82" x2="190" y2="162" stroke="${vio}" stroke-width="1.2" stroke-dasharray="3 2"/>`,
-        `<circle cx="190" cy="162" r="3.2" fill="${vio}"/>`,
+        `<line x1="190" y1="82" x2="190" y2="162" stroke="${sky}" stroke-width="1.2" stroke-dasharray="3 2"/>`,
+        `<circle cx="190" cy="162" r="3.2" fill="${sky}"/>`,
         `<text x="190" y="179" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="10.5" font-weight="700" fill="${fg}">1. Name your study</text>`,
         `<text x="190" y="194" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="9.5" fill="${muted}">Sets .md filenames &amp; Edit saves</text>`,
-        `<line x1="473" y1="78" x2="473" y2="162" stroke="#7c3aed" stroke-width="1.2" stroke-dasharray="3 2"/>`,
-        `<circle cx="473" cy="162" r="3.2" fill="#7c3aed"/>`,
-        `<text x="473" y="179" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="10.5" font-weight="700" fill="${fg}">2. Solid Purple = New Study</text>`,
+        `<line x1="473" y1="78" x2="473" y2="162" stroke="${sky}" stroke-width="1.2" stroke-dasharray="3 2"/>`,
+        `<circle cx="473" cy="162" r="3.2" fill="${sky}"/>`,
+        `<text x="473" y="179" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="10.5" font-weight="700" fill="${fg}">2. Solid Cyan = New Study</text>`,
         `<text x="473" y="194" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="9.5" fill="${muted}">Starts fresh · archives current study</text>`,
         `<line x1="140" y1="125" x2="650" y2="162" stroke="${sky}" stroke-width="1.1" stroke-dasharray="3 2" opacity="0.7"/>`,
         `<circle cx="650" cy="162" r="3.2" fill="${sky}"/>`,
@@ -3151,7 +3254,7 @@
   ];
 
   const SUITE_COMPONENT_VISUAL_CATALOG = [
-    // ── L0 · Library, Reader, Templates, Hygiene & Living Frontier (6) ──
+    // ── L0 · Library, Reader, Templates, Hygiene & Literature Discovery (6) ──
     {
       id: "taxonomy-zotero-sync",
       pluginId: "taxonomy-zotero-sync",
@@ -3163,7 +3266,7 @@
       layer: "L0",
       stageId: "l0",
       pillLabel: "L0 · LIBRARY",
-      role: "3-pane local :23119 Zotero sync, [‹][›][◧] Inspector rail, Smart Search & ZotLit/ZotFlow migration",
+      role: "5-tab local :23119 Zotero workspace (Library, Search & Loupe, Dual-PDF, E-Ink, Migration), [‹][›][◧] Inspector Literature Discovery & Sentinel companion",
       colorDark: "#f87171",
       colorLight: "#dc2626",
       bgDark: "rgba(248, 113, 113, 0.14)",
@@ -3184,7 +3287,7 @@
       layer: "L0",
       stageId: "l0",
       pillLabel: "L0 · SENTINEL",
-      role: "Zotero hygiene workbench & Item-Pane card: APA 7 title linter, duplicate/tag merger, PDF normalizer & cohort watch",
+      role: "Unified 3-tab Literature Discovery & Hygiene window (OpenAlex & Snowballing, Citation & Bibliography Chaser, Library Hygiene) & Item-Pane gateway card",
       colorDark: "#34d399",
       colorLight: "#059669",
       bgDark: "rgba(52, 211, 153, 0.14)",
@@ -3198,13 +3301,13 @@
       id: "obsidian-living-frontier",
       pluginId: "taxonomy-zotero-sync",
       repo: "obsidian-taxonomy-zotero-sync",
-      name: "Living Frontier & Citation Chaser",
+      name: "Literature Discovery",
       platform: "obsidian",
       platformLabel: "Obsidian",
       layer: "L0",
       stageId: "l0",
-      pillLabel: "L0 · FRONTIER",
-      role: "OpenAlex discovery, Cited-By/References bidirectional snowballing, Shared _Frontier_Inbox intake & batch PDF/note Citation Chaser",
+      pillLabel: "L0 · DISCOVERY",
+      role: "OpenAlex topic search, Cited-By/References bidirectional snowballing, Shared _Frontier_Inbox intake & batch PDF/note Citation & Bibliography Chaser inside Library Sentinel",
       colorDark: "#2dd4bf",
       colorLight: "#0f766e",
       bgDark: "rgba(45, 212, 191, 0.14)",
@@ -3212,19 +3315,19 @@
       borderDark: "rgba(45, 212, 191, 0.48)",
       borderLight: "#5eead4",
       glyph: "frontier",
-      aliases: ["taxonomy-zotero-sync-frontier", "obsidian-citation-chaser"],
+      aliases: ["taxonomy-zotero-sync-frontier", "obsidian-citation-chaser", "living-frontier", "obsidian-literature-discovery"],
     },
     {
       id: "zotero-living-frontier",
       pluginId: "zotero-library-sentinel@asstrole",
       repo: "zotero-library-sentinel",
-      name: "Living Frontier & Citation Chaser",
+      name: "Literature Discovery",
       platform: "zotero",
       platformLabel: "Zotero 7–11",
       layer: "L0",
       stageId: "l0",
-      pillLabel: "L0 · FRONTIER",
-      role: "OpenAlex discovery, Cited-By/References bidirectional snowballing, 3-mode Shared _Frontier_Inbox intake & batch PDF Citation Chaser",
+      pillLabel: "L0 · DISCOVERY",
+      role: "OpenAlex topic search, Cited-By/References bidirectional snowballing, 3-mode Shared _Frontier_Inbox intake & batch PDF Citation & Bibliography Chaser inside Library Sentinel",
       colorDark: "#2dd4bf",
       colorLight: "#0f766e",
       bgDark: "rgba(45, 212, 191, 0.14)",
@@ -3232,7 +3335,7 @@
       borderDark: "rgba(45, 212, 191, 0.48)",
       borderLight: "#5eead4",
       glyph: "frontier",
-      aliases: ["living-frontier", "citation-chaser"],
+      aliases: ["living-frontier", "citation-chaser", "zotero-literature-discovery"],
     },
     {
       id: "obsidian-library-sentinel",
@@ -3244,7 +3347,7 @@
       layer: "L0",
       stageId: "l0-sentinel",
       pillLabel: "L0 · SENTINEL",
-      role: "9-tab Obsidian Hygiene Sentinel sidebar & 6-lamp annunciator: APA 7 linter, #tag collision merger & PDF normalizer",
+      role: "Unified 3-tab Literature Discovery & Hygiene workspace (OpenAlex & Snowballing, Citation & Bibliography Chaser, Library Hygiene), 7-lamp annunciator & sidebar gateway card",
       colorDark: "#34d399",
       colorLight: "#059669",
       bgDark: "rgba(52, 211, 153, 0.14)",
@@ -3252,7 +3355,7 @@
       borderDark: "rgba(52, 211, 153, 0.48)",
       borderLight: "#6ee7b7",
       glyph: "sentinel",
-      aliases: ["taxonomy-zotero-sync-sentinel", "taxonomy-zotero-sync-sentinel-sidebar"],
+      aliases: ["taxonomy-library-sentinel-workspace", "taxonomy-zotero-sync-sentinel", "taxonomy-zotero-sync-sentinel-sidebar"],
     },
     {
       id: "obsidian-zotero-pdf-reader",
@@ -3979,7 +4082,7 @@
       layer: "L5",
       stageId: "l5-fleet",
       pillLabel: "L5 · MCP",
-      role: "33-tool zero-dependency stdio/HTTP MCP server + Manifest V3 notebooklm.google.com extension with IRB & secret scrubbing",
+      role: "35-tool / 8-resource zero-dependency stdio/HTTP MCP server + Manifest V3 notebooklm.google.com extension with IRB & secret scrubbing",
       colorDark: "#60a5fa",
       colorLight: "#1d4ed8",
       bgDark: "rgba(96, 165, 250, 0.14)",
@@ -5633,8 +5736,8 @@
     }
     if (stage.stageCode === "L0" || /frontier|sentinel|hygiene/i.test(lower)) {
       return {
-        role: "Library Hygiene & OpenAlex Living Frontier Digest",
-        what: "Bibliographic hygiene report or OpenAlex frontier literature discovery digest.",
+        role: "Library Hygiene & OpenAlex Literature Discovery Digest",
+        what: "Bibliographic hygiene report or OpenAlex literature discovery digest.",
         opensWith: "Any Markdown or plain-text reader",
         previewSnippet: preview.snippet,
       };
@@ -6324,6 +6427,8 @@
     const s = String(str == null ? "" : str)
       .replace(/[\u{1F300}-\u{1FAFF}\u{26A0}\u{26A1}\u{26D4}\u{2705}\u{2728}\u{274C}\u{FE0F}]/gu, "")
       .replace(/\s{2,}/g, " ")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
       .trim();
     if (s.length <= maxChars) return s;
     return s.slice(0, Math.max(1, maxChars - 1)).trimEnd() + "…";
@@ -6469,9 +6574,9 @@
   function renderMcpArchitectureGuideSVG(theme) {
     const p = sgPalette(theme);
     return [
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 176" width="100%" role="img" aria-label="Vault Fleet Sync and Aporia Atelier MCP 33-Tool Architecture">`,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 176" width="100%" role="img" aria-label="Vault Fleet Sync and Aporia Atelier MCP 35-Tool Architecture">`,
       `<rect x="1" y="1" width="758" height="174" rx="11" fill="${p.bg}" stroke="${p.bd}"/>`,
-      `<text x="18" y="23" font-family="${p.mono}" font-size="9.8" font-weight="800" letter-spacing="0.07em" fill="${p.teal}">L5 MULTI-VAULT FLEET MATRIX &amp; APORIA ATELIER MCP (33 TOOLS · 6 RESOURCES · 6 PROMPTS)</text>`,
+      `<text x="18" y="23" font-family="${p.mono}" font-size="9.8" font-weight="800" letter-spacing="0.07em" fill="${p.teal}">L5 MULTI-VAULT FLEET MATRIX &amp; APORIA ATELIER MCP (35 TOOLS · 8 RESOURCES · 6 PROMPTS)</text>`,
       // Step 1: AI Clients
       `<g class="aa-sguide-svg-step" data-guide-step="1">`,
       `<rect x="18" y="34" width="166" height="126" rx="9" fill="${p.card}" stroke="${p.indigo}" stroke-width="1.4"/>`,
@@ -6485,13 +6590,13 @@
       `<text x="29" y="148" font-family="${p.font}" font-size="9.2" fill="${p.muted}">JSON-RPC stdio / loopback</text>`,
       `</g>`,
       `<line x1="186" y1="97" x2="212" y2="97" stroke="${p.indigo}" stroke-width="1.8"/><polygon points="214,97 207,93 207,101" fill="${p.indigo}"/>`,
-      // Step 2: MCP Security & 33 Tools
+      // Step 2: MCP Security & 35 Tools
       `<g class="aa-sguide-svg-step" data-guide-step="2">`,
       `<rect x="216" y="34" width="204" height="126" rx="9" fill="${p.card}" stroke="${p.violet}" stroke-width="1.5"/>`,
       `<text x="228" y="53" font-family="${p.font}" font-size="11" font-weight="700" fill="${p.fg}">2. aporia-atelier-mcp</text>`,
       `<text x="228" y="70" font-family="${p.font}" font-size="9.6" fill="${p.muted}">Python 3.10+ stdlib · 0 pip deps</text>`,
       `<rect x="228" y="78" width="180" height="22" rx="5" fill="${p.cardAlt}" stroke="${p.violet}"/>`,
-      `<text x="318" y="92.5" text-anchor="middle" font-family="${p.mono}" font-size="9.2" font-weight="700" fill="${p.violet}">16 Zotero + 7 NLM + 10 Suite</text>`,
+      `<text x="318" y="92.5" text-anchor="middle" font-family="${p.mono}" font-size="9.2" font-weight="700" fill="${p.violet}">16 Zotero + 7 NLM + 12 Suite</text>`,
       `<rect x="228" y="105" width="180" height="22" rx="5" fill="${p.cardAlt}" stroke="${p.emerald}"/>`,
       `<text x="318" y="119.5" text-anchor="middle" font-family="${p.mono}" font-size="9" font-weight="700" fill="${p.emerald}">Fail-Closed IRB &amp; Key Scrub</text>`,
       `<text x="228" y="146" font-family="${p.mono}" font-size="8.8" fill="${p.muted}">aporia://suite/chronicle</text>`,
@@ -6509,7 +6614,7 @@
       `<g class="aa-sguide-svg-step" data-guide-step="4">`,
       `<rect x="454" y="102" width="138" height="58" rx="8" fill="${p.card}" stroke="${p.teal}" stroke-width="1.3"/>`,
       `<text x="464" y="120" font-family="${p.font}" font-size="10.4" font-weight="700" fill="${p.fg}">4. Vault Fleet Sync</text>`,
-      `<text x="464" y="135" font-family="${p.font}" font-size="9.2" fill="${p.muted}">5 Suite Channels +</text>`,
+      `<text x="464" y="135" font-family="${p.font}" font-size="9.2" fill="${p.muted}">7 Suite Channels +</text>`,
       `<text x="464" y="148" font-family="${p.mono}" font-size="8.8" fill="${p.teal}">AES-256-GCM 0600</text>`,
       `<rect x="604" y="34" width="138" height="126" rx="9" fill="${p.cardAlt}" stroke="${p.emerald}" stroke-width="1.3"/>`,
       `<text x="615" y="53" font-family="${p.font}" font-size="10.4" font-weight="700" fill="${p.fg}">Isolated Vaults</text>`,
@@ -6824,7 +6929,7 @@
 
     // Archetype 6: Collision-Free 6-Level Subcode Hierarchy Tree & Zing Strip
     if (arch === "subcode-hierarchy") {
-      const exTag = d.exampleChip || "#theory/authenticity/adjuvant";
+      const exTag = d.exampleChip || "#theory/cognition/scaffolding";
       const pillBg = p.isLight ? "#ede9fe" : "#241944";
       return [
         `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 182" width="100%" role="img" aria-label="${hdr}">`,
@@ -6836,9 +6941,9 @@
         `<text x="29" y="52" font-family="${p.font}" font-size="10.8" font-weight="700" fill="${p.fg}">1. Inductive 6-Level Subcode Tree</text>`,
         `<path d="M36 66V116M36 82H52M36 100H52M52 100V116H68" fill="none" stroke="${p.violet}" stroke-width="1.5" stroke-linecap="round"/>`,
         `<text x="42" y="69" font-family="${p.mono}" font-size="9.1" font-weight="700" fill="${p.fg}">#theory (42)</text>`,
-        `<text x="57" y="85" font-family="${p.mono}" font-size="8.9" fill="${p.fg}">/authenticity (27)</text>`,
-        `<text x="57" y="103" font-family="${p.mono}" font-size="8.9" fill="${p.muted}">/indexical-cue (15)</text>`,
-        `<text x="73" y="119" font-family="${p.mono}" font-size="8.9" font-weight="700" fill="${p.violet}">/adjuvant (12)</text>`,
+        `<text x="57" y="85" font-family="${p.mono}" font-size="8.9" fill="${p.fg}">/cognition (27)</text>`,
+        `<text x="57" y="103" font-family="${p.mono}" font-size="8.9" fill="${p.muted}">/working-memory (15)</text>`,
+        `<text x="73" y="119" font-family="${p.mono}" font-size="8.9" font-weight="700" fill="${p.violet}">/scaffolding (12)</text>`,
         `<rect x="28" y="132" width="236" height="24" rx="12" fill="${pillBg}" stroke="${p.violet}" stroke-width="1.1"/>`,
         `<text x="146" y="147.5" text-anchor="middle" font-family="${p.mono}" font-size="9.2" font-weight="700" fill="${p.violet}">${escapeXml(sgClip(exTag, 33))}</text>`,
         `</g>`,
@@ -6887,9 +6992,9 @@
         `<rect x="18" y="34" width="250" height="134" rx="8.5" fill="${p.card}" stroke="${p.cyan}" stroke-width="1.4"/>`,
         `<text x="29" y="52" font-family="${p.font}" font-size="10.8" font-weight="700" fill="${p.fg}">${escapeXml(sgClip(d.diffTitle || "1. Dry-Run Preview Diff (<5ms)", 30))}</text>`,
         `<rect x="29" y="62" width="228" height="24" rx="5" fill="${p.rose}" fill-opacity="0.13" stroke="${p.rose}"/>`,
-        `<text x="37" y="77.5" font-family="${p.mono}" font-size="8.6" fill="${p.rose}">- ${escapeXml(sgClip(d.beforeText || "#authenticity/cue (18 hits)", 31))}</text>`,
+        `<text x="37" y="77.5" font-family="${p.mono}" font-size="8.6" fill="${p.rose}">- ${escapeXml(sgClip(d.beforeText || "#cognition/cue (18 hits)", 31))}</text>`,
         `<rect x="29" y="92" width="228" height="24" rx="5" fill="${p.emerald}" fill-opacity="0.14" stroke="${p.emerald}"/>`,
-        `<text x="37" y="107.5" font-family="${p.mono}" font-size="8.6" fill="${p.emerald}">+ ${escapeXml(sgClip(d.afterText || "#theory/authenticity/cue", 31))}</text>`,
+        `<text x="37" y="107.5" font-family="${p.mono}" font-size="8.6" fill="${p.emerald}">+ ${escapeXml(sgClip(d.afterText || "#theory/cognition/cue", 31))}</text>`,
         `<text x="29" y="136" font-family="${p.font}" font-size="9.1" fill="${p.muted}">${escapeXml(sgClip(d.diffFoot1 || "Skips YAML & fenced code blocks;", 34))}</text>`,
         `<text x="29" y="150" font-family="${p.font}" font-size="9.1" fill="${p.muted}">${escapeXml(sgClip(d.diffFoot2 || "Apply stays locked until previewed.", 34))}</text>`,
         `</g>`,
@@ -7211,7 +7316,7 @@
   const _GUIDE_STAGE_FALLBACK = {
     "zotero-desk": { stageId: "l0", title: "Zotero Desk — Visual Studio Guide" },
     "template-studio": { stageId: "l0", title: "Visual Import Template Studio — Guide" },
-    "library-sentinel": { stageId: "l0", title: "Library Sentinel — Hygiene Guide" },
+    "library-sentinel": { stageId: "l0", title: "Library Sentinel — Literature Discovery & Hygiene Guide" },
     "taxonomy-notetaker": { stageId: "l1", title: "Taxonomy Note-Taker — Coding Studio Guide" },
     "taxonomy-digest": { stageId: "l1", title: "Interactive Taxonomy Digest — Guide" },
     "nested-tag-tree": { stageId: "l1", title: "Nested Tag Tree Explorer — Guide" },
@@ -7303,8 +7408,8 @@
       id: "zotero-desk",
       stageId: "l0",
       pluginIdObsidian: "taxonomy-zotero-sync",
-      title: "Zotero Desk — Visual Library, Living Frontier, Reader & 2-Way Sync Guide",
-      subtitle: "Zero-cloud local Zotero 7–11 bridge (:23119), single-row Avionics tabs (Library, Search, Living Frontier, Dual-PDF, E-Ink, Hygiene, Migration), Dual-Open [⧉] pop-out parity, in-tab PDF coding, Template Studio, and 7-channel Library Sentinel.",
+      title: "Zotero Desk — 5-Tab Visual Library, Reader, UV Skim & 2-Way Sync Guide",
+      subtitle: "Zero-cloud local Zotero 7–11 bridge (:23119 cross-host Obsidian ⇄ Zotero session, 📌 Follow-Up & aporia-uv-lens.json sync), 5-tab Avionics bar (Library, Search & Loupe, Dual-PDF, E-Ink, Migration), Zotero Desktop 2-Document ⚖️ Dual-PDF parity, 📊 PRISMA 2020 Flow Diagram SVG Lightbox, 🕳️ Missing From Collection co-citation ranker, 📂 Screen .ris / .bib / .nbib sandbox, Split PDF / ⧉ Pop-Out PDF & [↗ Web | ⧉] Article Browsers, and Template Studio.",
       methodsNote: "Bibliographic metadata, PDF attachments, and citekey records were synchronized locally between Zotero 7–11 and Obsidian Markdown notes using surgical sync-zone delimiters and audited for APA 7 title hygiene prior to coding.",
       tabs: [
         {
@@ -7326,7 +7431,7 @@
               tone: "red",
               bullets: [
                 "Switch seamlessly across Personal Library, Group Libraries, Saved Searches, Duplicate Items, Unfiled Items, Retracted Items, and Trash in the unified `COLLECTIONS` header (right-click for `+ New Collection`, `+ New Subcollection`, `Rename`, `Delete`, or `Copy Collection Bibliography`); click or hover `Apps ▾` for the floating `L0 → L5` companion bar.",
-                "The right-sidebar `ZOTERO INSPECTOR` houses a **`4-Lamp` Source Readiness Annunciator** (`LIT NOTE`, `PDF FILE`, `HIGHLIGHT`, `DOI`), a 2-deck Quick-Launch Keypad (`Copy Cite`), inline `✎` bibliographic `Info` / `Creators` / `Abstract` editing, `+ Standalone Note`, a 10-segment + `5-LED` Provenance drawer, and 4-key Annotation cards."
+                "The right-sidebar `ZOTERO INSPECTOR` (alongside the emerald Shield sidebar launcher for **Library Sentinel**) houses a **`4-Lamp` Source Readiness Annunciator** (`LIT NOTE`, `PDF FILE`, `HIGHLIGHT`, `DOI`), portable 4-channel **`UV Skim` Optical Lens** abstract highlighting, a collapsible **`Literature Discovery`** section (`🎯 Study Seeds`, `🔗 Cited By`, `📚 References`, `Open in Library Sentinel ↗`), a 2-deck Quick-Launch Keypad (`Copy Cite`), inline `✎` bibliographic `Info` / `Creators` / `Abstract` editing, `+ Standalone Note`, a 10-segment + `5-LED` Provenance drawer, and 4-key Annotation cards."
               ]
             },
             {
@@ -7376,22 +7481,22 @@
           cards: [
             {
               step: 1,
-              tag: "PDF Stage",
-              heading: "9-Slot Highlighting, Underlines & Eye-Safe Themes",
+              tag: "PDF & UV Skim",
+              heading: "9-Slot Coding, 4-Channel `UV Skim` Lens & `6px` Radar Tick Rail",
               tone: "cyan",
               bullets: [
-                "Select PDF text and press `Alt+1..9` (or use the hover re-slot bar) to apply semantic highlights, colored underlines, sticky notes, or figure area crops.",
-                "Cycle `Aa` paper themes (`Auto`, `Snow`, `Sepia`, `Dark`, `OLED Black`) engineered to eliminate harsh white glare on light-sensitive eyes."
+                "Select PDF text and press `Alt+1..9` (or use the hover selection bar for semantic highlights, colored underlines, sticky notes, figure crops, **`🧭 Discover`**, **`🔎 Chase`**, or **`📚 Harvest Refs`**).",
+                "Toggle the portable 4-channel **`UV Skim` Optical Lens** (`Query/Seed`, `Active Study`, `Methods & N=`, `IMRaD Landmarks`, `🎨 Colors` 8-swatch studio, `+ Term` chips in `aporia-uv-lens.json`) for fluorescent letter-only skimming with a **`6px` right-edge Radar Tick Rail** + `‹ / ›` hit jumper across 5 eye-safe `Aa` paper themes (`Auto`, `Snow`, `Sepia`, `Dark`, `OLED Black`)."
               ]
             },
             {
               step: 2,
-              tag: "Dual-PDF",
-              heading: "Side-by-Side Dual-PDF Dialectical Comparison",
+              tag: "Split & Browser",
+              heading: "`⚖️ Dual-PDF` (Obsidian & Zotero), `Split PDF`, `⧉ Pop-Out PDF` & `[↗ Web | ⧉]`",
               tone: "violet",
               bullets: [
-                "Open **Dual-PDF** from the single-row workspace bar to inspect two papers side-by-side while comparing methods, conflicting findings, or lineage revisions, with Dual-Open (`[Open Note | ⧉]` & `[Open PDF | ⧉]`) pop-out window parity.",
-                "Emit paired verbatim quote cards anchored to both source citekeys and printed page numbers."
+                "Open **Dual-PDF** in Obsidian (or Zotero Desktop's matching 2-Document **`⚖️ Dual-PDF`** Side-by-Side Comparison Stage) to compare conflicting papers side-by-side, pair **`Split PDF`** directly beside `Citation & Bibliography Chaser`, or float **`⧉ Pop-Out PDF`** onto a second monitor.",
+                "Click joined **`[↗ Web | ⧉]`** or **`[🏛️ Library Proxy | ⧉]`** to open publisher pages directly inside an in-app Obsidian Article Browser Window (preserving university SSO sessions) and emit paired verbatim quote cards."
               ]
             },
             {
@@ -7545,55 +7650,55 @@
         {
           id: "sentinel-hygiene",
           aliases: ["sentinel", "hygiene", "frontier", "living-frontier", "chaser"],
-          label: "5 · Living Frontier & Hygiene",
+          label: "5 · Literature Discovery & Sentinel",
           dotDark: "#34d399",
           dotLight: "#047857",
-          kicker: "TAB 5 · OPENALEX LIVING FRONTIER · 1–25 BATCH CITATION CHASER · 7-CHANNEL HYGIENE",
+          kicker: "TAB 5 · LIBRARY SENTINEL WORKSPACE · OPENALEX & SNOWBALLING · CITATION CHASER · HYGIENE",
           badge: "Shared sentinel-core.js",
-          title: "Living Frontier Discovery, Batch Citation Chaser & 7-Channel Sentinel Hygiene",
-          summary: "Discover & snowball OpenAlex literature into 3-Mode Personal/Shared `_Frontier_Inbox` collections, batch-harvest 1–25 PDF/note bibliography entries, and audit APA 7 titles, preprints, tags, and PDF filenames.",
+          title: "Companion Library Sentinel: PRISMA 2020 SVG, Missing Co-Citations, .ris/.bib Sandbox & Hygiene",
+          summary: "Launch the standalone 3-tab Library Sentinel workspace (synced live across Obsidian ⇄ Zotero over `:23119`) to record Namable Research Sessions (`● SESSION: <Name> ▾` + **`📊 PRISMA 2020 Flow Diagram`** SVG Lightbox + 5-section `[📄 Report | ⧉]` + `▶ Triage Session (N)`), rank **`🕳️ Missing From Collection`** co-citations (`Cited by K/N`), pre-screen **`📂 Screen .ris / .bib / .nbib`** files at `$0.00` with embedded-abstract `UV Skim`, chase references across 6 engines + OpenAIRE, manage the persistent `📌 Follow-Up` Queue, and run deep Library Hygiene.",
           diagram: {
             archetype: "gauge-meters",
             tone: "emerald",
-            header: "OBSIDIAN LIVING FRONTIER + BATCH CITATION CHASER + 7-CHANNEL SENTINEL HYGIENE",
+            header: "LIBRARY SENTINEL: PRISMA 2020 SVG + CO-CITATION GAPS + .RIS/.BIB SANDBOX + HYGIENE",
             score: 96,
             gaugeLabel: "HYGIENE SCORE",
-            gaugeSub: "1:1 Zotero Sentinel Parity",
+            gaugeSub: "1:1 :23119 Cross-Host Sync",
             bars: [
-              { label: "Living Frontier: 🎯 Study Seeds + Cited By / References Snowball", val: "_Frontier_Inbox Intake", pct: 0.96, tone: "cyan" },
-              { label: "Batch Citation Chaser (1–25 Refs · Offline @citekey Dedup)", val: "OA PDF + dc:relation", pct: 0.94, tone: "emerald" },
-              { label: "APA 7 Sentence-Case, Preprint Upgrades & #Tag Case Merger", val: "Dry-Run Before/After", pct: 0.92, tone: "violet" },
-              { label: "Study Chronicle Cohort Staleness Watch (Auto / On / Off)", val: "6 Regression Checks", pct: 1.0, tone: "amber" },
+              { label: "Namable Sessions (● SESSION ▾), 📊 PRISMA 2020 SVG & ▶ Triage Session (N)", val: "Slate · Light · Paper", pct: 0.97, tone: "cyan" },
+              { label: "🕳️ Missing From Collection (Cited by K/N) & 📂 Screen .ris/.bib/.nbib", val: "$0.00 UV Pre-Screen", pct: 0.95, tone: "emerald" },
+              { label: "6-Engine Chaser + OpenAIRE + :23119 Session / 📌 Follow-Up / UV Sync", val: "$0 Live PDF Arrival", pct: 0.94, tone: "violet" },
+              { label: "Hygiene: Broken-Link Relinker, Scanned-PDF OCR & Fuzzy/Auto-Tag Cleaner", val: "Dry-Run Safe", pct: 1.0, tone: "amber" },
             ],
           },
           cards: [
             {
               step: 1,
-              tag: "Living Frontier",
-              heading: "OpenAlex 🎯 Study Seeds, Bidirectional Snowballing & 3-Mode _Frontier_Inbox",
+              tag: "PRISMA & Gaps",
+              heading: "`● SESSION ▾`, `📊 PRISMA 2020 Flow Diagram`, `🕳️ Missing From Collection` & `.ris/.bib` Sandbox",
               tone: "cyan",
               bullets: [
-                "Open the top-level **Living Frontier** tab (or right-sidebar **Library Sentinel** mode) to query OpenAlex via 1-click **`🎯 Study Seeds`** (from armed Research Objectives) or run **Forward (`🔗 Cited By`)** and **Backward (`📚 References`)** snowballing on any paper.",
-                "Inspect reconstructed abstracts, OA Readiness Annunciator badges, and repository-spam filtering, then stage imports into any Personal or Shared Group **`_Frontier_Inbox`** via the 3-Mode Destination Browser with OA PDFs & APA 7 titles."
+                "Open **Library Sentinel** (`1 · OpenAlex & Snowballing`) to run **Search OpenAlex**, **`🎯 Study Seeds`**, **`🔗 Cited By` / `📚 References`**, **`🕳️ Missing From Collection`** Co-Citation Frequency Ranker (`Cited by K/N`), or **`📂 Screen .ris / .bib / .nbib`** Pre-Import Screening Sandbox (`$0.00` duplicate check + embedded-abstract `UV Skim`).",
+                "Open the **`📊 PRISMA 2020 Flow Diagram`** SVG Lightbox (`Slate | Light | Paper` themes; `.svg`, `2× .png`, `.md`, and `🎁 Share Kit` exports), record 4-reason **`✕ Skip`** exclusions, export 5-section **`[📄 Report | ⧉]`** notes, or click **`▶ Triage Session (N)`**."
               ]
             },
             {
               step: 2,
-              tag: "Batch Chaser",
-              heading: "1–25 Multi-Reference Bibliography Chaser (`🔍 Chase Citations`)",
+              tag: "6-Engine & :23119",
+              heading: "6-Engine Citation Chaser, `Split PDF` & `:23119` Cross-Host Session / Follow-Up Sync",
               tone: "emerald",
               bullets: [
-                "Highlight `1–25` references inside Zotero Desk's in-tab PDF Reader (`🔍 Chase Citations`) or any Markdown note and right-click → **Chase Cited Reference(s)…**.",
-                "`parseBibliographyBlock` heals wrapped PDF line-break DOIs & strips running headers, flags `$0.00` offline `✓ IN LIBRARY (@citekey)` hits, and runs **`Verify All New (N)`** + batch import with bidirectional **`📎 Use Citing Paper: @citekey`** `dc:relation` links."
+                "Pair **`Split PDF`** (or **`⧉ Pop-Out PDF`** / Zotero **`⚖️ Dual-PDF`**) directly beside `2 · Citation & Bibliography Chaser` (`🧭 Discover` · `🔎 Chase Selection` · `📚 Harvest Refs`), verifying unowned references across a **6-engine fallback + OpenAIRE OA waterfall**.",
+                "Active Discovery Sessions, **`📌 Follow-Up`** items (`🔒 Needs PDF`, `📕 Book / ILL`, `🔎 Verify`, `⏳ Skim Later`), and **`aporia-uv-lens.json`** sync live between Obsidian and Zotero over `:23119`, with `$0.00` PDF arrival detection (`✓ PDF Now in Library`), **`[🏛️ Library Proxy | ⧉]`** SSO Browsers, and **`📋 Copy ILL Request`**."
               ]
             },
             {
               step: 3,
-              tag: "7-Channel Hygiene",
-              heading: "6-Lamp Annunciator, APA 7 Linter, Preprints, Tags & PDF Filenames",
+              tag: "Deep Hygiene",
+              heading: "Broken Linked-File Relinker, Scanned-PDF `ocrmypdf`/Vision Pre-Flight & Fuzzy/Auto-Tag Cleaner",
               tone: "violet",
               bullets: [
-                "Audit `My Library` or any 3-Mode Personal/Shared collection scope 100% offline (`$0.00`) across APA 7 title casing, 5-server preprint upgrades (`arXiv`/`bioRxiv`/`medRxiv`/`PsyArXiv`/`SSRN`), missing PDFs, duplicates, `#tag` case collisions, and opaque publisher filenames (`1-s2.0-*`), with Dual-Open (`[Open PDF | ⧉]`) row actions."
+                "Audit `My Library` or any 3-Mode Personal/Shared collection scope 100% offline (`$0.00`) in `3 · Library Hygiene` across APA 7 title casing, 5-server preprint upgrades, **Broken Linked-File Dry-Run Relinker**, **Scanned/No-Text PDF `ocrmypdf`/Vision Pre-Flight**, **Fuzzy Tag & Publisher Auto-Tag (`type=1`) Bulk Cleaner**, missing PDFs, duplicates, and opaque publisher filenames (`1-s2.0-*`)."
               ]
             },
             {
@@ -7606,7 +7711,7 @@
               ]
             }
           ],
-          tip: "Click the emerald Shield icon in the Suite Companion Dock (or run 'Zotero Desk: Open Living Frontier') to jump straight into Living Frontier or dock Library Sentinel in Obsidian's right sidebar."
+          tip: "Click the emerald Shield icon in the Suite Companion Dock (or run 'Zotero Desk: Open Library Sentinel — Literature Discovery & Hygiene') to open the 3-tab Library Sentinel main-pane workspace or dock its gateway card in Obsidian's right sidebar."
         },
         {
           id: "migration-shortcuts",
@@ -7967,53 +8072,53 @@
       stageId: "l0-sentinel",
       pluginIdObsidian: "taxonomy-zotero-sync",
       pluginIdZotero: "zotero-library-sentinel@asstrole",
-      title: "Library Sentinel — 7-Channel Hygiene, Living Frontier & Batch Chaser Guide",
-      subtitle: "100% offline 7-channel bibliographic hygiene, APA 7 sentence-case previewer, preprint-to-journal upgrades, OpenAlex Living Frontier bidirectional snowballing, 3-Mode Personal/Shared _Frontier_Inbox intake, 1–25 Batch Citation Chaser, and Study Chronicle staleness watch.",
-      methodsNote: "Library records were audited prior to synthesis for duplicate entries, missing DOIs/PDFs, tag case consistency, APA 7 title sentence casing, and published peer-reviewed replacements for preprints.",
+      title: "Library Sentinel — Literature Discovery, PRISMA 2020, UV Skim & Hygiene Guide",
+      subtitle: "Unified 3-tab cockpit (1 · OpenAlex, 🕳️ Missing From Collection & 📂 Screen .ris/.bib/.nbib Sandbox; 2 · 6-Engine Citation & Bibliography Chaser with Split PDF / ⧉ Pop-Out PDF / Zotero ⚖️ Dual-PDF & [↗ Web | ⧉] Article Browsers; 3 · Library Hygiene with Broken Linked-File Dry-Run Relinker, Scanned/No-Text PDF ocrmypdf/Vision Pre-Flight & Fuzzy/Auto-Tag Bulk Cleaner), 📊 PRISMA 2020 Flow Diagram SVG Lightbox (Slate | Light | Paper, .svg / 2× .png / .md / 🎁 Share Kit), Portable 4-Channel UV Skim Lens, and :23119 Obsidian ⇄ Zotero Session / 📌 Follow-Up / UV-Lens Sync.",
+      methodsNote: "Library discovery sessions, PRISMA screening exclusions, follow-up retrieval queues, and bibliographic records were logged and audited locally prior to coding for duplicate entries, missing DOIs/PDFs, tag case consistency, APA 7 title sentence casing, and published peer-reviewed replacements for preprints.",
       tabs: [
         {
           id: "hygiene-overview",
           aliases: ["anatomy", "overview", "summary", "hygiene"],
-          label: "1 · Offline Hygiene & Score",
+          label: "1 · 3-Tab Cockpit & UV Skim",
           dotDark: "#34d399",
           dotLight: "#047857",
-          kicker: "TAB 1 · 100% LOCAL HYGIENE SWEEP · BOUNDED 0–100 SCORE · OBSIDIAN & ZOTERO PARITY",
+          kicker: "TAB 1 · UNIFIED 3-TAB COCKPIT · 4-CHANNEL UV SKIM LENS · 7 FAULT-CHANNEL LAMPS",
           badge: "$0.00 · Zero Auto-HTTP",
-          title: "Instant Offline Library Hygiene Sweep & Bounded 0–100 Score",
-          summary: "Scan your entire Zotero library or any target collection locally in milliseconds — zero automatic network requests ever fire until you explicitly opt into an online lookup.",
+          title: "Unified 3-Tab Library Sentinel Cockpit, Portable `UV Skim` Lens & Hygiene Score",
+          summary: "Work across 3 primary console tabs in Zotero and Obsidian (`1 · OpenAlex & Snowballing` + `🕳️ Missing From Collection` + `📂 Screen .ris / .bib / .nbib`, `2 · Citation & Bibliography Chaser` with `Split PDF` / `⧉ Pop-Out PDF` / Zotero `⚖️ Dual-PDF`, and `3 · Library Hygiene`), illuminated by the portable 4-channel **`UV Skim` Optical Lens** (`aporia-uv-lens.json`) and synced live over `:23119` — with zero automatic external network calls.",
           diagram: {
             archetype: "gauge-meters",
             tone: "emerald",
-            header: "OFFLINE HYGIENE ENGINE (SHARED SENTINEL-CORE.JS ACROSS ZOTERO & OBSIDIAN)",
+            header: "UNIFIED 3-TAB SENTINEL + PRISMA 2020 SVG + :23119 SYNC + DEEP HYGIENE",
             score: 94,
             gaugeLabel: "HYGIENE SCORE",
             gaugeSub: "Zero Silent Network Calls",
             bars: [
-              { label: "APA 7 Title Casing & Missing DOI / Date Metadata", val: "100% Local Regex", pct: 0.92, tone: "emerald" },
-              { label: "Missing PDF Attachments & Duplicate Item Groups", val: "Async Plural Scan", pct: 0.88, tone: "cyan" },
-              { label: "Case-Colliding #Tags & Opaque Publisher Filenames", val: "Dry-Run Normalize", pct: 0.95, tone: "violet" },
-              { label: "Read-Only Group Library Guards & Preview-First Fixes", val: "Non-Destructive", pct: 1.0, tone: "amber" },
+              { label: "Portable 4-Channel UV Skim Lens + :23119 Obsidian ⇄ Zotero Sync", val: "6 Suite Surfaces", pct: 0.96, tone: "cyan" },
+              { label: "Namable Sessions (● SESSION ▾), 📊 PRISMA 2020 SVG & ▶ Triage Session", val: "Slate · Light · Paper", pct: 0.95, tone: "emerald" },
+              { label: "🕳️ Missing From Collection (Cited K/N) & 📂 Screen .ris/.bib/.nbib", val: "$0.00 UV Pre-Screen", pct: 0.95, tone: "violet" },
+              { label: "Hygiene: APA 7, Broken Links, Scanned PDFs, Fuzzy/Auto Tags & Dupes", val: "Dry-Run Safe", pct: 1.0, tone: "amber" },
             ],
           },
           cards: [
             {
               step: 1,
               tag: "Dual Host",
-              heading: "1:1 Parity Across Zotero Desktop & Obsidian Zotero Desk",
+              heading: "1:1 3-Tab Parity, Zotero `⚖️ Dual-PDF` Stage & `:23119` Cross-Host Sync",
               tone: "emerald",
               bullets: [
-                "Runs the exact same byte-identical `sentinel-core.js` engine in Zotero (`Tools → Library Sentinel` + Item-Pane card) and Obsidian (`Zotero Desk → Hygiene / Living Frontier` + right-sidebar **Library Sentinel**), with Dual-Open (`[Open PDF | ⧉]`) standalone Reader pop-out clusters on Hygiene & Duplicate rows.",
-                "Target `My Library`, any Personal or Shared Group collection via the **3-Mode Scope Browser** (`Search · Tree · Recent`), or load the `$0.00` `Sample Hygiene Demo`, then export via `📋 Copy Report` or latched `🎁 Share Kit`."
+                "Runs the byte-identical `sentinel-core.js` engine in Zotero (`Tools → Library Sentinel` + Item-Pane card + Zotero Desktop 2-Document **`⚖️ Dual-PDF`** Side-by-Side Comparison Stage) and Obsidian (emerald Shield sidebar launcher or `[Ⓐ]` Orb), syncing sessions, **`📌 Follow-Up`** queues, and **`aporia-uv-lens.json`** live over `:23119`.",
+                "Target `My Library`, any Personal or Shared Group collection via the **3-Mode Scope Browser** (`Search · Tree · Recent`), or load the `$0.00` `Sample Hygiene Demo`, then export via **`📊 PRISMA 2020 Flow Diagram`**, `[📄 Report | ⧉]`, or latched `🎁 Share Kit`."
               ]
             },
             {
               step: 2,
-              tag: "Privacy Rule",
-              heading: "Strict Zero-Automatic-Network Guarantee",
+              tag: "UV Skim Lens",
+              heading: "Portable 4-Channel `UV Skim` Optical Lens (`aporia-uv-lens.json`)",
               tone: "cyan",
               bullets: [
-                "Opening Library Sentinel or running a Hygiene Sweep performs **zero** internet requests.",
-                "Crossref, OpenAlex, and Unpaywall are queried **only** when you explicitly click *Check Published Upgrades* or *Search Citation Chaser*."
+                "Highlights fluorescent letter-only tokens (zero heavy background block fill) across **4 toggleable channels**: **`Query/Seed`**, **`Active Study`**, **`Methods & N=`**, and **`IMRaD Landmarks`**, customizable via the **`🎨 Colors` 8-swatch studio** and **`+ Term`** chips.",
+                "Syncs portably via `aporia-uv-lens.json` across Sentinel abstracts, Zotero & Obsidian PDF Readers (**`6px` right-edge Radar Tick Rail** + **`‹ / ›`** hit jumper), **`Zotero Inspector`**, **`Research Radar`**, **`Qualitative Studio`**, and **`Taxonomy Note-Taker`**."
               ]
             },
             {
@@ -8028,12 +8133,12 @@
             },
             {
               step: 4,
-              tag: "6-Lamp Card",
-              heading: "6-Lamp Avionics Hardware Annunciator & Item-Tree Hygiene Column",
+              tag: "Deep Hygiene",
+              heading: "Fault-Channel Lamps, Broken-Link Relinker, Scanned-PDF Pre-Flight & Tag Cleaner",
               tone: "amber",
               bullets: [
-                "Both the Zotero **Library Sentinel** Item-Pane card and Obsidian right sidebar display an **`N/6 CLEAN`** 6-segment readiness meter + **`3×2` interactive LEDs** (`APA 7`, `VENUE`, `FULL TEXT`, `DOI`, `CITEKEY`, `PDF FILE`) plus a live amber tag-collision fault strip.",
-                "Click lamps for 1-click APA 7 Case Fix, OpenAlex OA Upgrade, Copy `@citekey`, or Clean PDF Rename (`1-s2.0-*` Elsevier / arXiv opaque filenames) alongside the memoized Zotero **Hygiene** tree column."
+                "Inside `3 · Library Hygiene`, clickable fault-channel lamps and a **`$0.00` live filter bar** isolate findings across APA 7 Titles, Preprints, Missing PDFs, **Broken Linked-File Dry-Run Relinker**, **Scanned/No-Text PDF `ocrmypdf`/Vision Pre-Flight**, Metadata Gaps, Duplicates, **Fuzzy Tag & Publisher Auto-Tag (`type=1`) Bulk Cleaner**, and PDF Filenames.",
+                "Click lamps for 1-click APA 7 Case Fix, Dry-Run Attachment Relink, `ocrmypdf` / Vision Pre-Flight, Fuzzy/Publisher Tag Cleanup, OpenAlex OA Upgrade, or Clean PDF Rename (`1-s2.0-*`)."
               ]
             }
           ],
@@ -8079,7 +8184,7 @@
               heading: "Why Naive Lowercasing Breaks Scholarly Titles",
               tone: "cyan",
               bullets: [
-                "Ordinary lowercase scripts mangle `AI`, `NFT`, `IRB`, `COVID-19`, `Bayesian`, `Markov`, `fMRI`, and hyphenated compounds.",
+                "Ordinary lowercase scripts mangle `AI`, `LLM`, `IRB`, `COVID-19`, `Bayesian`, `Markov`, `fMRI`, and hyphenated compounds.",
                 "`toApa7SentenceCase` preserves all-caps acronyms, mixed-case brand/gene tokens (`iOS`, `mRNA`, `pH`), Roman numerals, and curated scholarly proper nouns."
               ]
             },
@@ -8117,101 +8222,99 @@
         },
         {
           id: "preprints-frontier",
-          aliases: ["recipes", "preprints", "frontier"],
-          label: "3 · Preprints & Living Frontier",
+          aliases: ["recipes", "preprints", "frontier", "discovery", "openalex"],
+          label: "3 · OpenAlex, Sessions & Skip",
           dotDark: "#a78bfa",
           dotLight: "#5b21b6",
-          kicker: "TAB 3 · ARXIV / BIORXIV / PSYARXIV / SSRN UPGRADES · LIVING FRONTIER CHECKLIST",
-          badge: "Opt-In Crossref & OpenAlex",
-          title: "Upgrading Preprints to Peer-Reviewed Publications & Living Frontier",
-          summary: "Detect arXiv, bioRxiv, medRxiv, PsyArXiv, and SSRN preprints in your library and check whether a peer-reviewed journal version has been published — without losing existing PDF annotations.",
+          kicker: "TAB 3 · 1 · OPENALEX & SNOWBALLING · FWCI & ✓ PEER-REVIEWED · ✕ SKIP · ● SESSION ▾",
+          badge: "▶ Triage Session (N)",
+          title: "OpenAlex, `🕳️ Missing From Collection`, `📂 Screen .ris / .bib / .nbib` & Preprint Upgrades",
+          summary: "Run topic searches, `🎯 Study Seeds`, Forward/Backward snowballing, **`🕳️ Missing From Collection`** co-citation frequency ranking (`Cited by K/N`), and **`📂 Screen .ris / .bib / .nbib`** pre-import sandbox screening (`$0.00` duplicate check + embedded-abstract `UV Skim`) — logged to `● SESSION: <Name> ▾` with **`📊 PRISMA 2020 Flow Diagram`** export.",
           diagram: {
             archetype: "four-step-flow",
             tone: "violet",
-            header: "PREPRINT DETECTION → OPT-IN CROSSREF / OPENALEX CHECK → NON-DESTRUCTIVE UPGRADE",
+            header: "OPENALEX & CO-CITATION GAPS → 📂 .RIS/.BIB SANDBOX → 📊 PRISMA 2020 → ▶ TRIAGE",
             stages: [
-              { kicker: "DETECT", title: "5 Preprint Servers", line1: "arXiv · bioRxiv · medRxiv", line2: "PsyArXiv · SSRN repositories", pill: "100% Offline Scan", tone: "amber" },
-              { kicker: "OPT-IN LOOKUP", title: "Crossref + OpenAlex", line1: "Slash-safe DOI & title", line2: "confidence matching", pill: "User-Initiated Only", tone: "cyan" },
-              { kicker: "SAFE UPGRADE", title: "Metadata Promotion", line1: "Updates Journal, Vol,", line2: "Pages, Year & new DOI", pill: "PDF & Notes Intact", tone: "emerald" },
-              { kicker: "FRONTIER .MD", title: "Living Frontier", line1: "Exports Markdown watch", line2: "checklist for reviews", pill: "Chronicle Synced", tone: "violet" },
+              { kicker: "CO-CITATION GAPS", title: "🕳️ Missing (Cited K/N)", line1: "Ranks unowned pillars", line2: "co-cited across cohort", pill: "Journal · Year · FWCI", tone: "violet" },
+              { kicker: "PRE-IMPORT SCREEN", title: "📂 .ris / .bib / .nbib", line1: "$0.00 duplicate check", line2: "+ abstract UV Skim", pill: "✕ Skip PRISMA Memory", tone: "amber" },
+              { kicker: "SAFE UPGRADE", title: "5 Preprint Servers", line1: "arXiv · bioRxiv · SSRN", line2: "promoted to journal DOI", pill: "PDF & Notes Intact", tone: "cyan" },
+              { kicker: "PRISMA & L0→L2", title: "📊 PRISMA 2020 SVG", line1: "Slate · Light · Paper", line2: "& ▶ Triage Session (N)", pill: ".svg · 2× .png · .md", tone: "emerald" },
             ],
-            footerText: "Upgrading a preprint preserves its Zotero item key, attachments, PDF highlights, and Obsidian zotero-key link!",
+            footerText: "Screen .ris/.bib/.nbib exports at $0.00 before importing so zero junk records pollute your Zotero library!",
           },
           cards: [
             {
               step: 1,
-              tag: "Detection",
-              heading: "Instant Local Preprint Identification",
-              tone: "amber",
+              tag: "Co-Citation & FWCI",
+              heading: "OpenAlex, `🕳️ Missing From Collection` (`Cited by K/N`) & `✓ PEER-REVIEWED`",
+              tone: "violet",
               bullets: [
-                "`detectPreprintSource` identifies preprints across `arXiv`, `bioRxiv`, `medRxiv`, `PsyArXiv`, and `SSRN` from DOIs (`10.48550/arXiv...`, `10.1101/...`), URLs, Extra fields, and repository names.",
-                "Lists all un-upgraded preprints immediately in the **Preprints** tab."
+                "Open **`1 · OpenAlex & Snowballing`** for topic queries, **`🎯 Study Seeds`**, **`🔗 Cited By` / `📚 References`**, or click **`🕳️ Missing From Collection`** to rank unowned foundational works co-cited most frequently across any Zotero Collection or Vault Folder (**`Cited by K/N`** cohort frequency pills).",
+                "Result cards surface **`Journal · Year · FWCI`**, **`✓ PEER-REVIEWED`** corner badges, portable 4-channel **`UV Skim`** abstract highlighting, and joined **`[↗ Web | ⧉]`** / **`[🏛️ Library Proxy | ⧉]`** In-App Article Browser openers."
               ]
             },
             {
               step: 2,
-              tag: "Verification",
-              heading: "High-Confidence Peer-Reviewed Candidate Matching",
-              tone: "cyan",
+              tag: "Sandbox & PRISMA",
+              heading: "`📂 Screen .ris / .bib / .nbib` Sandbox, `📊 PRISMA 2020` & `▶ Triage Session (N)`",
+              tone: "emerald",
               bullets: [
-                "Click *Check Published Upgrades* to query Crossref `is-preprint-of` relations and OpenAlex work lineages.",
-                "Scores author overlap, title similarity, and publication venue so false-positive matches are filtered out."
+                "Click **`📂 Screen .ris / .bib / .nbib`** to load Scopus, Web of Science, PubMed (`.nbib`), or PsycINFO exports into a pre-import screening sandbox with **`$0.00` library duplicate checks**, embedded-abstract **`UV Skim`**, and 4-reason **`✕ Skip`** exclusions before importing only keepers.",
+                "Open the **`📊 PRISMA 2020 Flow Diagram`** SVG Lightbox (`Slate | Light | Paper` themes; `.svg`, `2× .png`, `.md`, and `🎁 Share Kit` exports), save 5-section **`[📄 Report | ⧉]`** notes, or click **`▶ Triage Session (N)`**."
               ]
             },
             {
               step: 3,
-              tag: "Zero Data Loss",
-              heading: "Non-Destructive In-Place Item Upgrade",
-              tone: "emerald",
+              tag: "Preprint Detect",
+              heading: "5-Server Preprint Detection & High-Confidence Crossref/OpenAlex Verification",
+              tone: "amber",
               bullets: [
-                "Promotes the existing Zotero item in place (`journalArticle`, journal title, volume, issue, pages, published year, and journal DOI) while preserving the original preprint ID in `Extra`.",
-                "All existing PDF highlights, child notes, collections, and Obsidian `zotero-key` links remain 100% intact."
+                "`detectPreprintSource` identifies `arXiv`, `bioRxiv`, `medRxiv`, `PsyArXiv`, and `SSRN` items offline in `3 · Library Hygiene`, and *Check Published Upgrades* verifies peer-reviewed journal replacements via Crossref `is-preprint-of` and OpenAlex lineages."
               ]
             },
             {
               step: 4,
-              tag: "Living Frontier",
-              heading: "3-Way OpenAlex Living Frontier & 3-Mode _Frontier_Inbox Intake",
-              tone: "violet",
+              tag: "Zero Data Loss",
+              heading: "Non-Destructive In-Place Preprint Promotion",
+              tone: "cyan",
               bullets: [
-                "Open **Living Frontier** (top-level tab in Zotero Desk, right-sidebar Sentinel mode, or Teal console rocker in Zotero Library Sentinel) to query OpenAlex via 1-click **`🎯 Study Seeds`** (from armed Research Objectives) or run **Forward (`🔗 Cited By`)** and **Backward (`📚 References`)** citation snowballing from any paper.",
-                "Preview reconstructed abstracts locally, filter repository/dataset spam, inspect the **OA Readiness Annunciator**, and import into any Personal or Shared Group **`_Frontier_Inbox`** via the 3-Mode Destination Browser (`Search · Tree · Recent`) with OA PDFs, APA 7 sentence-case titles, and optional 1-click `▶ Triage` handoff."
+                "Upgrades the Zotero item in place (`journalArticle`, venue, volume/issue/pages, year, journal DOI) while preserving the preprint ID in `Extra` and keeping all PDF highlights, child notes, and Obsidian `zotero-key` links 100% intact."
               ]
             }
           ],
-          tip: "Citation Provenance (L4) also flags superseded preprints before manuscript submission — upgrading them here in Library Sentinel resolves those warnings upstream."
+          tip: "Click Tab 6 ('Sessions, Proxy & Follow-Up') above for a complete walkthrough of Namable Sessions, 5-section PRISMA reports, and the persistent 📌 Follow-Up & Library Proxy Queue."
         },
         {
           id: "tags-filenames-dupes",
           aliases: ["tags", "filenames", "duplicates", "missingpdf", "missing-pdf"],
-          label: "4 · Tags, Filenames & Duplicates",
+          label: "4 · Tags, Links, OCR & Duplicates",
           dotDark: "#2dd4bf",
           dotLight: "#0f766e",
-          kicker: "TAB 4 · #TAG CASE COLLISIONS · PDF FILENAME NORMALIZER · DUPLICATE & MISSING-PDF AUDIT",
-          badge: "Collision-Guarded",
-          title: "Resolving Tag Case Drift, Messy PDF Filenames, Duplicates & Missing PDFs",
-          summary: "Clean up `#llm` vs. `#LLM` tag fragmentation, cryptic publisher PDF filenames, duplicate bibliographic imports, and items missing full-text PDF attachments.",
+          kicker: "TAB 4 · FUZZY & AUTO-TAG (TYPE=1) CLEANER · BROKEN-LINK RELINKER · SCANNED-PDF OCR PRE-FLIGHT",
+          badge: "Dry-Run Collision-Guarded",
+          title: "Fuzzy & Auto-Tag Cleanup, Broken Linked-File Relinker, Scanned-PDF Pre-Flight & Duplicates",
+          summary: "Clean up `#llm`/`#LLM` case collisions, fuzzy near-duplicate tags, noisy publisher auto-tags (`type=1`), broken linked-file paths, scanned/no-text PDFs needing `ocrmypdf` or Vision OCR, and duplicate records.",
           diagram: {
             archetype: "four-step-flow",
             tone: "teal",
-            header: "TAG CASE MERGER · PDF FILENAME LINTER · DUPLICATE GROUPS · MISSING PDF AUDIT",
+            header: "FUZZY & AUTO-TAG CLEANER · BROKEN-LINK RELINKER · SCANNED-PDF OCR · DUPLICATES",
             stages: [
-              { kicker: "TAG DRIFT", title: "#llm + #LLM → #LLM", line1: "Finds case-only variants", line2: "splitting tag trees", pill: "1-Click Safe Merge", tone: "violet" },
+              { kicker: "TAG CLEANER", title: "Case · Fuzzy · type=1", line1: "Merges near-dupes &", line2: "strips publisher bloat", pill: "Preview-First Bulk", tone: "violet" },
               { kicker: "FILENAMES", title: "Readable PDF Names", line1: "s41586-025.pdf →", line2: "Lim (2026) - Title.pdf", pill: "OS-Safe Characters", tone: "teal" },
-              { kicker: "DUPLICATES", title: "DOI & Title Clusters", line1: "Groups exact DOI &", line2: "normalized title twins", pill: "Jump to Zotero Dupes", tone: "amber" },
-              { kicker: "MISSING PDF", title: "Full-Text Readiness", line1: "Flags citeable items", line2: "lacking PDF attachments", pill: "Pre-Triage Gate", tone: "red" },
+              { kicker: "BROKEN LINKS", title: "Dry-Run Relinker", line1: "Re-roots moved OS/NAS", line2: "linked PDF paths safely", pill: "Zero Blind Writes", tone: "amber" },
+              { kicker: "SCANNED PDFS", title: "ocrmypdf / Vision", line1: "Flags <45-char scans", line2: "before L2/L4 runs", pill: "Pre-Triage Gate", tone: "red" },
             ],
-            footerText: "Unified counts match 1:1 across Zotero Library Sentinel, Zotero Desk Hygiene, and Study Chronicle L0.",
+            footerText: "Handyman in Command Center deep-links straight into Broken-Link Relinker & Scanned-PDF OCR Pre-Flight!",
           },
           cards: [
             {
               step: 1,
-              tag: "Tag Collisions",
-              heading: "Eliminate Case-Variant Tag Fragmentation",
+              tag: "Tag Hygiene",
+              heading: "Case Collisions, Fuzzy Tag Merger & Publisher Auto-Tag (`type=1`) Bulk Cleaner",
               tone: "violet",
               bullets: [
-                "`detectTagCaseCollisions` groups tags differing only in letter case (e.g., `#Methodology/IRR` vs. `#methodology/irr`) and displays exact item counts per variant.",
-                "Merge variants into your chosen canonical spelling in 1 click so **Nested Tag Tree**, **Qualitative Studio**, and **Constellation** never split a concept."
+                "Groups case-only variants (`#Methodology/IRR` vs. `#methodology/irr`) and fuzzy near-duplicate tags (singular/plural, hyphen/space drift) with exact item counts for 1-click canonical merging.",
+                "Isolates noisy database/publisher automatic subject tags (**`type=1`**) so you can bulk-purge uncurated keyword clutter without touching researcher-authored manual tags (`type=0`) or `#tier`/`#prisma`/`#stance` tags."
               ]
             },
             {
@@ -8236,11 +8339,12 @@
             },
             {
               step: 4,
-              tag: "Missing PDFs",
-              heading: "Pre-Triage Missing-PDF Readiness Check",
+              tag: "Links & OCR",
+              heading: "Broken Linked-File Dry-Run Relinker, Scanned-PDF `ocrmypdf` Pre-Flight & Missing PDFs",
               tone: "red",
               bullets: [
-                "Highlights regular bibliography items that have metadata only (or linked URLs without local PDFs) so you can attach full text before running **Taxonomy Triage** (`L2`)."
+                "**Broken Linked-File Dry-Run Relinker:** previews old-prefix → new-root path rewrites and verifies target files exist on disk before relinking moved OS/NAS PDFs.",
+                "**Scanned/No-Text PDF Pre-Flight & Missing PDFs:** flags image-only scans (`< 45` chars across `>= 2` pages) with 1-click **`ocrmypdf`** command / **Taxonomy Triage** Vision guidance alongside items missing full-text PDFs."
               ]
             }
           ],
@@ -8248,54 +8352,55 @@
         },
         {
           id: "chaser-chronicle",
-          aliases: ["chaser", "citation-chaser", "syntax", "chronicle"],
-          label: "5 · Citation Chaser & Stale Watch",
+          aliases: ["chaser", "citation-chaser", "syntax", "chronicle", "split-pdf", "article-browser"],
+          label: "5 · 6-Engine Chaser & Split PDF",
           dotDark: "#fbbf24",
           dotLight: "#b45309",
-          kicker: "TAB 5 · IN-READER CITATION CHASER · DC:RELATION LINKS · STUDY CHRONICLE STALE WATCH",
-          badge: "Right-Click in PDF Reader",
-          title: "In-Reader Citation Chaser, Open-Access PDF Import & Chronicle Stale Watch",
-          summary: "Highlight any bibliography entry right inside Zotero's PDF Reader to resolve its DOI, attach an Open-Access PDF, link bidirectional `dc:relation`, and keep Study Chronicle lights accurate.",
+          kicker: "TAB 5 · 6-ENGINE CITATION CHASER + OPENAIRE · SPLIT PDF & ⧉ POP-OUT · [↗ WEB | ⧉]",
+          badge: "6-Engine + Split PDF",
+          title: "6-Engine Citation Chaser, `Split PDF` / `⧉ Pop-Out PDF` & In-App Article Browsers",
+          summary: "Pair a live `Split PDF` Reader (or second-monitor `⧉ Pop-Out PDF`) directly beside `2 · Citation & Bibliography Chaser` (`🧭 Discover` · `🔎 Chase Selection` · `📚 Harvest Refs`), resolve references across a 6-engine + OpenAIRE waterfall, and open publisher pages in `[↗ Web | ⧉]` In-App Article Browsers.",
           diagram: {
             archetype: "four-step-flow",
             tone: "amber",
-            header: "PDF READER SELECTION → CITATION CHASER → OA PDF + DC:RELATION → CHRONICLE WATCH",
+            header: "SPLIT PDF / 📚 HARVEST REFS → 6-ENGINE + OPENAIRE CHASER → [↗ WEB | ⧉] & IMPORT",
             stages: [
-              { kicker: "PDF READER", title: "Select Reference", line1: "Right-click 12+ chars:", line2: "Chase Cited Reference…", pill: "Zotero 7–11 Safe", tone: "cyan" },
-              { kicker: "RESOLVE", title: "Crossref + Unpaywall", line1: "Extracts DOI, arXiv,", line2: "authors, year & venue", pill: "Live Parse Chips", tone: "violet" },
-              { kicker: "IMPORT + LINK", title: "OA PDF & dc:relation", line1: "Imports item + OA PDF", line2: "& links citing <-> cited", pill: "Gold Graph Edge", tone: "emerald" },
-              { kicker: "CHRONICLE", title: "Auto / On / Off Watch", line1: "Flags 🟠 stale stages", line2: "when cohort changes", pill: "6 Hygiene Triggers", tone: "amber" },
+              { kicker: "SPLIT & POP-OUT", title: "Split PDF · ⧉ Pop-Out", line1: "Live PDF beside Chaser:", line2: "🧭 Discover · 🔎 Chase", pill: "6px UV Tick Rail", tone: "cyan" },
+              { kicker: "6-ENGINE RESOLVE", title: "6 Engines + OpenAIRE", line1: "Crossref · OpenAlex · S2", line2: "EuropePMC · PubMed · OA", pill: "✓ PEER-REVIEWED", tone: "violet" },
+              { kicker: "IN-APP BROWSER", title: "[↗ Web | ⧉] · Proxy", line1: "Opens publisher pages", line2: "keeping campus SSO live", pill: "Auto-Queue Missing PDF", tone: "emerald" },
+              { kicker: "CHRONICLE", title: "2-Way Undo & Watch", line1: "✓ Imported ↔ Trash +", line2: "🟠 stale cohort watch", pill: "dc:relation Lineage", tone: "amber" },
             ],
-            footerText: "Bidirectional dc:relation links harvested automatically by L3 Taxonomy Constellation as Gold lineage edges!",
+            footerText: "Bidirectional dc:relation links feed L3 Taxonomy Constellation as Gold lineage edges!",
           },
           cards: [
             {
               step: 1,
-              tag: "In-Reader & Batch",
-              heading: "Right-Click 1–25 References Inside Obsidian or Zotero PDF Readers",
+              tag: "Split & Dual-PDF",
+              heading: "`Split PDF`, `⧉ Pop-Out PDF`, Zotero `⚖️ Dual-PDF` Stage & Whole-File Harvester",
               tone: "cyan",
               bullets: [
-                "Select one reference or an entire multi-line bibliography block (`1–25` entries) inside Zotero's PDF Reader, Zotero Desk's in-tab PDF Reader (`🔍 Chase Citations`), or any Obsidian Markdown note and right-click → **Chase Cited Reference(s)…**.",
-                "`parseBibliographyBlock` heals wrapped PDF line-break DOIs (`10.1038/\\ns41586...`) and strips ALL-CAPS running headers / `Page X of Y` footers automatically, flags `$0.00` offline `✓ IN LIBRARY (@citekey)` matches immediately, and runs 1-click **Verify All New (N)** + **Batch Import**."
+                "Toggle **`Split PDF`** inside `2 · Citation & Bibliography Chaser` to pair a live PDF Reader directly beside chased references (with **`🧭 Discover`**, **`🔎 Chase Selection`**, **`📚 Harvest Refs`**, and the **`6px` UV Skim Radar Tick Rail**), float **`⧉ Pop-Out PDF`**, or open Zotero Desktop's 2-Document **`⚖️ Dual-PDF`** Side-by-Side Comparison Stage.",
+                "Computes `$0.00` offline **`Cited N× in text`** frequency, heals wrapped PDF line-break DOIs, and lights up **`✓ IN LIBRARY (@citekey)`** PDF/Note/Tier badges immediately."
               ]
             },
             {
               step: 2,
-              tag: "OA + Relation",
-              heading: "3-Mode _Frontier_Inbox Intake, Latched OA/APA Rockers & Citing Link",
-              tone: "emerald",
+              tag: "6-Engine + OA",
+              heading: "6-Engine Verification Fallback, OpenAIRE Waterfall & `[↗ Web | ⧉]` Browsers",
+              tone: "violet",
               bullets: [
-                "Target any Personal or Shared Group **`_Frontier_Inbox`** collection, arm the rectangular LED rockers (**`● Attach OA PDF ON`** & **`● APA 7 Title ON`**), and lock the citing parent via **`📎 Use Citing Paper: @citekey`** to write bidirectional `dc:relation` lineage links on import.",
-                "Already in your library? Sentinel marks existing `@citekey` items offline before any network lookup so duplicates are never created."
+                "Resolves unowned citations across a resilient **6-engine cascade** (Crossref, OpenAlex, Semantic Scholar, Europe PMC, PubMed/NCBI, and OpenCitations/DataCite) plus an **OpenAIRE / Unpaywall OA full-text waterfall**, surfacing **`Journal · Year · FWCI`** and **`✓ PEER-REVIEWED`** corner badges.",
+                "Click joined **`[↗ Web | ⧉]`** or **`[🏛️ Library Proxy | ⧉]`** on any card to open the publisher landing page directly inside an Obsidian or Zotero **In-App Article Browser Window** that preserves university SSO login sessions."
               ]
             },
             {
               step: 3,
-              tag: "Constellation",
-              heading: "Feeds Layer 3 Constellation Snowballing & Gold Edges",
-              tone: "violet",
+              tag: "Routing & Undo",
+              heading: "3-Mode Broadcast Import, 2-Way Trash Undo & Auto-Queue Missing PDFs",
+              tone: "emerald",
               bullets: [
-                "Bidirectional `dc:relation` links created by Citation Chaser are automatically harvested by **Taxonomy Constellation** (`L3`) as explicit scholarly lineage edges."
+                "Route single or multi-checked (`[✓]`) imports across **3-Mode Collection / Vault Folder** destinations with **`🏷️ + Tag`**, **`📎 Use Citing Paper: @citekey`** bidirectional `dc:relation` links (harvested by **Taxonomy Constellation** `L3`), and 2-way **`✓ Imported`** Trash Undo.",
+                "With **`[● Auto-Queue Imports Missing PDF | ON]`**, newly imported items whose PDF could not be attached automatically enroll into the persistent **`📌 Follow-Up`** queue."
               ]
             },
             {
@@ -8309,6 +8414,72 @@
             }
           ],
           tip: "In Command Center → Study Chronicle, keep Sentinel Staleness Watch on 'Auto' (default) to monitor your active study continuously while keeping archived studies quiet."
+        },
+        {
+          id: "sessions-followup",
+          aliases: ["followup", "follow-up", "follow-up-queue", "sessions", "session-report", "proxy", "uv-skim", "uv"],
+          label: "6 · Sessions, PRISMA 2020 & Follow-Up",
+          dotDark: "#38bdf8",
+          dotLight: "#0284c7",
+          kicker: "TAB 6 · ● SESSION ▾ · 📊 PRISMA 2020 SVG LIGHTBOX · :23119 SYNC · 📌 FOLLOW-UP & PROXY",
+          badge: ":23119 Cross-Host Sync",
+          title: "Namable Sessions, `📊 PRISMA 2020 Flow Diagram`, `:23119` Cross-Host Sync & `📌 Follow-Up`",
+          summary: "Record reproducible PRISMA discovery sessions with zero extra clicks, export publication-ready **`📊 PRISMA 2020 Flow Diagram`** SVGs/PNGs, sync sessions, `📌 Follow-Up` queues, and `UV Skim` lenses live across Obsidian ⇄ Zotero over `:23119`, and hand off cohorts to `Taxonomy Triage`.",
+          diagram: {
+            archetype: "four-step-flow",
+            tone: "cyan",
+            header: "● SESSION ▾ → 📊 PRISMA 2020 SVG LIGHTBOX → ▶ TRIAGE → :23119 📌 FOLLOW-UP & PROXY",
+            stages: [
+              { kicker: "ZERO-CLICK LOG", title: "● SESSION: <Name> ▾", line1: "Logs queries, hops, .ris", line2: "screens, skips & adds", pill: ":23119 Cross-Host Sync", tone: "cyan" },
+              { kicker: "PRISMA 2020", title: "📊 Flow SVG + Report", line1: "Slate · Light · Paper", line2: ".svg · 2× .png · .md", pill: "🎁 Share Kit Ready", tone: "violet" },
+              { kicker: "L0 → L2 BRIDGE", title: "▶ Triage Session (N)", line1: "1-click cohort handoff", line2: "into Taxonomy Triage", pill: "Chronicle L0 PRISMA", tone: "emerald" },
+              { kicker: "FOLLOW-UP & SSO", title: "📌 Queue + 🏛️ Proxy", line1: "4 buckets · $0 live PDF", line2: "arrival · ILL slip copy", pill: "Obsidian ⇄ Zotero Sync", tone: "amber" },
+            ],
+            footerText: "Sessions, 📌 Follow-Up items, and aporia-uv-lens.json stay synchronized across Obsidian ⇄ Zotero over :23119!",
+          },
+          cards: [
+            {
+              step: 1,
+              tag: "Namable Sessions",
+              heading: "`● SESSION: <Name> ▾` & `:23119` Cross-Host Session / UV-Lens Sync",
+              tone: "cyan",
+              bullets: [
+                "Create, rename, or switch **Namable Research Sessions** from **`● SESSION: <Name> ▾`** — every OpenAlex query, `🎯 Study Seed`, `🕳️ Missing From Collection` run, `📂 Screen .ris / .bib / .nbib` pass, snowball hop, **`✕ Skip`** reason, and import is recorded automatically and synced across Obsidian ⇄ Zotero over `:23119`.",
+                "Undoing an import via **`✓ Imported`** (2-way Zotero/Vault Trash Undo) removes that paper from the session's imported roster automatically so PRISMA counts stay exact."
+              ]
+            },
+            {
+              step: 2,
+              tag: "PRISMA 2020 & L2",
+              heading: "`📊 PRISMA 2020 Flow Diagram` SVG Lightbox, `[📄 Report | ⧉]` & `▶ Triage Session (N)`",
+              tone: "emerald",
+              bullets: [
+                "Click **`📊 PRISMA 2020`** (in Sentinel or on Study Chronicle's `L0` stage card) to open the **PRISMA 2020 Flow Diagram SVG Lightbox** with **`Slate | Light | Paper`** theme switcher and 1-click **`.svg`**, **`2× .png`**, **`.md`**, and **`🎁 Share Kit`** exports alongside the 5-section **`[📄 Report | ⧉]`** report.",
+                "Click **`▶ Triage Session (N)`** to hand the active session's imported cohort straight into Layer 2 **Taxonomy Triage** (feeding Study Chronicle's `L0` PRISMA 2020 Methods Appendix)."
+              ]
+            },
+            {
+              step: 3,
+              tag: "📌 Follow-Up Queue",
+              heading: "Persistent Cross-Session `📌 Follow-Up` Queue & `$0.00` PDF Arrival Detection",
+              tone: "amber",
+              bullets: [
+                "Keep **`[● Auto-Queue Imports Missing PDF | ON]`** armed (or click **`📌 + Follow-Up`** on any Sentinel or **Citation Provenance** card) to track items across **4 retrieval categories**: **`🔒 Needs PDF`**, **`📕 Book / ILL`**, **`🔎 Verify`**, and **`⏳ Skim Later`**.",
+                "As soon as a full-text PDF arrives in Zotero or your Vault, the queue detects it live at `$0.00` offline and illuminates **`✓ PDF Now in Library (@citekey)`** for 1-click completion."
+              ]
+            },
+            {
+              step: 4,
+              tag: "Proxy & ILL",
+              heading: "`[🏛️ Library Proxy | ⧉]` In-App SSO Browser & `📋 Copy ILL Request`",
+              tone: "violet",
+              bullets: [
+                "Configure your university library EZproxy / OpenAthens prefix once in the `📌 Follow-Up` header or Settings to unlock **`[🏛️ Library Proxy | ⧉]`** — opening publisher pages inside an in-app Obsidian or Zotero **Article Browser Window** that preserves campus SSO cookies.",
+                "For print monographs or unsubscribed journals, click **`📋 Copy ILL Request`** to copy a clean citation + DOI/ISBN interlibrary-loan request slip."
+              ]
+            }
+          ],
+          tip: "Use the persistent 📌 Follow-Up badge in the Sentinel header (or Citation Provenance's '📌 + Follow-Up' action) so no paywalled article or ILL monograph ever slips through the cracks."
         }
       ]
     };
@@ -8326,7 +8497,7 @@
       pluginIdObsidian: "taxonomy-notetaker",
       pluginIdZotero: "zotero-taxonomy-notetaker@asstrole",
       title: "Taxonomy Note-Taker — 9-Slot Semantic Coding Studio Guide",
-      subtitle: "Keyboard-first 9-slot 3-mode coding palette, dockable marathon edge rail, 6-level inductive #subcode chips, WCAG 2.1 AA/AAA contrast auditor, dry-run batch recolor, and 2-way Obsidian ↔ Zotero fidelity.",
+      subtitle: "Keyboard-first 9-slot 3-mode coding palette, Zotero 11 Note Editor 🧭 Discover · 🔎 Chase floating selection bar + paper-level 🔗 Snowball / 📚 Harvest Refs / 📌 Follow-Up actions, zero-mutation CSS.highlights UV Skim, dockable marathon edge rail, 6-level inductive #subcode chips, WCAG 2.1 AA/AAA contrast auditor, and 2-way Obsidian ↔ Zotero fidelity.",
       methodsNote: "Primary texts and literature notes were close-read and coded using a 9-category semantic color taxonomy paired with hierarchical inductive subcode tags and source page anchors.",
       tabs: [
         {
@@ -8363,21 +8534,22 @@
             },
             {
               step: 3,
-              tag: "Dock Modes",
-              heading: "Floating Selection Bar vs. Left / Right Edge Rail",
+              tag: "Dock & Sentinel",
+              heading: "Floating Selection Bar (`🧭 Discover · 🔎 Chase`) vs. Left / Right Edge Rail",
               tone: "violet",
               bullets: [
-                "Use **Floating Bar** for distraction-free popups on selection (or summon at cursor via `Alt+P` / `Ctrl+Shift+Click`).",
+                "Use **Floating Bar** for distraction-free popups on selection (`Alt+P` / `Ctrl+Shift+Click`), including Zotero 11 Note Editor's **`🧭 Discover · 🔎 Chase`** selection pivots plus paper-level **`🔗 Snowball`**, **`📚 Harvest Refs`**, and **`📌 Follow-Up`** handoffs into **Library Sentinel**.",
                 "Switch to **Left Edge Rail** or **Right Edge Rail** during marathon coding sessions — scroller gutter padding adjusts automatically so prose is never covered."
               ]
             },
             {
               step: 4,
-              tag: "Rapid Brushes",
-              heading: "Repeat Last Style & Sticky Format Painter",
+              tag: "Brushes & UV Skim",
+              heading: "Repeat Last Style, Sticky Format Painter & Zero-Mutation `UV Skim`",
               tone: "emerald",
               bullets: [
-                "Press `Alt+R` to repeat your last slot + mode in one keystroke, or arm `Alt+Shift+R` (**Sticky Format Painter**) to code consecutive passages by selecting with the mouse."
+                "Press `Alt+R` to repeat your last slot + mode in one keystroke, or arm `Alt+Shift+R` (**Sticky Format Painter**) to code consecutive passages by selecting with the mouse.",
+                "Toggle the portable 4-channel **`UV Skim` Optical Lens** (`aporia-uv-lens.json`) to illuminate uncoded prose via `CSS.highlights` with `0` bytes mutated in `.md` files or Zotero SQLite notes."
               ]
             }
           ],
@@ -8397,7 +8569,7 @@
             archetype: "subcode-hierarchy",
             tone: "violet",
             header: "DEDUCTIVE 9-SLOT COLOR × INDUCTIVE 6-LEVEL #SUBCODE TREE × ORTHOGONAL AI ZING",
-            exampleChip: "#theory/authenticity/adjuvant",
+            exampleChip: "#theory/cognition/scaffolding",
             step2Title: "2. Deductive × Inductive",
             step2Line1: "Macro Slot 5 (Theory)",
             step2Line2: "+ Micro #subcode chip",
@@ -8421,7 +8593,7 @@
               heading: "6-Level Hierarchical Inductive Subcodes",
               tone: "violet",
               bullets: [
-                "Click `#` on the palette/rail to attach nested subcodes like `#theory/authenticity/adjuvant` or `#methods::sampling::purposive` (up to 6 levels deep).",
+                "Click `#` on the palette/rail to attach nested subcodes like `#theory/cognition/scaffolding` or `#methods::sampling::purposive` (up to 6 levels deep).",
                 "Autocomplete suggests existing vault/library subcodes so terminology stays consistent across hundreds of notes."
               ]
             },
@@ -8487,7 +8659,7 @@
               heading: "5-Tier Scholarly Term Pronunciation Engine",
               tone: "fuchsia",
               bullets: [
-                "Click `🔊` on unfamiliar scholarly, philosophical, or taxonomic headwords (*epoché*, *aporia*, *verisimilitude*, Latin binomials) for crisp audio playback.",
+                "Click `🔊` on unfamiliar scholarly, philosophical, or taxonomic headwords (*epoché*, *aporia*, *heuristics*, Latin binomials) for crisp audio playback.",
                 "Uses a bounded 50-entry LRU cache with automatic `URL.revokeObjectURL()` memory cleanup."
               ]
             },
@@ -8630,12 +8802,12 @@
             },
             {
               step: 2,
-              tag: "2-Way Bridge",
-              heading: "Lossless Obsidian MD ↔ Zotero ProseMirror HTML",
+              tag: "2-Way & Sentinel",
+              heading: "Lossless Obsidian MD ↔ Zotero HTML & Note-Editor Sentinel Pivots",
               tone: "emerald",
               bullets: [
-                "Preserves all 9 semantic color slots, colored underlines, `#subcode` chips, Markdown tables, nested blockquotes, `data-obsidian-path`, and `zotero://open-pdf/` page links across 2-way sync and copy/paste.",
-                "Strips unsafe scripts/handlers automatically for strict XSS safety."
+                "Preserves all 9 semantic color slots, colored underlines, `#subcode` chips, Markdown tables, nested blockquotes, `data-obsidian-path`, and `zotero://open-pdf/` page links across 2-way sync and copy/paste (with strict XSS script stripping).",
+                "In Zotero 11's ProseMirror Note Editor, highlight any concept or reference string for 1-click **`🧭 Discover · 🔎 Chase`**, or trigger paper-level **`🔗 Snowball`**, **`📚 Harvest Refs`**, and **`📌 Follow-Up`** directly into **Library Sentinel**."
               ]
             },
             {
@@ -8957,8 +9129,8 @@
             header: "FLAT TAGS → NORMALIZED / & :: TREE → UNIQUE SUBTREE ROLLUP COUNTS → DRAGGABLE SPLIT",
             exampleChip: "methods/qualitative/phenomenology",
             step2Title: "2. / & :: Unified",
-            step2Line1: "theory/aura &",
-            step2Line2: "theory::aura align",
+            step2Line1: "theory/load &",
+            step2Line2: "theory::load align",
             step2Pill: "All vs. Nested Only",
             step2Foot: "Instant live filter",
             step3Title: "3. Unique Rollup",
@@ -8979,7 +9151,7 @@
               heading: "Slash (/) and Double-Colon (::) Taxonomies",
               tone: "violet",
               bullets: [
-                "Tags such as `methods/phenomenology/epoche` or `theory::authenticity::indexical` automatically nest under expandable parent branches with L-shaped visual branch guides.",
+                "Tags such as `methods/phenomenology/epoche` or `theory::cognition::working-memory` automatically nest under expandable parent branches with L-shaped visual branch guides.",
                 "Toggle **All** vs. **Nested** on the violet `HIERARCHY & MATCH` track to focus purely on structured multi-level taxonomies."
               ]
             },
@@ -9050,7 +9222,7 @@
               heading: "AND Mode to Spot Method × Theory Intersections",
               tone: "emerald",
               bullets: [
-                "Flip to `AND` mode to find works tagged in **every** selected subtree (for example, `theory/authenticity` **AND** `methods/ethnography`) — or confirm a true literature gap when the intersection returns `0` works!"
+                "Flip to `AND` mode to find works tagged in **every** selected subtree (for example, `theory/cognition` **AND** `methods/ethnography`) — or confirm a true literature gap when the intersection returns `0` works!"
               ]
             },
             {
@@ -9226,7 +9398,7 @@
       pluginIdObsidian: "qualitative-studio",
       pluginIdZotero: "zotero-qualitative-studio@asstrole",
       title: "Qualitative Studio — Plain-Markdown CAQDAS Visual Guide",
-      subtitle: "100% offline plain-Markdown qualitative data analysis: 6-level codebook tree, Register & Apply Code, <5ms Rename/Merge/Split diffs, reflexive memos, diarized audio/video waveforms, co-occurrence matrices, Empirical × Literature Triangulation, IRB Shield, and REFI-QDA (.qdpx / .qdc).",
+      subtitle: "100% offline plain-Markdown qualitative data analysis: 6-level codebook tree, 🧭 Search Literature & 2-way 🟣 + UV Skim (aporia-uv-lens.json), Register & Apply Code, <5ms Rename/Merge/Split diffs, reflexive memos, diarized audio/video waveforms, co-occurrence matrices, Empirical × Literature Triangulation, IRB Shield, and REFI-QDA (.qdpx / .qdc).",
       methodsNote: "Qualitative transcripts, field observations, and reflexive analytical memos were coded in plain-text Markdown with local participant pseudonymization, timestamped codebook evolution audit logging, literature triangulation, and REFI-QDA 1.0 (.qdpx) archival export.",
       tabs: [
         {
@@ -9243,7 +9415,7 @@
             archetype: "subcode-hierarchy",
             tone: "fuchsia",
             header: "PLAIN-MARKDOWN + L1 9-SLOT HIGHLIGHTS → 6-LEVEL CODEBOOK TREE → SEGMENT INSPECTOR (⧉)",
-            exampleChip: "==quote== #authenticity/cues",
+            exampleChip: "==quote== #cognition/scaffolding",
             step2Title: "2. Dual Syntax",
             step2Line1: "==excerpt== #code/sub",
             step2Line2: "& <mark hl-slot-1..9>",
@@ -9293,11 +9465,11 @@
             },
             {
               step: 4,
-              tag: "Segment Pane",
-              heading: "Refactor Actions, Live Search, #Code Chips, Copy & Dual-Open (⧉)",
+              tag: "Segment & UV",
+              heading: "Refactor, `🧭 Search Literature`, 2-Way `🟣 + UV Skim` & Dual-Open (⧉)",
               tone: "emerald",
               bullets: [
-                "With a code selected, the right header unlocks **`Rename / Merge…`**, **`Split…`**, and **`+ Memo`** above the **`CODED SEGMENTS`** search bar.",
+                "With a code selected, the right header unlocks **`Rename / Merge…`**, **`Split…`**, **`+ Memo`**, **`🧭 Search Literature`** (pivoting that `#code/theme` straight into **Library Sentinel** OpenAlex discovery), and 2-way **`🟣 + UV Skim`** (pinning or unpinning the theme in `aporia-uv-lens.json` + Transcript Reader UV mode).",
                 "Each segment card renders a left color accent, clickable `#code` filter chips, **`Copy`** (verbatim excerpt to clipboard), and **`Doc:line` + `[⧉]`** to open the source note in a tab or floating pop-out window."
               ]
             }
@@ -9343,7 +9515,7 @@
               heading: "Code Path (#parent/child) Normalization & Color Swatches",
               tone: "violet",
               bullets: [
-                "Type any hierarchical path such as `themes/trust` or `#authenticity/cues/diagnostic-vs-superficial` — leading `#` symbols and `::` separators normalize cleanly to canonical `parent/child` paths up to 6 levels deep.",
+                "Type any hierarchical path such as `themes/trust` or `#cognition/load/intrinsic-vs-extraneous` — leading `#` symbols and `::` separators normalize cleanly to canonical `parent/child` paths up to 6 levels deep.",
                 "Newly registered codes receive a deterministic high-contrast chromatic swatch in `codeDefs` so tree dots, segment borders, and waveform cue bands match."
               ]
             },
@@ -9353,7 +9525,7 @@
               heading: "1-Click Existing Code Suggestion Chips",
               tone: "cyan",
               bullets: [
-                "Below the input field, up to 18 active vault `#code` pills (`#authenticity`, `#cognition/dual-process`, `#context/lineage`) appear for 1-click selection.",
+                "Below the input field, up to 18 active vault `#code` pills (`#scaffolding`, `#cognition/dual-process`, `#context/transfer`) appear for 1-click selection.",
                 "Click an existing chip to populate the input, then either click **`Apply code`** immediately or type `/new-branch` at the end to extend that hierarchy without spelling drift."
               ]
             },
@@ -9411,7 +9583,7 @@
               tone: "cyan",
               bullets: [
                 "Open via **`Rename / Merge…`** in Tab 1 or by dragging one tree code onto another (pre-filling `Target code path`).",
-                "Keep **`Cascade rename/merge to child sub-codes`** checked to move `#authenticity/*` children under the new target path together, or uncheck it to rename only exact `#authenticity` hits."
+                "Keep **`Cascade rename/merge to child sub-codes`** checked to move `#cognition/*` children under the new target path together, or uncheck it to rename only exact `#cognition` hits."
               ]
             },
             {
@@ -9661,10 +9833,10 @@
             {
               step: 1,
               tag: "Theme & Stance",
-              heading: "Theme Dropdown (`#code (N)`) & 4 Epistemic Stance Filter Pills",
+              heading: "Theme Dropdown (`#code (N)`), `🧭 Search Literature` & 2-Way `🟣 + UV Skim`",
               tone: "fuchsia",
               bullets: [
-                "Choose **`All coded themes`** or any specific `#code (N)` branch in the top-left selector to align empirical fieldwork under that theme against your Literature Notes.",
+                "Choose **`All coded themes`** or any `#code (N)` branch to align fieldwork against your Literature Notes — and click **`🧭 Search Literature`** (especially on sparse or zero-literature themes) to launch **Library Sentinel** OpenAlex discovery or toggle 2-way **`🟣 + UV Skim`** (`aporia-uv-lens.json`).",
                 "Filter matched scholarship with **`All (N)`**, **`Confirming (N)`** (corroborating findings), **`Extending (N)`** (elaborating context/mechanism), or **`Discrepant (N)`** (negative-case and contrasting literature)."
               ]
             },
@@ -9779,8 +9951,8 @@
       stageId: "l2",
       pluginIdObsidian: "taxonomy-pdf-triage",
       pluginIdZotero: "zotero-taxonomy-triage@asstrole",
-      title: "Research Radar — Pre-Triage Alignment & Chronicle Sidebar Guide",
-      subtitle: "Compact right-sidebar & Zotero Item-Pane heads-up display: pre-triage objective alignment, 1-click Triage launch, Reading Tiers, 9-Slot × Objective matrix, and live 8-lamp Study Chronicle tracker.",
+      title: "Research Radar — Pre-Triage Alignment, UV Skim & Chronicle Sidebar Guide",
+      subtitle: "Compact right-sidebar & Zotero Item-Pane heads-up display: pre-triage objective alignment, Scanned-PDF Vision auto-switch / ocrmypdf pre-flight, portable 4-channel UV Skim Optical Lens, Discovery Session (▶ Triage Session (N)) referrals, Command Center 🔧 Handyman & L0 📊 PRISMA 2020 Study Chronicle links, Reading Tiers, and live 8-lamp tracker.",
       tabs: [
         {
           id: "active-radar",
@@ -9817,20 +9989,22 @@
             },
             {
               step: 2,
-              tag: "Pre-Triage",
-              heading: "$0.00 Pre-Triage Objective Alignment Preview",
+              tag: "Pre-Triage & UV",
+              heading: "$0.00 Objective Fit, Portable `UV Skim` Lens & Discovery Session Referrals",
               tone: "violet",
               bullets: [
-                "Even on untriaged papers, Radar scores abstract/note terms against your armed **Research Objectives** so you know whether a paper warrants a `Full Read` or `Targeted Skim`."
+                "Even on untriaged papers, Radar scores abstract/note terms against your armed **Research Objectives** and illuminates excerpts with the portable 4-channel **`UV Skim` Optical Lens** (`aporia-uv-lens.json`, shared across `Library Sentinel`, `Taxonomy Note-Taker`, and `Qualitative Studio`).",
+                "Papers handed off via **`▶ Triage Session (N)`** from **Library Sentinel** surface their originating Discovery Session referral context right inside Radar and the Triage queue."
               ]
             },
             {
               step: 3,
-              tag: "1-Click Run",
-              heading: "Upper-Right '▶ Triage This Paper' Launcher",
+              tag: "1-Click & OCR",
+              heading: "'▶ Triage This Paper' & Automatic Scanned-PDF Vision / `ocrmypdf` Pre-Flight",
               tone: "emerald",
               bullets: [
-                "Untriaged cards display **`▶ Triage This Paper`** in the upper-right corner, opening the Triage Studio pre-loaded with that exact item."
+                "Untriaged cards display **`▶ Triage This Paper`** (plus **`🔗 Cited By`** & **`📚 Harvest Refs`** Sentinel pivots), opening Triage Studio pre-loaded with that exact item.",
+                "During extraction, image-only scanned PDFs (`< 45` text chars across `>= 2` pages) automatically switch Vision-capable models into multimodal page recovery — or surface 1-click **`🔍 Run ocrmypdf in Library Sentinel`** guidance on text-only local models."
               ]
             },
             {
@@ -9956,11 +10130,11 @@
             },
             {
               step: 4,
-              tag: "Full Poster",
-              heading: "Expand Full-Screen in Command Center → Analytics",
+              tag: "Poster & Hygiene",
+              heading: "Command Center Analytics, `📊 PRISMA 2020` & `🔧 Handyman` Hygiene Deep-Links",
               tone: "cyan",
               bullets: [
-                "Click through to **Command Center → Analytics & Posters** when you want to export full-resolution matrix SVGs or PRISMA flow diagrams."
+                "Click through to **Command Center** to export full-resolution matrix SVGs, launch the **`📊 PRISMA 2020`** Flow Diagram Lightbox, or open **`🔧 Handyman`** for 1-click **`🔗 Relink in Sentinel Hygiene`** (broken linked PDFs) and **`🔍 OCR Pre-Flight in Sentinel`** (scanned/no-text PDFs)."
               ]
             }
           ],
@@ -10009,10 +10183,10 @@
             {
               step: 3,
               tag: "Click to Act",
-              heading: "1-Click Jump to Command Center → Study Chronicle",
+              heading: "1-Click Jump to Study Chronicle (`📊 PRISMA 2020` & L0 PRISMA Appendix)",
               tone: "violet",
               bullets: [
-                "Click any lamp or the tracker title to jump straight to **Command Center → 📜 Study Chronicle** to re-record stages, pin milestones, or export `.md` / Share Kit slices."
+                "Click any lamp or the tracker title to jump straight to **Command Center → 📜 Study Chronicle** to re-record stages, launch **`📊 PRISMA 2020`** from the `L0` card, copy the **`L0` PRISMA 2020 Literature Identification & Screening Methods Appendix**, or export `.md` / Share Kit slices."
               ]
             },
             {
@@ -10043,7 +10217,7 @@
       pluginIdObsidian: "taxonomy-constellation",
       pluginIdZotero: "zotero-taxonomy-constellation@asstrole",
       title: "Taxonomy Constellation — Epistemic Graph & Synthesis Guide",
-      subtitle: "100% offline cross-corpus graph synthesis across Obsidian and Zotero: Multi-Ring 9-slot paper nodes, Louvain topic clusters, UV Blacklight Swanson A-B-C bridges, Dialectical Pairs, Reviewer #2, and Panoramic Murals.",
+      subtitle: "100% offline cross-corpus graph synthesis across Obsidian and Zotero: Multi-Ring 9-slot paper nodes, Louvain topic clusters, UV Blacklight Swanson A-B-C bridges, 🧭 Fill Gap in Sentinel & 📌 + Follow-Up gap-closing handoffs, Dialectical Pairs, Reviewer #2, 2-way 🧵 + Evidence Loom Matrix staging, and Panoramic Murals.",
       methodsNote: "Cross-corpus thematic communities, dialectical contradictions, gap-to-finding closures, and structural-hole bridge candidates were mapped deterministically from page-anchored coded passages using Louvain modularity clustering and author-disjoint Swanson bridge discovery.",
       tabs: [
         {
@@ -10146,20 +10320,20 @@
             {
               step: 2,
               tag: "Swanson A-B-C",
-              heading: "Luminous Gold Dashed Swanson Structural Holes",
+              heading: "Swanson Structural Holes + 1-Click `🧭 Fill Gap in Sentinel`",
               tone: "amber",
               bullets: [
-                "`detectSwansonBridges` (`~35ms` at `N=150`) identifies uncited communities **A** and **C** connected through a shared mechanism/construct pivot **B** where zero direct citations link A to C — surfacing original dissertation hypotheses."
+                "`detectSwansonBridges` (`~35ms` at `N=150`) identifies uncited communities **A** and **C** connected through a shared mechanism/construct pivot **B** where zero direct citations link A to C — click **`🧭 Fill Gap in Sentinel`** or **`📌 + Follow-Up`** on any Swanson bridge to test whether external literature already links A and C."
               ]
             },
             {
               step: 3,
               tag: "Gap → Finding",
-              heading: "Emerald Convergence & Magenta→Green Gap Closures",
+              heading: "Emerald Convergence, Gap Closures & Slot 7 `🧭 Fill Gap in Sentinel`",
               tone: "emerald",
               bullets: [
-                "**Emerald Solid Arcs** mark independent empirical convergence.",
-                "**Magenta-to-Green Directed Arrows** trace an earlier paper's `Slot 7 Knowledge Gap` answered (or partially answered) by a later paper's `Slot 4 Empirical Finding`."
+                "**Emerald Solid Arcs** mark independent empirical convergence, while **Magenta-to-Green Directed Arrows** trace an earlier paper's `Slot 7 Knowledge Gap` answered by a later paper's `Slot 4 Empirical Finding`.",
+                "On unanswered `Slot 7` Open Knowledge Gaps, click **`🧭 Fill Gap in Sentinel`** or **`📌 + Follow-Up`** to launch a clean 3–7 term OpenAlex discovery query directly inside **Library Sentinel**."
               ]
             },
             {
@@ -10328,10 +10502,10 @@
             {
               step: 1,
               tag: "Reviewer #2",
-              heading: "Deterministic 7-Metric Literature Defense Audit",
+              heading: "7-Metric `🦉 Reviewer #2` Audit + `🧭 Fill Gap in Sentinel` & `📌 + Follow-Up`",
               tone: "emerald",
               bullets: [
-                "Click **Reviewer #2** for a `$0.00` diagnostic across recency decay, single-lab dominance, mono-method bias, unaddressed empirical contradictions, orphan gaps, sample skew, and **Layer 4 `tct_audit` retraction/provenance risk**."
+                "Click **Reviewer #2** for a `$0.00` diagnostic across recency decay, single-lab dominance, mono-method bias, unaddressed empirical contradictions, orphan `Slot 7` gaps, sample skew, and **Layer 4 `tct_audit` retraction/provenance risk** — with 1-click **`🧭 Fill Gap in Sentinel`** and **`📌 + Follow-Up`** buttons on blind-spot findings."
               ]
             },
             {
@@ -10411,10 +10585,10 @@
             {
               step: 3,
               tag: "5-Lens Matrix",
-              heading: "5-Lens Interactive Synthesis Matrix (Obsidian .base & Zotero Window)",
+              heading: "5-Lens Synthesis Matrix (`🧵 + Evidence Loom` & `🧭 Fill Gap in Sentinel`)",
               tone: "emerald",
               bullets: [
-                "Click **`⊞ Matrix`** (or `Tools → Open Synthesis Matrix` in Zotero / `Open Synthesis_Matrix.base` in Obsidian) to compare every paper across 5 lenses with a Semicircular Readiness Gauge, **2-way `#tier/*`, `#prisma/*`, `#stance/*` tag persistence**, Dual-Open (`[Open ... | ⧉]`) Passage Inspector, and `.md`/`.csv` export (click `?` inside Synthesis Matrix for its dedicated 4-tab guide)."
+                "Click **`⊞ Matrix`** (or `Tools → Open Synthesis Matrix` in Zotero / `Open Synthesis_Matrix.base` in Obsidian) to compare papers across 5 lenses with **2-way `#tier/*`, `#prisma/*`, `#stance/*` tag persistence**, **`🧭 Fill Gap in Sentinel`** on open gaps, and 2-way latched **`🧵 + Evidence Loom`** (`● ✓ In Evidence Loom`) verbatim passage staging inside Passage Inspector."
               ]
             },
             {
@@ -10445,7 +10619,7 @@
       pluginIdObsidian: "taxonomy-constellation",
       pluginIdZotero: "zotero-taxonomy-constellation@asstrole",
       title: "Synthesis Matrix — Cross-Corpus 5-Lens Evidence Table Guide",
-      subtitle: "1:1 parity across Obsidian Bases (Synthesis_Matrix.base) and Zotero 7–11's standalone Synthesis Matrix window: 4 view presets, Semicircular Readiness Gauge, live 2-way #tier / #prisma / #stance tag persistence, Dual-Open Passage Inspector, and .md / .csv / Share Kit export.",
+      subtitle: "1:1 parity across Obsidian Bases (Synthesis_Matrix.base) and Zotero 7–11's standalone Synthesis Matrix window: 4 view presets, Semicircular Readiness Gauge, live 2-way #tier / #prisma / #stance tag persistence, 🧭 Fill Gap in Sentinel & 📌 + Follow-Up gap actions, 2-way latched 🧵 + Evidence Loom passage staging, Dual-Open Passage Inspector, and .md / .csv / Share Kit export.",
       methodsNote: "Corpus records were tabulated across five analytical lenses—bibliographic provenance, research design and sample scale, 9-slot semantic evidence density, argumentative stance and open knowledge gaps, and screening/audit readiness—with two-way tag persistence and page-anchored passage inspection.",
       tabs: [
         {
@@ -10579,33 +10753,34 @@
         {
           id: "inspector-dualopen",
           aliases: ["inspector", "passages", "dual-open", "pdf"],
-          label: "3 · Passage Inspector & Dual-Open",
+          label: "3 · Passage Inspector & Evidence Loom",
           dotDark: "#38bdf8",
           dotLight: "#0284c7",
-          kicker: "TAB 3 · VERBATIM PASSAGE INSPECTOR · PRINTED PAGE OFFSETS · DUAL-OPEN [OPEN | ⧉]",
-          badge: "Zero Unverified Claims",
-          title: "Drilling Into Verbatim 9-Slot Passages With Dual-Open Pop-Out Parity",
-          summary: "Every cell in the Synthesis Matrix stays anchored to character-exact primary text: click any row, 9-slot chromatic segment, or gap counter to inspect verbatim quotes and jump straight to the source PDF page.",
+          kicker: "TAB 3 · VERBATIM PASSAGE INSPECTOR · 2-WAY 🧵 + EVIDENCE LOOM · 🧭 FILL GAP · [OPEN | ⧉]",
+          badge: "Direct L3 → L3.5 Staging",
+          title: "Drilling Into Verbatim Passages, `🧵 + Evidence Loom` Staging & `🧭 Fill Gap`",
+          summary: "Click any row, 9-slot chromatic segment, or gap counter to inspect character-exact quotes, stage individual passages directly into **Evidence Loom** (`L3.5`) via 2-way latched **`🧵 + Evidence Loom`**, or pivot `Slot 7` gaps to **Library Sentinel** via **`🧭 Fill Gap in Sentinel`**.",
           diagram: {
             archetype: "four-step-flow",
             tone: "cyan",
-            header: "CLICK MATRIX CELL / 9-SLOT BAR → PASSAGE INSPECTOR → PRINTED P.# OFFSET → [OPEN | ⧉]",
+            header: "CLICK MATRIX CELL / 9-SLOT BAR → PASSAGE INSPECTOR → 🧵 + EVIDENCE LOOM → [OPEN | ⧉]",
             stages: [
-              { kicker: "CELL CLICK", title: "9-Slot & Gap Drill", line1: "Click chromatic bar,", line2: "thesis, or gap badge", pill: "Slot-Filtered View", tone: "violet" },
-              { kicker: "VERBATIM", title: "Passage Inspector", line1: "Shows exact quotes,", line2: "#subcodes & [Gloss]", pill: "True-Color Dots", tone: "cyan" },
-              { kicker: "PAGE OFFSET", title: "Printed → PDF Page", line1: "Resolves journal p. 382", line2: "to exact PDF page + rect", pill: "Annotation Linked", tone: "amber" },
-              { kicker: "DUAL-OPEN", title: "[Open Note/PDF | ⧉]", line1: "Primary button = in-app;", line2: "[⧉] = standalone pop-out", pill: "Obsidian + Zotero", tone: "emerald" },
+              { kicker: "CELL CLICK", title: "9-Slot & Gap Drill", line1: "Click chromatic bar,", line2: "thesis, or gap badge", pill: "🧭 Fill Gap in Sentinel", tone: "violet" },
+              { kicker: "VERBATIM", title: "Passage Inspector", line1: "Shows exact quotes,", line2: "#subcodes & [Gloss]", pill: "📌 + Follow-Up Ready", tone: "cyan" },
+              { kicker: "2-WAY LOOM", title: "🧵 + Evidence Loom", line1: "Latches ● ✓ In Evidence", line2: "Loom for L3.5 Cart", pill: "Click Again to Unstage", tone: "amber" },
+              { kicker: "DUAL-OPEN", title: "[Open Note/PDF | ⧉]", line1: "Printed → PDF page jump;", line2: "[⧉] = standalone pop-out", pill: "Obsidian + Zotero", tone: "emerald" },
             ],
-            footerText: "Dual-Open [⧉] lets you keep the full Synthesis Matrix visible on one monitor while reading PDFs in a second window.",
+            footerText: "Latched '● ✓ In Evidence Loom' passages appear automatically inside Evidence Loom's Evidence Cart!",
           },
           cards: [
             {
               step: 1,
-              tag: "Slot Drill-Down",
-              heading: "Click Any 9-Slot Segment or Cell to Filter Verbatim Quotes",
+              tag: "Loom & Gap Actions",
+              heading: "2-Way Latched `🧵 + Evidence Loom` & `Slot 7` `🧭 Fill Gap in Sentinel`",
               tone: "violet",
               bullets: [
-                "Clicking a paper's green `Slot 4 Findings` or magenta `Slot 7 Gaps` bar opens the **Passage Inspector** pre-filtered to that exact semantic slot for immediate side-by-side verification."
+                "Click **`🧵 + Evidence Loom`** on any verbatim card in the **Passage Inspector** to stage that exact page-anchored quote into **Evidence Loom** (`L3.5`) — the button latches emerald (**`● ✓ In Evidence Loom`**) and clicking again unstages cleanly.",
+                "On `Slot 7` Open Knowledge Gap cells or passages, click **`🧭 Fill Gap in Sentinel`** or **`📌 + Follow-Up`** to search for gap-closing papers in **Library Sentinel**."
               ]
             },
             {
@@ -10716,7 +10891,7 @@
       pluginIdObsidian: "evidence-loom",
       pluginIdZotero: "zotero-evidence-loom@asstrole",
       title: "Evidence Loom — Visual Manuscript, Pure-JS Compiler & R&R Studio Guide",
-      subtitle: "Weave verbatim coded passages, Dialectical Pairs, Triangulated blocks, and Constellation bridges into submission-ready .docx, .tex/.bib, .qmd, .typ, and Point-by-Point R&R Rebuttal packets in 100% pure JS with zero Pandoc.",
+      subtitle: "Weave verbatim coded passages, staged Synthesis Matrix 🧵 + Evidence Loom quotes, Dialectical Pairs, and Triangulated blocks into submission-ready .docx, .tex/.bib, .qmd, .typ, and Point-by-Point R&R Rebuttal packets (with Outline 🧭 Discover Evidence, R&R 🔎 Chase Reviewer Refs (N), and BAL▸ Reference Recency & Balance telemetry) in 100% pure JS.",
       methodsNote: "Manuscript sections were drafted from page-anchored verbatim evidence cards, audited for author diversity and stance balance, compiled with embedded CSL citation metadata, and tracked through point-by-point peer-review rebuttal matrices.",
       tabs: [
         {
@@ -10755,21 +10930,21 @@
             {
               step: 2,
               tag: "Filters & Cart",
-              heading: "`EVIDENCE & STANCE`, `9-SLOT PALETTE` & Collapsible `Evidence Cart`",
+              heading: "`EVIDENCE & STANCE`, Staged Matrix Passages & Collapsible `Evidence Cart`",
               tone: "violet",
               bullets: [
-                "Filter cards via the search input, kind pills (**`All`**, **`Quotes`**, **`Pairs`**, **`Bridges`**, **`Claims`**), stance pills (**`Any Stance`**, **`Support`**, **`Contrast`**, **`Method`**, **`Neutral`**), and **`All Slots` / `1–9`** (**`Reset`** clears active filters).",
+                "Filter cards (including verbatim passages staged externally via **`🧵 + Evidence Loom`** from Synthesis Matrix's Passage Inspector) across kind pills (**`All`**, **`Quotes`**, **`Pairs`**, **`Bridges`**, **`Claims`**), stance pills, and **`All Slots` / `1–9`**.",
                 "Collapse or resize **`◀` / `▶ Evidence Cart (N)`** (`30%` double-click reset), drag cards onto sections, or click purple **`+ Assign`** ⇄ green **`Assigned`** toggle pills."
               ]
             },
             {
               step: 3,
-              tag: "Outline & Matrix",
-              heading: "`+ Section`, `✨ Auto-Weave`, Section Cards & Coverage Matrix",
+              tag: "Outline & Discover",
+              heading: "`+ Section`, `✨ Auto-Weave`, `🧭 Discover Evidence` & Coverage Matrix",
               tone: "copper",
               bullets: [
-                "Edit the manuscript title, click **`+ Section`** (`Add Outline Section`: Section code `§2.6`, Heading, Objective ID, Target slot `1–9`), or click **`✨ Auto-Weave`** / **`✨ Auto-Weave by Slot & Objective`** to route unassigned cards deterministically.",
-                "Reorder sections via **`⋮⋮`** drag handles or **`↑` / `↓`**, draft framing prose (`[[wikilinks]]` stripped on export; `%% ... %%` become Word comments), reorder/remove (`×`) attached rows, and review the **Outline Coverage Matrix** (`Safe`, `Ready`, `Narrow`, `+ Cite`)."
+                "Edit the manuscript title, click **`+ Section`**, click **`✨ Auto-Weave`** to route unassigned cards deterministically, or click **`🧭 Discover Evidence`** on any Outline Loom section to launch a targeted **Library Sentinel** OpenAlex query for under-cited sections.",
+                "Reorder sections via **`⋮⋮`** drag handles or **`↑` / `↓`**, draft framing prose (`[[wikilinks]]` stripped on export; `%% ... %%` become Word comments), and review the **Outline Coverage Matrix** (`Safe`, `Ready`, `Narrow`, `+ Cite`)."
               ]
             },
             {
@@ -10943,12 +11118,12 @@
           cards: [
             {
               step: 1,
-              tag: "Gate Controls",
-              heading: "`Run Provenance Gate`, `Audit Output Folder` & Severity Filters",
+              tag: "Gate & BAL▸",
+              heading: "`Run Provenance Gate`, `BAL▸` Recency/Balance Strip & `Audit Output Folder`",
               tone: "emerald",
               bullets: [
-                "Click **`Run Provenance Gate`** in **`PROVENANCE GATE`** (or **`Run Gate`** in the top toolbar) to evaluate your staged outline against **Citation Provenance** (`L4`), or click **`Audit Output Folder`** to scan compiled drafts inside `_Manuscripts/` via `auditFolderDrafts`.",
-                "Filter results using **`All (N)`**, **`Blockers (N)`**, and **`Warnings (N)`**."
+                "Click **`Run Provenance Gate`** (or **`Run Gate`** in the top toolbar) to evaluate your staged outline against **Citation Provenance** (`L4`) and inspect the **`BAL▸ <= 5yr · Median · Preprints · 2nd-hand`** Reference Recency & Balance Telemetry Strip.",
+                "Click **`Audit Output Folder`** to scan compiled drafts inside `_Manuscripts/` via `auditFolderDrafts`, filtering findings across **`All (N)`**, **`Blockers (N)`**, and **`Warnings (N)`**."
               ]
             },
             {
@@ -11025,12 +11200,12 @@
             },
             {
               step: 3,
-              tag: "Card & Picker",
-              heading: "4 Color-Accented Fields, `🔎 Pull Vault Evidence` & `Remove`",
+              tag: "Card & Chaser",
+              heading: "4 Color-Accented Fields, `🔎 Pull Vault Evidence` & `🔎 Chase Reviewer Refs (N)`",
               tone: "violet",
               bullets: [
-                "Each draggable (`⋮⋮`) card header holds Critique code (`R1.1`), Reviewer label, `Section / page ref`, Status selector, `L4` badge, and **`Remove`**, above 4 color-accented editors: **Reviewer Comment** (amber), **Author Point-by-Point Response** (emerald), **Original Manuscript Excerpt (Before)** (violet), and **Revised Manuscript Passage (After)** (emerald).",
-                "Click **`🔎 Pull Vault Evidence (N cards)…`** (`▾ Close Vault Evidence Picker`) to search harvested quotes/pairs and click **`+ Ground`** to insert verbatim evidence + `[@citekey, p. X]` straight into your response."
+                "Each draggable (`⋮⋮`) card header holds Critique code (`R1.1`), Reviewer label, `Section / page ref`, Status selector, `L4` badge, and **`🔎 Chase Reviewer Refs (N)`** (automatically extracting DOIs/author-year references mentioned by the reviewer and opening them in **Library Sentinel**'s 6-engine Citation Chaser).",
+                "Click **`🔎 Pull Vault Evidence (N cards)…`** above the 4 color-accented editors (**Reviewer Comment**, **Author Response**, **Before**, **After**) and click **`+ Ground`** to insert verbatim evidence + `[@citekey, p. X]` straight into your response."
               ]
             },
             {
@@ -11125,7 +11300,7 @@
       pluginIdObsidian: "citation-provenance",
       pluginIdZotero: "zotero-citation-provenance@asstrole",
       title: "Citation Provenance — Pre-Submission Quote, .docx & Retraction Guide",
-      subtitle: "Shared 3-way verification engine (provenance-core.js) across Obsidian and Zotero: 3-tier verbatim quote matching, printed page-offset inference, pure-JS .docx/.odt CSL auditing, Retraction Shield, and signed certificates.",
+      subtitle: "Shared 3-way verification engine (provenance-core.js) across Obsidian and Zotero: 3-tier verbatim quote matching, printed page-offset inference, BAL▸ <= 5yr · Median · Preprints · 2nd-hand Reference Recency & Balance Telemetry Strip, 2-way ALL (N) findings toggle, 🔎 Chase in Sentinel & 📌 + Follow-Up handoffs, pure-JS .docx/.odt CSL auditing, Retraction Shield, and signed certificates.",
       methodsNote: "All direct quotations, printed page locators, in-text citations, reference entries, and DOI retraction statuses were audited locally against primary PDF text layers prior to submission.",
       tabs: [
         {
@@ -11289,12 +11464,12 @@
           cards: [
             {
               step: 1,
-              tag: "8-Lamp LED",
-              heading: "2-Deck Command Bezel, 10-Segment Meter & Interactive 4×2 8-Lamp Annunciator",
+              tag: "8-Lamp & BAL▸",
+              heading: "2-Deck Command Bezel, `BAL▸` Telemetry Strip, `ALL (N)` Toggle & 8-Lamp Annunciator",
               tone: "amber",
               bullets: [
-                "The recessed 2-Deck Command Bezel pairs a Forensic Chronometer + 10-Segment Integrity Meter with an interactive **`4×2` 8-Lamp LED Annunciator** (`EXACT`, `VARIANCE`, `PAGE #`, `UNVERIF`, `MISS REF`, `ORPHAN`, `NO SRC`, `SHIELD`) using `aria-pressed` click-to-filter + `Lamp Filter: <LABEL> (N) [Show All ×]`.",
-                "In Zotero 7–11, the matching **`3×2` 6-Lamp `Provenance Shield`** Item-Pane card mirrors per-item verification flags."
+                "The recessed 2-Deck Command Bezel pairs a Forensic Chronometer + 10-Segment Integrity Meter with an interactive **`4×2` 8-Lamp LED Annunciator** (`EXACT`, `VARIANCE`, `PAGE #`, `UNVERIF`, `MISS REF`, `ORPHAN`, `NO SRC`, `SHIELD`), a 2-way **`ALL (N)`** findings-hide/show toggle, and the **`BAL▸ <= 5yr · Median · Preprints · 2nd-hand`** Reference Recency & Balance Telemetry Strip.",
+                "In Zotero 7–11, the standalone Audit Window mirrors the **`BAL▸`** recency/preprint/secondary-citation balance strip alongside the **`3×2` 6-Lamp `Provenance Shield`** Item-Pane card."
               ]
             },
             {
@@ -11317,11 +11492,12 @@
             },
             {
               step: 4,
-              tag: "Split ⇅ PDF",
-              heading: "1-Click 'Split ⇅ Zotero Desk' Source Verification",
+              tag: "Split & Sentinel",
+              heading: "`Split ⇅` PDF Verification, `🔎 Chase in Sentinel` & `📌 + Follow-Up`",
               tone: "violet",
               bullets: [
-                "Click **Split ⇅** on any finding card to open the cited PDF in **Zotero Desk** (or Zotero Desktop Reader) scrolled directly to the matched passage."
+                "Click **Split ⇅** (or Dual-Open `[Open PDF | ⧉]`) on any finding card to open the cited PDF in **Zotero Desk** or Zotero Desktop Reader scrolled directly to the matched passage.",
+                "On `MISS REF` or `NO SRC` findings, click **`🔎 Chase in Sentinel`** to resolve missing references in **Library Sentinel**'s 6-engine Citation Chaser, or click **`📌 + Follow-Up`** to enqueue paywalled/missing-PDF works directly into the persistent `📌 Follow-Up` & University Proxy Queue."
               ]
             }
           ],
@@ -11726,19 +11902,19 @@
           label: "5 · Suite Doctor (F4), Audio & MCP",
           dotDark: "#fbbf24",
           dotLight: "#b45309",
-          kicker: "TAB 5 · ORGANON SUITE DOCTOR (F4) · CLICK-TO-PRONOUNCE (🔊) · 33-TOOL PYTHON MCP",
+          kicker: "TAB 5 · ORGANON SUITE DOCTOR (F4) · CLICK-TO-PRONOUNCE (🔊) · 35-TOOL PYTHON MCP",
           badge: "L5 Chronicle + Share Kit",
           title: "Suite Doctor (F4), Heading Pronunciation (🔊), Chronicle L5 & Python MCP",
-          summary: "Press `F4` anywhere in the 17 UI plugins for privacy-veiled troubleshooting & Capture Cart reporting, enable heading `🔊` pronunciation, or connect external CLI agents via `aporia-atelier-mcp`.",
+          summary: "Press `F4` anywhere in the 17 UI plugins for privacy-veiled troubleshooting & Capture Cart reporting, enable heading `🔊` pronunciation, or connect external CLI agents via `aporia-atelier-mcp` (`35` tools · `8` resources · `6` prompts).",
           diagram: {
             archetype: "four-step-flow",
             tone: "amber",
-            header: "F4 SUITE DOCTOR + CAPTURE CART · HEADING AUDIO (🔊) · L5 CHRONICLE · 33-TOOL MCP",
+            header: "F4 SUITE DOCTOR + CAPTURE CART · HEADING AUDIO (🔊) · L5 CHRONICLE · 35-TOOL MCP",
             stages: [
               { kicker: "PRESS F4", title: "Suite Doctor + Cart", line1: "$0 triage, Blur Veil,", line2: "Smart Black-out & Git", pill: "18-Repo Component Pick", tone: "emerald" },
               { kicker: "AUDIO (🔊)", title: "Heading Pronounce", line1: "Strips POS/phonetics", line2: "for clean headwords", pill: "Popout-Window Safe", tone: "fuchsia" },
               { kicker: "THREADS", title: "_Organon_Threads/", line1: "Saves .md threads +", line2: "1-click + Share Kit", pill: "Chronicle L5 Recorded", tone: "indigo" },
-              { kicker: "PYTHON MCP", title: "aporia-atelier-mcp", line1: "33 tools · 6 resources", line2: "6 prompts · 0 pip deps", pill: "Fail-Closed IRB Scrub", tone: "violet" },
+              { kicker: "PYTHON MCP", title: "aporia-atelier-mcp", line1: "35 tools · 8 resources", line2: "6 prompts · 0 pip deps", pill: "Fail-Closed IRB Scrub", tone: "violet" },
             ],
             footerText: "Click the emerald Stethoscope icon (or press F4) on any plugin window to open Organon Suite Doctor!",
           },
@@ -11772,11 +11948,11 @@
             },
             {
               step: 4,
-              tag: "33-Tool MCP",
-              heading: "External Agent Bridge: aporia-atelier-mcp",
+              tag: "35-Tool MCP",
+              heading: "External Agent Bridge: aporia-atelier-mcp (`35` Tools · `8` Resources)",
               tone: "violet",
               bullets: [
-                "Expose your local Zotero (`:23119` + read-only `zotero.sqlite` fallback), 350k NotebookLM compiler, 9-slot segments, and `get_study_chronicle` safely to Claude Desktop, Gemini CLI, Codex, Cursor, or Antigravity."
+                "Expose your local Zotero (`:23119` + read-only `zotero.sqlite` fallback), 350k NotebookLM compiler, 9-slot segments, `get_study_chronicle`, **`get_discovery_session`**, and **`get_followup_queue`** safely to Claude Desktop, Gemini CLI, Codex, Cursor, or Antigravity."
               ]
             }
           ],
@@ -12097,7 +12273,7 @@
               heading: "Interactive SCOPE: Picker, Engine Badge & Known-Fix Bar",
               tone: "emerald",
               bullets: [
-                "Press `F4` or click the emerald **Stethoscope** / `[BETA]` badge anywhere. Use `SCOPE:` on `1 · Get Help` to target any of the **41 in-suite `L0 → L5` plugins and workspace sub-modes** (including `Synthesis Matrix`, `Living Frontier`, `Command Center`, `Research Radar`, `Blueprint Studio`, and `Suite Doctor`) while checking the live Engine readout and Known-Fix Pre-Flight strip."
+                "Press `F4` or click the emerald **Stethoscope** / `[BETA]` badge anywhere. Use `SCOPE:` on `1 · Get Help` to target any of the **41 in-suite `L0 → L5` plugins and workspace sub-modes** (including `Synthesis Matrix`, `Literature Discovery`, `Command Center`, `Research Radar`, `Blueprint Studio`, and `Suite Doctor`) while checking the live Engine readout and Known-Fix Pre-Flight strip."
               ]
             },
             {
@@ -12329,8 +12505,8 @@
       id: "vault-fleet-sync",
       stageId: "l5-fleet",
       pluginIdObsidian: "vault-fleet-sync",
-      title: "Vault Fleet Sync — Multi-Vault Matrix, Suite Channels & Secret Relay Guide",
-      subtitle: "Desktop multi-vault orchestrator: SHA-256 2D Fleet Matrix, Safe Update vs. Mirror, 4-tier policy inheritance, Isolated Vault shield, 5 Aporia Suite channels (with default-ON Study Chronicle isolation), and OS-Keychain / AES-256-GCM Secret Relay.",
+      title: "Vault Fleet Sync — Multi-Vault Matrix, 7 Suite Channels & Secret Relay Guide",
+      subtitle: "Desktop multi-vault orchestrator: SHA-256 2D Fleet Matrix, Safe Update vs. Mirror, 4-tier policy inheritance, Isolated Vault shield, 7 Aporia Suite channels (incl. _Constellation_Exports/*.base, aporia-frontmatter-map.json & aporia-uv-lens.json, with default-ON Study Chronicle isolation), OS-Keychain / AES-256-GCM Secret Relay, and companion 35-tool / 8-resource aporia-atelier-mcp.",
       tabs: [
         {
           id: "fleet-matrix",
@@ -12461,34 +12637,34 @@
         {
           id: "suite-channels",
           aliases: ["recipes"],
-          label: "3 · ✨ Suite & Chronicle Isolation",
+          label: "3 · ✨ 7 Channels & Chronicle Isolation",
           dotDark: "#a78bfa",
           dotLight: "#5b21b6",
-          kicker: "TAB 3 · 5 WHITELISTED APORIA SUITE CHANNELS · DEFAULT-ON STUDY CHRONICLE ISOLATION",
+          kicker: "TAB 3 · 7 WHITELISTED APORIA SUITE CHANNELS · DEFAULT-ON STUDY CHRONICLE ISOLATION",
           badge: "isolateStudyChroniclesPerVault: ON",
-          title: "Syncing Aporia Atelier Taxonomies While Isolating Per-Vault Study Chronicles",
-          summary: "Keep your 9-slot Palettes, Research Objectives, Literature Templates, Organon Blueprints, and `.base` views synchronized across vaults — without clobbering each vault's distinct Study Chronicle!",
+          title: "Syncing 7 Portable Aporia Suite Channels While Isolating Per-Vault Chronicles",
+          summary: "Keep your 9-slot Palettes, Research Objectives, Literature Templates, Organon Blueprints, `.base` views (root, `_Triage_Reports/`, `_Constellation_Exports/`), `aporia-frontmatter-map.json`, and `aporia-uv-lens.json` synchronized across vaults — without clobbering each vault's distinct Study Chronicle!",
           diagram: {
             archetype: "five-deck",
             tone: "violet",
-            header: "5 WHITELISTED SECRET-SAFE APORIA CHANNELS + PER-VAULT STUDY CHRONICLE SHIELD",
+            header: "7 WHITELISTED SECRET-SAFE APORIA CHANNELS + PER-VAULT STUDY CHRONICLE SHIELD",
             columns: [
-              { badge: "CH 1", title: "9-Slot Palettes", line1: "Note-Taker & Triage", line2: "colors + Codebooks", foot: "Zero API Keys", tone: "amber" },
-              { badge: "CH 2", title: "Objectives", line1: "Research Objectives", line2: "& Methodology Packs", foot: "L2 / L3 Lenses", tone: "cyan" },
-              { badge: "CH 3", title: "Templates", line1: "Zotero Desk Visual", line2: "Import Templates", foot: "tzs-templates-v1", tone: "red" },
-              { badge: "CH 4–5", title: "Blueprints & .base", line1: "Organon /slash packs", line2: "+ .base (<=512 KB)", foot: "Path-Validated", tone: "indigo" },
+              { badge: "CH 1–2", title: "Palettes & Lenses", line1: "9-slot colors, .qdc", line2: "& Study Objectives", foot: "Zero API Keys", tone: "amber" },
+              { badge: "CH 3–4", title: "Templates & /Slash", line1: "Zotero Desk templates", line2: "& Organon Blueprints", foot: "Secret-Scrubbed", tone: "cyan" },
+              { badge: "CH 5", title: "3-Dir .base Views", line1: "Root, _Triage_Reports", line2: "& _Constellation_Exports", foot: "<= 512 KB Guard", tone: "red" },
+              { badge: "CH 6–7", title: "Schema & UV Lens", line1: "aporia-frontmatter-map", line2: "& aporia-uv-lens.json", foot: "Zero Transient Leak", tone: "indigo" },
               { badge: "ISOLATED", title: "Study Chronicles", line1: "Per-vault ledger &", line2: "chronicle-history", foot: "Default: ON Shield", tone: "emerald" },
             ],
-            footerText: "Zero false taxonomy-pdf-triage drift when 'Per-Vault Study Chronicle Isolation' is ON (default)!",
+            footerText: "Companion aporia-atelier-mcp exposes 35 tools (incl. get_discovery_session & get_followup_queue) & 8 resources!",
           },
           cards: [
             {
               step: 1,
-              tag: "5 Channels",
-              heading: "Whitelisted Secret-Free Aporia Suite Sync",
+              tag: "7 Channels",
+              heading: "7 Whitelisted Secret-Free Aporia Suite Channels",
               tone: "violet",
               bullets: [
-                "Open **✨ Suite & blueprints** to sync `palettes` (including Qualitative Studio codebooks), `objectives`, `templates`, `blueprints`, and Obsidian `.base` files (`≤ 512 KB`, relative-path validated)."
+                "Open **✨ Suite & blueprints** to sync **`palettes`** (incl. Qualitative Studio codebooks), **`objectives`**, **`templates`**, **`blueprints`**, **`bases`** (vault root, `_Triage_Reports/*.base`, and `_Constellation_Exports/*.base`, `≤ 512 KB`), **`frontmatter-map`** (`aporia-frontmatter-map.json`), and **`uv-lens`** (`aporia-uv-lens.json` colors & pinned custom terms)."
               ]
             },
             {
@@ -12512,11 +12688,11 @@
             },
             {
               step: 4,
-              tag: "Rollback Safe",
-              heading: "Dry-Run Channel Diffs & Pre-Write Snapshots",
+              tag: "Rollback & MCP",
+              heading: "Dry-Run Channel Diffs, Rollback & 35-Tool / 8-Resource MCP Parity",
               tone: "amber",
               bullets: [
-                "Preview exact JSON channel diffs before syncing and roll back any suite sync in 1 click."
+                "Preview exact JSON channel diffs before syncing and roll back any suite sync in 1 click — while **`aporia-atelier-mcp`** exposes `35` tools (including **`get_discovery_session`** & **`get_followup_queue`**) and `8` `aporia://suite/*` resources across your fleet."
               ]
             }
           ],
@@ -13157,6 +13333,853 @@
     return { changed: rebuilt !== raw, markdown: rebuilt, renames };
   }
 
+  // ── Suite-Wide Portable UV Skim Engine & Configurable 4-Channel Color Studio ──
+
+  const APORIA_UV_LENS_SCHEMA = "aporia-uv-lens-v1";
+  const APORIA_UV_LENS_FILENAME = "aporia-uv-lens.json";
+
+  const UV_COLOR_SWATCH_CATALOG = [
+    {
+      id: "teal",
+      label: "Cyan-Emerald",
+      darkHex: "#5eead4",
+      lightHex: "#0f766e",
+    },
+    {
+      id: "violet",
+      label: "UV Amethyst",
+      darkHex: "#c4b5fd",
+      lightHex: "#6d28d9",
+    },
+    {
+      id: "amber",
+      label: "Warm Amber",
+      darkHex: "#fcd34d",
+      lightHex: "#b45309",
+    },
+    {
+      id: "sky",
+      label: "Horizon Sky",
+      darkHex: "#7dd3fc",
+      lightHex: "#0369a1",
+    },
+    {
+      id: "emerald",
+      label: "Signal Emerald",
+      darkHex: "#6ee7b7",
+      lightHex: "#047857",
+    },
+    {
+      id: "rose",
+      label: "Coral Rose",
+      darkHex: "#fda4af",
+      lightHex: "#be123c",
+    },
+    {
+      id: "lime",
+      label: "Chartreuse",
+      darkHex: "#bef264",
+      lightHex: "#4d7c0f",
+    },
+    {
+      id: "indigo",
+      label: "Periwinkle",
+      darkHex: "#a5b4fc",
+      lightHex: "#4338ca",
+    },
+  ];
+
+  const UV_CHANNEL_SPECS = [
+    {
+      id: "query",
+      label: "Query & Custom",
+      shortLabel: "Query",
+      defaultSwatch: "teal",
+      description: "Active search query, Study Seed, local filter, and your custom + Term phrases",
+    },
+    {
+      id: "study",
+      label: "Study & Codebook",
+      shortLabel: "Study",
+      defaultSwatch: "violet",
+      description: "Constructs synced from your active Command Center Research Study & Qualitative Codebook",
+    },
+    {
+      id: "methods",
+      label: "Methods, N= & Stats",
+      shortLabel: "Methods & N=",
+      defaultSwatch: "amber",
+      description: "Research design, sample sizes (N=), confidence intervals, p-values, and empirical metrics",
+    },
+    {
+      id: "imrad",
+      label: "Section Landmarks",
+      shortLabel: "Landmarks",
+      defaultSwatch: "sky",
+      description: "IMRaD structural landmarks (Background, Methods, Results, Conclusion) & transcript speaker cues",
+    },
+  ];
+
+  const DEFAULT_UV_CHANNEL_COLORS = {
+    query: "teal",
+    study: "violet",
+    methods: "amber",
+    imrad: "sky",
+  };
+
+  const UV_DIM_STRENGTH_PRESETS = {
+    subtle: { id: "subtle", label: "Subtle", darkOpacity: 0.84, lightOpacity: 0.82, canvasOpacity: 0.86 },
+    balanced: { id: "balanced", label: "Balanced", darkOpacity: 0.72, lightOpacity: 0.70, canvasOpacity: 0.76 },
+    deep: { id: "deep", label: "Deep UV", darkOpacity: 0.54, lightOpacity: 0.52, canvasOpacity: 0.62 },
+  };
+
+  function parseUvHexToRgb(rawHex) {
+    const clean = String(rawHex || "").trim();
+    const m6 = /^#?([0-9a-fA-F]{6})$/.exec(clean);
+    if (m6) {
+      const h = m6[1];
+      return {
+        r: parseInt(h.slice(0, 2), 16),
+        g: parseInt(h.slice(2, 4), 16),
+        b: parseInt(h.slice(4, 6), 16),
+      };
+    }
+    const m3 = /^#?([0-9a-fA-F]{3})$/.exec(clean);
+    if (m3) {
+      const h = m3[1];
+      return {
+        r: parseInt(h[0] + h[0], 16),
+        g: parseInt(h[1] + h[1], 16),
+        b: parseInt(h[2] + h[2], 16),
+      };
+    }
+    return null;
+  }
+
+  function rgbToUvHex(r, g, b) {
+    const clamp = (n) => Math.max(0, Math.min(255, Math.round(Number(n) || 0)));
+    const hex2 = (n) => clamp(n).toString(16).padStart(2, "0");
+    return "#" + hex2(r) + hex2(g) + hex2(b);
+  }
+
+  function computeUvRelativeLuminance(rgb) {
+    const lin = (c) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(rgb.r) + 0.7152 * lin(rgb.g) + 0.0722 * lin(rgb.b);
+  }
+
+  function mixUvRgb(rgbA, rgbB, weightB) {
+    const w = Math.max(0, Math.min(1, Number(weightB) || 0));
+    const iw = 1 - w;
+    return {
+      r: rgbA.r * iw + rgbB.r * w,
+      g: rgbA.g * iw + rgbB.g * w,
+      b: rgbA.b * iw + rgbB.b * w,
+    };
+  }
+
+  function deriveDualThemeUvColorPair(specOrHex, fallbackSwatchId) {
+    const fbId = DEFAULT_UV_CHANNEL_COLORS[fallbackSwatchId] || fallbackSwatchId || "teal";
+    const fbSwatch =
+      UV_COLOR_SWATCH_CATALOG.find((s) => s.id === fbId) || UV_COLOR_SWATCH_CATALOG[0];
+
+    const buildTokens = (id, label, darkHex, lightHex, isCustom) => {
+      const dRgb = parseUvHexToRgb(darkHex) || parseUvHexToRgb(fbSwatch.darkHex);
+      const lRgb = parseUvHexToRgb(lightHex) || parseUvHexToRgb(fbSwatch.lightHex);
+      const dStr = `${dRgb.r}, ${dRgb.g}, ${dRgb.b}`;
+      const lStr = `${lRgb.r}, ${lRgb.g}, ${lRgb.b}`;
+      return {
+        id,
+        label,
+        isCustom: Boolean(isCustom),
+        darkHex: rgbToUvHex(dRgb.r, dRgb.g, dRgb.b),
+        lightHex: rgbToUvHex(lRgb.r, lRgb.g, lRgb.b),
+        darkRgbCsv: dStr,
+        lightRgbCsv: lStr,
+        darkChipBg: `rgba(${dStr}, 0.13)`,
+        darkChipBorder: `rgba(${dStr}, 0.38)`,
+        darkGlow: `rgba(${dStr}, 0.24)`,
+        lightChipBg: `rgba(${lStr}, 0.10)`,
+        lightChipBorder: `rgba(${lStr}, 0.34)`,
+        lightGlow: `rgba(${lStr}, 0.18)`,
+      };
+    };
+
+    if (typeof specOrHex === "string") {
+      const trimmed = specOrHex.trim();
+      const byId = UV_COLOR_SWATCH_CATALOG.find((s) => s.id === trimmed.toLowerCase());
+      if (byId) {
+        return buildTokens(byId.id, byId.label, byId.darkHex, byId.lightHex, false);
+      }
+      const parsed = parseUvHexToRgb(trimmed);
+      if (parsed) {
+        const lum = computeUvRelativeLuminance(parsed);
+        let darkRgb = parsed;
+        let lightRgb = parsed;
+        if (lum < 0.30) {
+          // User supplied a dark ink color -> keep for Light mode, lift toward pastel white for Dark mode
+          darkRgb = mixUvRgb(parsed, { r: 245, g: 248, b: 255 }, 0.56);
+        } else if (lum > 0.36) {
+          // User supplied a bright fluorescent color -> keep for Dark mode, deepen for Light paper contrast
+          lightRgb = mixUvRgb(parsed, { r: 12, g: 20, b: 34 }, 0.56);
+        } else {
+          darkRgb = mixUvRgb(parsed, { r: 245, g: 248, b: 255 }, 0.38);
+          lightRgb = mixUvRgb(parsed, { r: 12, g: 20, b: 34 }, 0.38);
+        }
+        const normHex = rgbToUvHex(parsed.r, parsed.g, parsed.b);
+        return buildTokens(normHex, "Custom " + normHex.toUpperCase(), rgbToUvHex(darkRgb.r, darkRgb.g, darkRgb.b), rgbToUvHex(lightRgb.r, lightRgb.g, lightRgb.b), true);
+      }
+    } else if (specOrHex && typeof specOrHex === "object") {
+      if (specOrHex.darkHex && specOrHex.lightHex) {
+        const dP = parseUvHexToRgb(specOrHex.darkHex);
+        const lP = parseUvHexToRgb(specOrHex.lightHex);
+        if (dP && lP) {
+          const hexId = rgbToUvHex(dP.r, dP.g, dP.b);
+          return buildTokens(specOrHex.id || hexId, specOrHex.label || "Custom", hexId, rgbToUvHex(lP.r, lP.g, lP.b), true);
+        }
+      }
+      if (specOrHex.customHex) {
+        return deriveDualThemeUvColorPair(String(specOrHex.customHex), fbId);
+      }
+      if (specOrHex.swatchId) {
+        return deriveDualThemeUvColorPair(String(specOrHex.swatchId), fbId);
+      }
+    }
+
+    return buildTokens(fbSwatch.id, fbSwatch.label, fbSwatch.darkHex, fbSwatch.lightHex, false);
+  }
+
+  function normalizeUvChannelColorValue(rawVal, channelId) {
+    const defId = DEFAULT_UV_CHANNEL_COLORS[channelId] || "teal";
+    if (!rawVal) return defId;
+    if (typeof rawVal === "string") {
+      const clean = rawVal.trim();
+      if (UV_COLOR_SWATCH_CATALOG.some((s) => s.id === clean.toLowerCase())) {
+        return clean.toLowerCase();
+      }
+      const rgb = parseUvHexToRgb(clean);
+      if (rgb) return rgbToUvHex(rgb.r, rgb.g, rgb.b);
+      return defId;
+    }
+    if (typeof rawVal === "object") {
+      if (rawVal.darkHex && rawVal.lightHex && parseUvHexToRgb(rawVal.darkHex) && parseUvHexToRgb(rawVal.lightHex)) {
+        const d = parseUvHexToRgb(rawVal.darkHex);
+        const l = parseUvHexToRgb(rawVal.lightHex);
+        return { darkHex: rgbToUvHex(d.r, d.g, d.b), lightHex: rgbToUvHex(l.r, l.g, l.b) };
+      }
+      if (rawVal.customHex) return normalizeUvChannelColorValue(String(rawVal.customHex), channelId);
+      if (rawVal.swatchId) return normalizeUvChannelColorValue(String(rawVal.swatchId), channelId);
+    }
+    return defId;
+  }
+
+  function normalizeUvLensState(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const chSrc = src.channels && typeof src.channels === "object" ? src.channels : {};
+    const colSrc = src.channelColors && typeof src.channelColors === "object" ? src.channelColors : {};
+    const dimKey = String(src.dimStrength || "balanced").toLowerCase();
+    const dimStrength = Object.prototype.hasOwnProperty.call(UV_DIM_STRENGTH_PRESETS, dimKey) ? dimKey : "balanced";
+
+    const toStrArr = (v, cap) => {
+      const arr = v instanceof Set ? Array.from(v) : Array.isArray(v) ? v : [];
+      const out = [];
+      const seen = new Set();
+      for (let i = 0; i < arr.length && out.length < cap; i++) {
+        const clean = String(arr[i] || "").replace(/\s+/g, " ").trim();
+        if (!clean) continue;
+        const low = clean.toLowerCase();
+        if (seen.has(low)) continue;
+        seen.add(low);
+        out.push(clean);
+      }
+      return out;
+    };
+
+    const customTerms = [];
+    const seenCustom = new Set();
+    const rawCustom = Array.isArray(src.customTerms) ? src.customTerms : [];
+    for (let i = 0; i < rawCustom.length && customTerms.length < 40; i++) {
+      const item = rawCustom[i];
+      const lbl = String(typeof item === "string" ? item : (item && item.label) || "").replace(/\s+/g, " ").trim();
+      if (!lbl) continue;
+      const low = lbl.toLowerCase();
+      if (seenCustom.has(low)) continue;
+      seenCustom.add(low);
+      if (item && typeof item === "object" && item.channel === "study") {
+        customTerms.push({ label: lbl, channel: "study" });
+      } else {
+        customTerms.push(lbl);
+      }
+    }
+
+    const termEdits = {};
+    if (src.termEdits instanceof Map) {
+      for (const [k, v] of src.termEdits.entries()) {
+        const ks = String(k || "").trim();
+        const vs = String(v || "").replace(/\s+/g, " ").trim();
+        if (ks && vs) termEdits[ks] = vs;
+      }
+    } else if (Array.isArray(src.termEdits)) {
+      for (let i = 0; i < src.termEdits.length; i++) {
+        const pair = src.termEdits[i];
+        if (Array.isArray(pair) && pair.length === 2) {
+          const ks = String(pair[0] || "").trim();
+          const vs = String(pair[1] || "").replace(/\s+/g, " ").trim();
+          if (ks && vs) termEdits[ks] = vs;
+        }
+      }
+    } else if (src.termEdits && typeof src.termEdits === "object") {
+      for (const [k, v] of Object.entries(src.termEdits)) {
+        const ks = String(k || "").trim();
+        const vs = String(v || "").replace(/\s+/g, " ").trim();
+        if (ks && vs) termEdits[ks] = vs;
+      }
+    }
+
+    return {
+      schema: APORIA_UV_LENS_SCHEMA,
+      updatedAtISO: String(src.updatedAtISO || ""),
+      uvEnabled: src.uvEnabled !== false,
+      channels: {
+        query: chSrc.query !== false,
+        study: chSrc.study !== false,
+        methods: chSrc.methods !== false,
+        imrad: chSrc.imrad !== false,
+      },
+      channelColors: {
+        query: normalizeUvChannelColorValue(colSrc.query, "query"),
+        study: normalizeUvChannelColorValue(colSrc.study, "study"),
+        methods: normalizeUvChannelColorValue(colSrc.methods, "methods"),
+        imrad: normalizeUvChannelColorValue(colSrc.imrad, "imrad"),
+      },
+      dimStrength,
+      customTerms,
+      mutedTermIds: toStrArr(src.mutedTermIds, 150),
+      dismissedAutoIds: toStrArr(src.dismissedAutoIds, 150),
+      termEdits,
+    };
+  }
+
+  function serializePersistedUvLens(rawState, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const norm = normalizeUvLensState(rawState);
+    norm.updatedAtISO = o.updatedAtISO || new Date().toISOString();
+    return norm;
+  }
+
+  function deserializePersistedUvLens(rawTextOrObj) {
+    if (!rawTextOrObj) return { ok: false, state: normalizeUvLensState({}) };
+    let parsed = rawTextOrObj;
+    if (typeof rawTextOrObj === "string") {
+      const trimmed = rawTextOrObj.trim();
+      if (!trimmed) return { ok: false, state: normalizeUvLensState({}) };
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch (_err) {
+        return { ok: false, state: normalizeUvLensState({}) };
+      }
+    }
+    if (!parsed || typeof parsed !== "object") {
+      return { ok: false, state: normalizeUvLensState({}) };
+    }
+    if (parsed.schema && parsed.schema !== APORIA_UV_LENS_SCHEMA) {
+      return { ok: false, state: normalizeUvLensState({}) };
+    }
+    return { ok: true, state: normalizeUvLensState(parsed) };
+  }
+
+  function resolveUvLensPaletteTokens(lensState) {
+    const norm = normalizeUvLensState(lensState);
+    const channels = {
+      query: deriveDualThemeUvColorPair(norm.channelColors.query, "query"),
+      study: deriveDualThemeUvColorPair(norm.channelColors.study, "study"),
+      methods: deriveDualThemeUvColorPair(norm.channelColors.methods, "methods"),
+      imrad: deriveDualThemeUvColorPair(norm.channelColors.imrad, "imrad"),
+    };
+    const dim = UV_DIM_STRENGTH_PRESETS[norm.dimStrength] || UV_DIM_STRENGTH_PRESETS.balanced;
+    const buildVars = (isLight) => ({
+      "--aa-uv-query": isLight ? channels.query.lightHex : channels.query.darkHex,
+      "--aa-uv-query-bg": isLight ? channels.query.lightChipBg : channels.query.darkChipBg,
+      "--aa-uv-query-border": isLight ? channels.query.lightChipBorder : channels.query.darkChipBorder,
+      "--aa-uv-query-glow": isLight ? channels.query.lightGlow : channels.query.darkGlow,
+      "--aa-uv-study": isLight ? channels.study.lightHex : channels.study.darkHex,
+      "--aa-uv-study-bg": isLight ? channels.study.lightChipBg : channels.study.darkChipBg,
+      "--aa-uv-study-border": isLight ? channels.study.lightChipBorder : channels.study.darkChipBorder,
+      "--aa-uv-study-glow": isLight ? channels.study.lightGlow : channels.study.darkGlow,
+      "--aa-uv-methods": isLight ? channels.methods.lightHex : channels.methods.darkHex,
+      "--aa-uv-methods-bg": isLight ? channels.methods.lightChipBg : channels.methods.darkChipBg,
+      "--aa-uv-methods-border": isLight ? channels.methods.lightChipBorder : channels.methods.darkChipBorder,
+      "--aa-uv-methods-glow": isLight ? channels.methods.lightGlow : channels.methods.darkGlow,
+      "--aa-uv-imrad": isLight ? channels.imrad.lightHex : channels.imrad.darkHex,
+      "--aa-uv-imrad-bg": isLight ? channels.imrad.lightChipBg : channels.imrad.darkChipBg,
+      "--aa-uv-imrad-border": isLight ? channels.imrad.lightChipBorder : channels.imrad.darkChipBorder,
+      "--aa-uv-imrad-glow": isLight ? channels.imrad.lightGlow : channels.imrad.darkGlow,
+      "--aa-uv-dim-opacity": String(isLight ? dim.lightOpacity : dim.darkOpacity),
+      "--aa-uv-canvas-opacity": String(dim.canvasOpacity),
+    });
+    return {
+      channels,
+      dim,
+      cssVarsDark: buildVars(false),
+      cssVarsLight: buildVars(true),
+    };
+  }
+
+  const SUITE_UV_STOPWORDS = new Set([
+    "a", "an", "and", "are", "as", "at", "be", "been", "being", "between", "both", "but", "by",
+    "can", "could", "did", "do", "does", "done", "during", "each", "either", "et", "al", "for",
+    "from", "further", "had", "has", "have", "having", "how", "however", "if", "in", "into",
+    "is", "it", "its", "may", "might", "more", "most", "much", "must", "new", "no", "nor", "not",
+    "now", "of", "off", "on", "once", "only", "or", "other", "our", "out", "over", "own", "per",
+    "same", "should", "so", "some", "such", "than", "that", "the", "their", "them", "then",
+    "there", "these", "they", "this", "those", "through", "to", "too", "toward", "towards",
+    "under", "until", "up", "upon", "use", "used", "uses", "using", "very", "via", "was", "we",
+    "were", "what", "when", "where", "whether", "which", "while", "who", "whom", "why", "will",
+    "with", "within", "without", "would", "paper", "papers", "article", "articles", "study",
+    "studies", "research", "analysis", "approach", "approaches", "based", "among", "across",
+  ]);
+
+  const SUITE_UV_IMRAD_HEADER_RE =
+    /(?:^|([\n.!?]\s+))(Background and [Oo]bjectives?|Materials and [Mm]ethods|Patients and [Mm]ethods|Literature [Rr]eview|Theoretical [Ff]ramework|Research [Qq]uestions?|Data [Cc]ollection|Data [Aa]nalysis|Background|Introduction|Objectives?|Purpose|Aims?|Methodology|Methods|Participants|Sample|Design|Setting|Measurements|Procedure|Results|Findings|Discussion|Conclusions?|Limitations|Implications|Significance|Interviewer|Interviewee|Facilitator|Moderator|Respondent|Participant\s*[A-Z0-9#-]{0,6}|Speaker\s*[A-Z0-9#-]{0,6})(?::\s*|\s+(?=[A-Z0-9]))/g;
+
+  const SUITE_UV_TRANSCRIPT_CUE_RE =
+    /\[(?:pause|long pause|silence|sighs?|laughs?|laughter|crosstalk|inaudible|hesitates?|nods?)\]/gi;
+
+  const SUITE_UV_METHODS_PATTERNS = [
+    /\b[Nn]\s*=\s*\d[\d,]*(?:\.\d+)?\b/g,
+    /\b\d+\s*\/\s*\d+\b/g,
+    /\b(?:95|90|99)%\s*(?:CI|confidence intervals?)\b/gi,
+    /\b(?:[Pp]|[rR]|κ|kappa|α|alpha|Cohen'?s\s*d|OR|HR|RR|AUC|AUROC)\s*[<=>≤≥]\s*-?\d?(?:\.\d+)\b/g,
+    /\b\d[\d,]*\s+(?:participants|patients|respondents|interviewees|interviews|transcripts|studies|trials|articles|records|cohorts|cases|subjects|clinicians|students|informants)\b/gi,
+    /\b(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|Eleven|Twelve)\s+(?:studies|trials|cohorts|participants|cases|themes|categories)\b/g,
+    /\b(?:meta-analys[ie]s|systematic reviews?|scoping reviews?|umbrella reviews?|randomized controlled trials?|randomised controlled trials?|RCTs?|prospective|retrospective|cross-sectional|longitudinal|cohort|case-control|double-blind|placebo-controlled|multicentre|multicenter|qualitative|quantitative|mixed-methods|mixed methods|phenomenolog\w*|ethnograph\w*|grounded theory|thematic analysis|content analysis|constructivis\w*|interpretivis\w*|reflexiv\w*|triangulat\w*|saturation|inter-rater|semi-structured interviews?|in-depth interviews?|focus groups?|case stud(?:y|ies)|sensitivity|specificity|pooled sensitivity|pooled specificity|odds ratios?|hazard ratios?|risk ratios?|effect sizes?|Cohen'?s d|Cronbach'?s alpha|HSROC|AUC|AUROC|QUADAS-2|PRISMA|CONSORT|STROBE|STARD(?:-AI)?|CLAIM|GRADE|RoB\s*2)\b/gi,
+  ];
+
+  function escapeSuiteUvRegex(str) {
+    return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function buildSuiteUvWordPattern(word) {
+    const clean = String(word || "").trim();
+    if (!clean) return "";
+    const low = clean.toLowerCase();
+    if (low.length <= 3) return escapeSuiteUvRegex(clean);
+    if (low === "safety" || low === "safe") return "safe(?:ty|r|st|ly)?";
+    if (low === "bias" || low === "biases" || low === "biased") return "bias(?:es|ed|ing)?";
+    if (low.length >= 6) {
+      if (/(?:ational|ition|ation|sion)$/.test(low)) {
+        const stem = clean.replace(/(?:al|s|ed|ing)$/i, "");
+        if (stem.length >= 5) return escapeSuiteUvRegex(stem) + "[A-Za-z]{0,6}";
+      }
+      if (/(?:ability|ibility|able|ible)$/.test(low)) {
+        const stem = clean.replace(/(?:ability|ibility|able|ible)$/i, "");
+        if (stem.length >= 5) return escapeSuiteUvRegex(stem) + "[A-Za-z]{0,8}";
+      }
+      if (/(?:ment|ness|ance|ence|ical|ity|ism|ist)$/.test(low)) {
+        const stem = clean.replace(/(?:s|al|ly)$/i, "");
+        if (stem.length >= 5) return escapeSuiteUvRegex(stem) + "[A-Za-z]{0,5}";
+      }
+    }
+    if (low.length >= 4) {
+      const singular = clean.replace(/(?:ies)$/i, "y").replace(/s$/i, "");
+      if (singular.length >= 4 && !/ss$/i.test(clean)) {
+        if (/y$/i.test(singular)) {
+          return escapeSuiteUvRegex(singular.slice(0, -1)) + "(?:y|ies|ied)";
+        }
+        return escapeSuiteUvRegex(singular) + "(?:s|es|ed|ing|al|ly)?";
+      }
+    }
+    return escapeSuiteUvRegex(clean);
+  }
+
+  function buildSuiteUvTermRegex(rawLabel) {
+    const clean = String(rawLabel || "").replace(/\s+/g, " ").trim();
+    if (!clean || clean.length < 2) return null;
+    const words = clean.split(/\s+/).filter(Boolean);
+    if (!words.length) return null;
+    const wordPatterns = words.map(buildSuiteUvWordPattern).filter(Boolean);
+    if (!wordPatterns.length) return null;
+    const inner = wordPatterns.join("[\\s\\-–—]+");
+    const startsWord = /^[A-Za-z0-9]/.test(clean);
+    const endsWord = /[A-Za-z0-9]$/.test(clean);
+    try {
+      return new RegExp((startsWord ? "\\b" : "") + inner + (endsWord ? "\\b" : ""), "gi");
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function tokenizeSuiteUvCandidatePhrases(rawInput, maxTerms) {
+    const limit = typeof maxTerms === "number" && maxTerms > 0 ? maxTerms : 8;
+    const text = String(rawInput || "").replace(/[""]/g, '"').trim();
+    if (!text) return [];
+    const out = [];
+    const seen = new Set();
+    const pushTerm = (phrase) => {
+      if (out.length >= limit) return;
+      const cleaned = String(phrase || "")
+        .replace(/^[^A-Za-z0-9+#]+|[^A-Za-z0-9+#%-]+$/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!cleaned || cleaned.length < 2) return;
+      const words = cleaned.split(/\s+/);
+      const nonStop = words.filter((w) => !SUITE_UV_STOPWORDS.has(w.toLowerCase()) && w.length >= 2);
+      if (!nonStop.length) return;
+      if (words.length === 1 && words[0].length < 3 && !/^[A-Z0-9]{2,}$/.test(words[0])) return;
+      const key = cleaned.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(cleaned);
+    };
+
+    const rest = text.replace(/"([^"]{2,60})"/g, (_m, inner) => {
+      pushTerm(inner);
+      return " , ";
+    });
+
+    const clauses = rest
+      .split(/\s*(?:[,;&|•·/]|—|–|\b(?:AND|OR|NOT)\b)\s*/i)
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+    for (let ci = 0; ci < clauses.length && out.length < limit; ci++) {
+      const clause = clauses[ci].replace(/^[()[\]]+|[()[\]]+$/g, "").trim();
+      if (!clause) continue;
+      const words = clause.split(/\s+/).filter(Boolean);
+      if (words.length <= 3) {
+        pushTerm(clause);
+      } else {
+        for (let wi = 0; wi < words.length && out.length < limit; wi++) {
+          const tok = words[wi].replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9-]+$/g, "");
+          if (!tok) continue;
+          if (!SUITE_UV_STOPWORDS.has(tok.toLowerCase()) && (tok.length >= 4 || /^[A-Z0-9]{2,}$/.test(tok))) {
+            pushTerm(tok);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function extractSuiteUvSkimTerms(ctx) {
+    const c = ctx && typeof ctx === "object" ? ctx : {};
+    const dismissedSet = new Set(
+      Array.isArray(c.dismissedAutoIds)
+        ? c.dismissedAutoIds.map((x) => String(x || "").toLowerCase())
+        : c.dismissedAutoIds instanceof Set
+        ? Array.from(c.dismissedAutoIds).map((x) => String(x || "").toLowerCase())
+        : []
+    );
+    const mutedSet = new Set(
+      Array.isArray(c.mutedTermIds)
+        ? c.mutedTermIds.map((x) => String(x || "").toLowerCase())
+        : c.mutedTermIds instanceof Set
+        ? Array.from(c.mutedTermIds).map((x) => String(x || "").toLowerCase())
+        : []
+    );
+    const editsObj =
+      c.termEdits instanceof Map
+        ? Object.fromEntries(c.termEdits.entries())
+        : c.termEdits && typeof c.termEdits === "object"
+        ? c.termEdits
+        : {};
+
+    const terms = [];
+    const seenLabels = new Set();
+    let dismissedCount = 0;
+
+    const registerTerm = (rawLabel, channel, isCustom, baseIdPrefix) => {
+      const baseClean = String(rawLabel || "").replace(/\s+/g, " ").trim();
+      if (!baseClean) return;
+      const baseId = (baseIdPrefix || channel) + ":" + baseClean.toLowerCase();
+      if (!isCustom && dismissedSet.has(baseId)) {
+        dismissedCount++;
+        return;
+      }
+      const editedLabel =
+        editsObj[baseId] !== undefined ? String(editsObj[baseId] || "").replace(/\s+/g, " ").trim() : baseClean;
+      if (!editedLabel) return;
+      const normKey = editedLabel.toLowerCase();
+      if (seenLabels.has(normKey)) return;
+      seenLabels.add(normKey);
+      terms.push({
+        id: baseId,
+        label: editedLabel,
+        originalLabel: baseClean,
+        normalized: normKey,
+        channel: channel === "study" ? "study" : "query",
+        isCustom: Boolean(isCustom),
+        isEdited: editedLabel !== baseClean,
+        muted: mutedSet.has(baseId) || mutedSet.has(normKey),
+      });
+    };
+
+    const customList = Array.isArray(c.customTerms) ? c.customTerms : [];
+    for (let i = 0; i < customList.length; i++) {
+      const entry = customList[i];
+      const lbl = typeof entry === "string" ? entry : (entry && entry.label) || "";
+      const ch = entry && entry.channel === "study" ? "study" : "query";
+      registerTerm(lbl, ch, true, "custom");
+    }
+
+    const querySources = [c.seedLabel, c.queryText, c.localFilter, c.snowballTitle, c.documentTitle].filter(Boolean);
+    for (let qi = 0; qi < querySources.length; qi++) {
+      const extracted = tokenizeSuiteUvCandidatePhrases(querySources[qi], 8);
+      for (let ti = 0; ti < extracted.length; ti++) {
+        if (terms.filter((t) => !t.isCustom && t.channel === "query").length >= 8) break;
+        registerTerm(extracted[ti], "query", false, "query");
+      }
+    }
+
+    const studyRawChunks = [];
+    if (Array.isArray(c.studyKeywords)) {
+      for (let ki = 0; ki < c.studyKeywords.length; ki++) {
+        if (c.studyKeywords[ki]) studyRawChunks.push(String(c.studyKeywords[ki]));
+      }
+    } else if (typeof c.studyKeywords === "string" && c.studyKeywords.trim()) {
+      studyRawChunks.push(c.studyKeywords);
+    }
+    if (Array.isArray(c.studyObjectives)) {
+      for (let oi = 0; oi < c.studyObjectives.length; oi++) {
+        const obj = c.studyObjectives[oi];
+        if (!obj) continue;
+        if (typeof obj === "string") {
+          studyRawChunks.push(obj);
+          continue;
+        }
+        if (obj.armed === false || obj.enabled === false) continue;
+        if (Array.isArray(obj.keywords) && obj.keywords.length) {
+          studyRawChunks.push(obj.keywords.join(", "));
+        }
+        if (obj.shortLabel || obj.label || obj.title || obj.name) {
+          studyRawChunks.push(String(obj.shortLabel || obj.label || obj.title || obj.name));
+        }
+      }
+    }
+    if (Array.isArray(c.codebookCodes)) {
+      for (let ci = 0; ci < c.codebookCodes.length; ci++) {
+        const cd = c.codebookCodes[ci];
+        if (!cd) continue;
+        if (typeof cd === "string") {
+          studyRawChunks.push(cd);
+        } else if (cd.name || cd.label || cd.title) {
+          studyRawChunks.push(String(cd.name || cd.label || cd.title));
+        }
+      }
+    }
+
+    const maxAutoStudy = typeof c.maxStudyTerms === "number" && c.maxStudyTerms > 0 ? c.maxStudyTerms : 8;
+    for (let si = 0; si < studyRawChunks.length; si++) {
+      const sTerms = tokenizeSuiteUvCandidatePhrases(studyRawChunks[si], maxAutoStudy);
+      for (let ti = 0; ti < sTerms.length; ti++) {
+        if (terms.filter((t) => !t.isCustom && t.channel === "study").length >= maxAutoStudy) break;
+        registerTerm(sTerms[ti], "study", false, "study");
+      }
+    }
+
+    return {
+      terms,
+      hasDismissedAutoTerms: dismissedCount > 0,
+      dismissedCount,
+    };
+  }
+
+  function segmentTextForUvSkim(rawText, opts) {
+    const text = String(rawText || "");
+    const o = opts && typeof opts === "object" ? opts : {};
+    const uvEnabled = o.uvEnabled !== false;
+    const rawCh = o.channels && typeof o.channels === "object" ? o.channels : {};
+    const channels = {
+      query: rawCh.query !== false,
+      study: rawCh.study !== false,
+      methods: rawCh.methods !== false,
+      imrad: rawCh.imrad !== undefined ? rawCh.imrad !== false : rawCh.methods !== false,
+    };
+    const terms = Array.isArray(o.terms) ? o.terms : [];
+
+    const termCounts = {};
+    const compiledTerms = [];
+    for (let i = 0; i < terms.length; i++) {
+      const t = terms[i];
+      if (!t || !t.label) continue;
+      termCounts[t.id] = 0;
+      const rx = buildSuiteUvTermRegex(t.label);
+      if (!rx) continue;
+      compiledTerms.push({ term: t, rx });
+    }
+
+    if (!text) {
+      return {
+        uvEnabled,
+        segments: [],
+        matches: [],
+        termCounts,
+        channelCounts: { query: 0, study: 0, methods: 0, imrad: 0 },
+        totalHits: 0,
+      };
+    }
+
+    for (let ci = 0; ci < compiledTerms.length; ci++) {
+      const ct = compiledTerms[ci];
+      ct.rx.lastIndex = 0;
+      let m;
+      let count = 0;
+      while ((m = ct.rx.exec(text)) !== null) {
+        count++;
+        if (m[0].length === 0) ct.rx.lastIndex++;
+      }
+      termCounts[ct.term.id] = count;
+    }
+
+    const candidates = [];
+
+    // 1. Structural & speaker landmarks (IMRaD / Headings / Transcript Speakers)
+    SUITE_UV_IMRAD_HEADER_RE.lastIndex = 0;
+    let im;
+    let rawImradHits = 0;
+    while ((im = SUITE_UV_IMRAD_HEADER_RE.exec(text)) !== null) {
+      const leadPunct = im[1] || "";
+      const hdrWord = im[2] || "";
+      const start = im.index + leadPunct.length;
+      const end = start + hdrWord.length;
+      rawImradHits++;
+      if (uvEnabled && channels.imrad) {
+        candidates.push({ start, end, priority: 0, len: end - start, kind: "imrad", termId: "" });
+      }
+      if (im[0].length === 0) SUITE_UV_IMRAD_HEADER_RE.lastIndex++;
+    }
+
+    if (o.mode === "transcript") {
+      SUITE_UV_TRANSCRIPT_CUE_RE.lastIndex = 0;
+      let tm;
+      while ((tm = SUITE_UV_TRANSCRIPT_CUE_RE.exec(text)) !== null) {
+        const start = tm.index;
+        const end = start + tm[0].length;
+        rawImradHits++;
+        if (uvEnabled && channels.imrad) {
+          candidates.push({ start, end, priority: 0, len: end - start, kind: "imrad", termId: "" });
+        }
+        if (tm[0].length === 0) SUITE_UV_TRANSCRIPT_CUE_RE.lastIndex++;
+      }
+    }
+
+    // 2. Query & Study concept phrases
+    for (let ci = 0; ci < compiledTerms.length; ci++) {
+      const ct = compiledTerms[ci];
+      const t = ct.term;
+      const ch = t.channel === "study" ? "study" : "query";
+      if (!uvEnabled || t.muted || !channels[ch]) continue;
+      ct.rx.lastIndex = 0;
+      let m;
+      while ((m = ct.rx.exec(text)) !== null) {
+        const start = m.index;
+        const end = start + m[0].length;
+        if (end > start) {
+          candidates.push({
+            start,
+            end,
+            priority: ch === "query" ? 1 : 2,
+            len: end - start,
+            kind: ch,
+            termId: t.id,
+          });
+        }
+        if (m[0].length === 0) ct.rx.lastIndex++;
+      }
+    }
+
+    // 3. Methods, sample sizes (N=), and empirical/statistical cues
+    let rawMethodsHits = 0;
+    for (let pi = 0; pi < SUITE_UV_METHODS_PATTERNS.length; pi++) {
+      const prx = new RegExp(SUITE_UV_METHODS_PATTERNS[pi].source, SUITE_UV_METHODS_PATTERNS[pi].flags);
+      let mm;
+      while ((mm = prx.exec(text)) !== null) {
+        const start = mm.index;
+        const end = start + mm[0].length;
+        if (end > start) {
+          rawMethodsHits++;
+          if (uvEnabled && channels.methods) {
+            candidates.push({ start, end, priority: 3, len: end - start, kind: "methods", termId: "" });
+          }
+        }
+        if (mm[0].length === 0) prx.lastIndex++;
+      }
+    }
+
+    const queryChannelTotal = terms
+      .filter((t) => t && t.channel !== "study" && !t.muted)
+      .reduce((sum, t) => sum + (termCounts[t.id] || 0), 0);
+    const studyChannelTotal = terms
+      .filter((t) => t && t.channel === "study" && !t.muted)
+      .reduce((sum, t) => sum + (termCounts[t.id] || 0), 0);
+    const channelCounts = {
+      query: queryChannelTotal,
+      study: studyChannelTotal,
+      methods: rawMethodsHits,
+      imrad: rawImradHits,
+    };
+
+    if (!uvEnabled || !candidates.length) {
+      return {
+        uvEnabled,
+        segments: [{ text, kind: "plain" }],
+        matches: [],
+        termCounts,
+        channelCounts,
+        totalHits: channelCounts.query + channelCounts.study + channelCounts.methods + channelCounts.imrad,
+      };
+    }
+
+    const ranked = candidates.slice().sort((a, b) => {
+      if ((a.priority === 0) !== (b.priority === 0)) return a.priority === 0 ? -1 : 1;
+      if (b.len !== a.len) return b.len - a.len;
+      if (a.priority !== b.priority) return a.priority - b.priority;
+      return a.start - b.start;
+    });
+
+    const accepted = [];
+    for (let ri = 0; ri < ranked.length; ri++) {
+      const cand = ranked[ri];
+      let overlaps = false;
+      for (let ai = 0; ai < accepted.length; ai++) {
+        const ex = accepted[ai];
+        if (cand.start < ex.end && cand.end > ex.start) {
+          overlaps = true;
+          break;
+        }
+      }
+      if (!overlaps) accepted.push(cand);
+    }
+    accepted.sort((a, b) => a.start - b.start);
+
+    const segments = [];
+    let cursor = 0;
+    for (let ai = 0; ai < accepted.length; ai++) {
+      const sp = accepted[ai];
+      if (sp.start > cursor) {
+        segments.push({ text: text.slice(cursor, sp.start), kind: "plain" });
+      }
+      const seg = { text: text.slice(sp.start, sp.end), kind: sp.kind };
+      if (sp.termId) seg.termId = sp.termId;
+      segments.push(seg);
+      cursor = sp.end;
+    }
+    if (cursor < text.length) {
+      segments.push({ text: text.slice(cursor), kind: "plain" });
+    }
+
+    return {
+      uvEnabled: true,
+      segments,
+      matches: accepted,
+      termCounts,
+      channelCounts,
+      totalHits: accepted.length,
+    };
+  }
+
   return {
     // Frontmatter Property Schema & Migration Engine (ADR-03)
     APORIA_FRONTMATTER_SCHEMA,
@@ -13253,5 +14276,23 @@
     undoLastChronicleActivation,
     compareStudyChronicles,
     mergeCrossAppChronicles,
+    // Suite-Wide Portable UV Skim Engine & Color Studio
+    APORIA_UV_LENS_SCHEMA,
+    APORIA_UV_LENS_FILENAME,
+    UV_COLOR_SWATCH_CATALOG,
+    UV_CHANNEL_SPECS,
+    DEFAULT_UV_CHANNEL_COLORS,
+    UV_DIM_STRENGTH_PRESETS,
+    parseUvHexToRgb,
+    rgbToUvHex,
+    deriveDualThemeUvColorPair,
+    normalizeUvChannelColorValue,
+    normalizeUvLensState,
+    serializePersistedUvLens,
+    deserializePersistedUvLens,
+    resolveUvLensPaletteTokens,
+    buildSuiteUvTermRegex,
+    extractSuiteUvSkimTerms,
+    segmentTextForUvSkim,
   };
 });

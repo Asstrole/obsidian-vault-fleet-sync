@@ -1,7 +1,14 @@
 import * as fs from "fs";
 import * as path from "path";
 import { isItemExcludedForVault } from "./inheritance";
-import { extractPortableSuiteConfig, mergePortableSuiteConfigIntoVault } from "./suiteSync";
+import {
+  extractPortableSuiteConfig,
+  isSafeRelativeBasePath,
+  mergePortableSuiteConfigIntoVault,
+  sanitizePortableFrontmatterMap,
+  sanitizePortableUvLens,
+  SUITE_ASSET_CHANNELS,
+} from "./suiteSync";
 import { scrubSecretsFromJson, SyncEngine } from "./syncEngine";
 import {
   BlueprintApplyPlan,
@@ -41,36 +48,7 @@ function isSafeId(raw: string): boolean {
 }
 
 function isSafeBlueprintBasePath(relPath: string): boolean {
-  if (
-    !relPath ||
-    relPath.trim() !== relPath ||
-    relPath.includes("..") ||
-    relPath.includes("\0") ||
-    relPath.includes("\\") ||
-    relPath.startsWith("/") ||
-    path.isAbsolute(relPath) ||
-    /^[A-Za-z]:/.test(relPath)
-  ) {
-    return false;
-  }
-  const parts = relPath.split("/");
-  if (parts.length === 0) return false;
-  for (const part of parts) {
-    const lower = part.toLowerCase();
-    if (
-      !part ||
-      part === "." ||
-      part === ".." ||
-      UNSAFE_KEYS.has(part) ||
-      lower === DEFAULT_CONFIG_DIR ||
-      lower.startsWith(DEFAULT_CONFIG_DIR) ||
-      lower.includes("_irb_key_local_only") ||
-      lower === "pseudonyms.json"
-    ) {
-      return false;
-    }
-  }
-  return relPath.endsWith(".base");
+  return isSafeRelativeBasePath(relPath);
 }
 
 function validateSuiteConfig(
@@ -105,6 +83,30 @@ function validateSuiteConfig(
         cleanBases[relPath] = content;
       }
       clean.bases = cleanBases;
+      continue;
+    }
+
+    if (channelKey === "frontmatter-map") {
+      const cleanFm = sanitizePortableFrontmatterMap(channelVal);
+      if (!cleanFm) {
+        return {
+          ok: false,
+          error: "Blueprint suiteConfig[\"frontmatter-map\"] must be a valid frontmatter property alias map.",
+        };
+      }
+      clean["frontmatter-map"] = cleanFm;
+      continue;
+    }
+
+    if (channelKey === "uv-lens") {
+      const cleanUv = sanitizePortableUvLens(channelVal);
+      if (!cleanUv) {
+        return {
+          ok: false,
+          error: "Blueprint suiteConfig[\"uv-lens\"] must be a valid UV Skim optical lens object.",
+        };
+      }
+      clean["uv-lens"] = cleanUv;
       continue;
     }
 
@@ -444,6 +446,20 @@ export function parseAndValidateProfileBlueprint(
         "This JSON file is a Study Chronicle store, not a Vault Fleet Profile Blueprint (.fleet-profile.json). Open Study Chronicles in Command Center → Study Chronicle.",
     };
   }
+  if (rec.schema === "aa-frontmatter-map-v1") {
+    return {
+      ok: false,
+      error:
+        "This JSON file is a YAML Frontmatter Property Map (aporia-frontmatter-map.json), not a Vault Fleet Profile Blueprint (.fleet-profile.json).",
+    };
+  }
+  if (rec.schema === "aporia-uv-lens-v1") {
+    return {
+      ok: false,
+      error:
+        "This JSON file is a UV Skim Optical Lens file (aporia-uv-lens.json), not a Vault Fleet Profile Blueprint (.fleet-profile.json).",
+    };
+  }
   const obj = parsed as Partial<FleetProfileBlueprint>;
   if (obj.format !== "aporia-fleet-profile-v1" || obj.schemaVersion !== 1) {
     return {
@@ -715,8 +731,8 @@ export function planBlueprintApply(
 
   const suiteChannelsToMerge: SuiteAssetChannelId[] = [];
   if (opts.applySuiteConfig !== false && blueprint.suiteConfig) {
-    for (const ch of ["palettes", "objectives", "templates", "blueprints", "bases"] as SuiteAssetChannelId[]) {
-      if (blueprint.suiteConfig[ch]) suiteChannelsToMerge.push(ch);
+    for (const spec of SUITE_ASSET_CHANNELS) {
+      if (blueprint.suiteConfig[spec.id]) suiteChannelsToMerge.push(spec.id);
     }
   }
 
@@ -784,6 +800,12 @@ export function applyBlueprintToVault(
         if (!isSafeId(pid)) continue;
         backupPaths.push({ relativePath: path.join("plugins", pid, "data.json") });
       }
+    }
+    if (blueprint.suiteConfig["frontmatter-map"]) {
+      backupPaths.push({ relativePath: "aporia-frontmatter-map.json" });
+    }
+    if (blueprint.suiteConfig["uv-lens"]) {
+      backupPaths.push({ relativePath: "aporia-uv-lens.json" });
     }
   }
 

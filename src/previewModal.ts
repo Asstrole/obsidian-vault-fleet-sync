@@ -392,6 +392,8 @@ const SUITE_CHANNEL_META: Record<
   templates: { tag: "Templates", toneCls: "is-ch-templates" },
   blueprints: { tag: "Blueprints", toneCls: "is-ch-blueprints" },
   bases: { tag: "Bases", toneCls: "is-ch-bases" },
+  "frontmatter-map": { tag: "Frontmatter", toneCls: "is-ch-frontmatter" },
+  "uv-lens": { tag: "UV Lens", toneCls: "is-ch-uv-lens" },
 };
 
 function isEmptySuiteTargetSummary(raw: string): boolean {
